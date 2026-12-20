@@ -4,3 +4,9 @@
 *.key
 *.pem
 *.sqlite
+# Linux test node identities and local state
+/device-state*/
+device.key
+device.key.tmp-*
+*.sqlite-wal
+*.sqlite-shm

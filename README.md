@@ -7,3 +7,8 @@ Initial scope: local identity, signatures and hashes. Includes a local SQLite si
 Roadmap: canonical signed events and replay protection; local storage; authenticated peer discovery and synchronization; scoped permissions; JSON API; web and native clients; communities, contacts, KARETA, Hermes and CARAT integration.
 
 Run `cargo test --workspace --locked` with a Rust toolchain. Dependencies are locked but not yet audited. Never commit real keys or personal data. Public development repository; no open-source license granted for original project code at this stage.
+
+Linux test-node identity: `cargo run --locked --bin microcore-node -- id ./device-state-a`.
+The node prints only its public ID. Run it again with the same directory to
+check persistence; a different private directory represents a separate device.
+The Linux backend uses file permissions, not encryption at rest. Use test data only.

@@ -301,7 +301,9 @@ dependencies = [
  "ed25519-dalek",
  "rand_core",
  "rusqlite",
+ "rustix",
  "tempfile",
+ "zeroize",
 ]
 
 [[package]]
