@@ -36,3 +36,7 @@ Evidence:
 Action: AGENTS.md revision 1.1 committed as aafa26c9ffc4257d11c072e9f134d5c8a1d3af2b. Adds rules 13–20 and minimal reporting format. Corrective changes are documentation-only. The owner of reporting defects remains the reporting assistant.
 
 Open items: verify adoption by active executor; verify actual automation states with the authoritative task manager when available; resolve legacy PR/branch separately; check PR #2 integration against current main when authorized; test two independent nodes after storage integration. No new agents, schedules, code changes or merge performed. Exact times of earlier chat errors are not independently available; do not fabricate them. Corrective rules implemented in repository; sustained compliance not yet demonstrated.
+
+## 2026-12-21 — owner model not persisted
+
+The reporting assistant repeatedly returned proposed architecture text and a handoff draft instead of updating the authorized architecture contract. The owner challenged this. Corrective action: ARCHITECTURE.md commit fe6d28e817cf5d9540a7efb09057531b91520d27 and ECOSYSTEM.md commit 447464294a7860f230296596d360877a1c4b4f95 preserve the owner block/chain model, P0 order and comparative research. Future approved documentation changes require actual write and readback, not a draft described as completed. No implementation branch was modified; executor adoption is not confirmed. Do not infer that a repository document was delivered as a message to the executor.
