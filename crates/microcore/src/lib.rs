@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 #[cfg(target_os = "linux")]
 pub mod device;
+pub mod model;
 pub mod storage;
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use rand_core::OsRng;
