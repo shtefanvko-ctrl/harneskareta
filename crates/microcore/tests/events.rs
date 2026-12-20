@@ -1,4 +1,4 @@
-use microcore::{Identity, verify, digest};
+use microcore::{digest, verify, Identity};
 
 #[test]
 fn signed_payload_integrity() {
@@ -6,7 +6,11 @@ fn signed_payload_integrity() {
     let payload = b"microcore:genesis:example";
     let signature = author.sign(payload);
     assert!(verify(&author.public_key(), payload, &signature));
-    assert!(!verify(&author.public_key(), b"microcore:genesis:modified", &signature));
+    assert!(!verify(
+        &author.public_key(),
+        b"microcore:genesis:modified",
+        &signature
+    ));
     assert_ne!(digest(payload), digest(b"microcore:genesis:modified"));
 }
 

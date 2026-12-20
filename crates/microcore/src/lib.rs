@@ -1,11 +1,16 @@
 #![forbid(unsafe_code)]
-use ed25519_dalek::{SigningKey, VerifyingKey, Signature, Signer};
+pub mod storage;
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use rand_core::OsRng;
 
 pub struct Identity(SigningKey);
 impl Identity {
-    pub fn generate() -> Self { Self(SigningKey::generate(&mut OsRng)) }
-    pub fn public_key(&self) -> VerifyingKey { self.0.verifying_key() }
+    pub fn generate() -> Self {
+        Self(SigningKey::generate(&mut OsRng))
+    }
+    pub fn public_key(&self) -> VerifyingKey {
+        self.0.verifying_key()
+    }
     pub fn sign(&self, payload: &[u8]) -> Signature {
         self.0.sign(&message(payload))
     }
@@ -45,14 +50,35 @@ pub struct Event {
     signature: Signature,
 }
 impl Event {
-    pub fn new(id: &Identity, scope: [u8; 32], sequence: u64, previous: [u8; 32], payload: Vec<u8>) -> Option<Self> {
-        if payload.len() > MAX_PAYLOAD { return None; }
+    pub fn new(
+        id: &Identity,
+        scope: [u8; 32],
+        sequence: u64,
+        previous: [u8; 32],
+        payload: Vec<u8>,
+    ) -> Option<Self> {
+        if payload.len() > MAX_PAYLOAD {
+            return None;
+        }
         let author = id.public_key();
         let bytes = Self::encode(&author, &scope, sequence, &previous, &payload);
         let signature = id.sign(&bytes);
-        Some(Self { author, scope, sequence, previous, payload, signature })
+        Some(Self {
+            author,
+            scope,
+            sequence,
+            previous,
+            payload,
+            signature,
+        })
     }
-    fn encode(author: &VerifyingKey, scope: &[u8; 32], sequence: u64, previous: &[u8; 32], payload: &[u8]) -> Vec<u8> {
+    fn encode(
+        author: &VerifyingKey,
+        scope: &[u8; 32],
+        sequence: u64,
+        previous: &[u8; 32],
+        payload: &[u8],
+    ) -> Vec<u8> {
         let mut out = b"microcore:structured:v1\0".to_vec();
         out.extend_from_slice(author.as_bytes());
         out.extend_from_slice(scope);
@@ -62,35 +88,92 @@ impl Event {
         out.extend_from_slice(payload);
         out
     }
+    pub fn author(&self) -> VerifyingKey {
+        self.author
+    }
+    pub fn scope(&self) -> [u8; 32] {
+        self.scope
+    }
+    pub fn sequence(&self) -> u64 {
+        self.sequence
+    }
+    pub fn previous(&self) -> [u8; 32] {
+        self.previous
+    }
+    pub fn payload(&self) -> &[u8] {
+        &self.payload
+    }
+    pub fn signature(&self) -> Signature {
+        self.signature
+    }
+
     pub fn verify(&self) -> bool {
-        self.payload.len() <= MAX_PAYLOAD && verify(&self.author, &Self::encode(&self.author, &self.scope, self.sequence, &self.previous, &self.payload), &self.signature)
+        self.payload.len() <= MAX_PAYLOAD
+            && verify(
+                &self.author,
+                &Self::encode(
+                    &self.author,
+                    &self.scope,
+                    self.sequence,
+                    &self.previous,
+                    &self.payload,
+                ),
+                &self.signature,
+            )
     }
     pub fn id(&self) -> [u8; 32] {
-        let mut bytes = Self::encode(&self.author, &self.scope, self.sequence, &self.previous, &self.payload);
+        let mut bytes = Self::encode(
+            &self.author,
+            &self.scope,
+            self.sequence,
+            &self.previous,
+            &self.payload,
+        );
         bytes.extend_from_slice(&self.signature.to_bytes());
         digest(&bytes)
     }
 }
+type StreamKey = ([u8; 32], [u8; 32]);
+type StreamHead = (u64, [u8; 32]);
+
 #[derive(Default)]
 pub struct Journal {
-    heads: std::collections::HashMap<([u8; 32], [u8; 32]), (u64, [u8; 32])>,
+    heads: std::collections::HashMap<StreamKey, StreamHead>,
     events: std::collections::HashSet<[u8; 32]>,
 }
 #[derive(Debug, PartialEq, Eq)]
-pub enum AppendError { InvalidSignature, Duplicate, InvalidSequence, InvalidPrevious }
+pub enum AppendError {
+    InvalidSignature,
+    Duplicate,
+    InvalidSequence,
+    InvalidPrevious,
+}
+fn validate_successor(head: Option<StreamHead>, event: &Event) -> Result<(), AppendError> {
+    let (sequence, previous) = match head {
+        Some((seq, id)) => (seq.checked_add(1).ok_or(AppendError::InvalidSequence)?, id),
+        None => (0, [0; 32]),
+    };
+    if event.sequence != sequence {
+        return Err(AppendError::InvalidSequence);
+    }
+    if event.previous != previous {
+        return Err(AppendError::InvalidPrevious);
+    }
+    Ok(())
+}
+
 impl Journal {
     pub fn append(&mut self, event: &Event) -> Result<(), AppendError> {
-        if !event.verify() { return Err(AppendError::InvalidSignature); }
+        if !event.verify() {
+            return Err(AppendError::InvalidSignature);
+        }
         let id = event.id();
-        if self.events.contains(&id) { return Err(AppendError::Duplicate); }
+        if self.events.contains(&id) {
+            return Err(AppendError::Duplicate);
+        }
         let key = (event.author.to_bytes(), event.scope);
-        let (seq, prev) = match self.heads.get(&key) {
-            Some((seq, prev)) => (seq.checked_add(1).ok_or(AppendError::InvalidSequence)?, *prev),
-            None => (0, [0; 32]),
-        };
-        if event.sequence != seq { return Err(AppendError::InvalidSequence); }
-        if event.previous != prev { return Err(AppendError::InvalidPrevious); }
-        self.heads.insert(key, (seq, id));
+        validate_successor(self.heads.get(&key).copied(), event)?;
+        self.heads.insert(key, (event.sequence, id));
         self.events.insert(id);
         Ok(())
     }
@@ -116,7 +199,10 @@ mod journal_tests {
         let author = Identity::generate();
         let mut event = Event::new(&author, [1; 32], 0, [0; 32], vec![1]).unwrap();
         event.payload[0] = 2;
-        assert_eq!(Journal::default().append(&event), Err(AppendError::InvalidSignature));
+        assert_eq!(
+            Journal::default().append(&event),
+            Err(AppendError::InvalidSignature)
+        );
         assert!(Event::new(&author, [1; 32], 0, [0; 32], vec![0; MAX_PAYLOAD + 1]).is_none());
     }
 }
