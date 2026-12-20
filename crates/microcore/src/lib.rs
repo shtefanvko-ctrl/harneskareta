@@ -33,3 +33,90 @@ mod tests {
         assert!(!verify(&Identity::generate().public_key(), b"event", &sig));
     }
 }
+
+pub const MAX_PAYLOAD: usize = 65536;
+#[derive(Clone, Debug)]
+pub struct Event {
+    author: VerifyingKey,
+    scope: [u8; 32],
+    sequence: u64,
+    previous: [u8; 32],
+    payload: Vec<u8>,
+    signature: Signature,
+}
+impl Event {
+    pub fn new(id: &Identity, scope: [u8; 32], sequence: u64, previous: [u8; 32], payload: Vec<u8>) -> Option<Self> {
+        if payload.len() > MAX_PAYLOAD { return None; }
+        let author = id.public_key();
+        let bytes = Self::encode(&author, &scope, sequence, &previous, &payload);
+        let signature = id.sign(&bytes);
+        Some(Self { author, scope, sequence, previous, payload, signature })
+    }
+    fn encode(author: &VerifyingKey, scope: &[u8; 32], sequence: u64, previous: &[u8; 32], payload: &[u8]) -> Vec<u8> {
+        let mut out = b"microcore:structured:v1\0".to_vec();
+        out.extend_from_slice(author.as_bytes());
+        out.extend_from_slice(scope);
+        out.extend_from_slice(&sequence.to_be_bytes());
+        out.extend_from_slice(previous);
+        out.extend_from_slice(&(payload.len() as u64).to_be_bytes());
+        out.extend_from_slice(payload);
+        out
+    }
+    pub fn verify(&self) -> bool {
+        self.payload.len() <= MAX_PAYLOAD && verify(&self.author, &Self::encode(&self.author, &self.scope, self.sequence, &self.previous, &self.payload), &self.signature)
+    }
+    pub fn id(&self) -> [u8; 32] {
+        let mut bytes = Self::encode(&self.author, &self.scope, self.sequence, &self.previous, &self.payload);
+        bytes.extend_from_slice(&self.signature.to_bytes());
+        digest(&bytes)
+    }
+}
+#[derive(Default)]
+pub struct Journal {
+    heads: std::collections::HashMap<([u8; 32], [u8; 32]), (u64, [u8; 32])>,
+    events: std::collections::HashSet<[u8; 32]>,
+}
+#[derive(Debug, PartialEq, Eq)]
+pub enum AppendError { InvalidSignature, Duplicate, InvalidSequence, InvalidPrevious }
+impl Journal {
+    pub fn append(&mut self, event: &Event) -> Result<(), AppendError> {
+        if !event.verify() { return Err(AppendError::InvalidSignature); }
+        let id = event.id();
+        if self.events.contains(&id) { return Err(AppendError::Duplicate); }
+        let key = (event.author.to_bytes(), event.scope);
+        let (seq, prev) = match self.heads.get(&key) {
+            Some((seq, prev)) => (seq.checked_add(1).ok_or(AppendError::InvalidSequence)?, *prev),
+            None => (0, [0; 32]),
+        };
+        if event.sequence != seq { return Err(AppendError::InvalidSequence); }
+        if event.previous != prev { return Err(AppendError::InvalidPrevious); }
+        self.heads.insert(key, (seq, id));
+        self.events.insert(id);
+        Ok(())
+    }
+}
+#[cfg(test)]
+mod journal_tests {
+    use super::*;
+    #[test]
+    fn chain_and_replay() {
+        let author = Identity::generate();
+        let first = Event::new(&author, [1; 32], 0, [0; 32], vec![1]).unwrap();
+        let second = Event::new(&author, [1; 32], 1, first.id(), vec![2]).unwrap();
+        let mut journal = Journal::default();
+        assert_eq!(journal.append(&second), Err(AppendError::InvalidSequence));
+        assert_eq!(journal.append(&first), Ok(()));
+        assert_eq!(journal.append(&first), Err(AppendError::Duplicate));
+        let wrong = Event::new(&author, [1; 32], 1, [0; 32], vec![2]).unwrap();
+        assert_eq!(journal.append(&wrong), Err(AppendError::InvalidPrevious));
+        assert_eq!(journal.append(&second), Ok(()));
+    }
+    #[test]
+    fn rejects_tampering_and_oversize() {
+        let author = Identity::generate();
+        let mut event = Event::new(&author, [1; 32], 0, [0; 32], vec![1]).unwrap();
+        event.payload[0] = 2;
+        assert_eq!(Journal::default().append(&event), Err(AppendError::InvalidSignature));
+        assert!(Event::new(&author, [1; 32], 0, [0; 32], vec![0; MAX_PAYLOAD + 1]).is_none());
+    }
+}
