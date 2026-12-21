@@ -160,12 +160,7 @@ impl SqliteJournal {
     }
 
     pub(crate) fn lab_delivery(&self, id: &[u8; 32]) -> Result<bool, StorageError> {
-        let exists: bool = self.conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'lab_delivery')",
-            [],
-            |row| row.get(0),
-        )?;
-        Ok(exists && Self::has_lab_delivery(&self.conn, id)?)
+        Self::lab_delivery_in(&self.conn, id)
     }
 
     fn has_lab_delivery(conn: &Connection, id: &[u8; 32]) -> Result<bool, StorageError> {
@@ -190,20 +185,74 @@ impl SqliteJournal {
             )?)
     }
 
-    pub(crate) fn clear_lab_prepared(&mut self, id: &[u8; 32]) -> Result<(), StorageError> {
-        if self.has_prepared_table()? {
-            self.conn
-                .execute("DELETE FROM lab_prepared WHERE id = ?1", [id.as_slice()])?;
+    /// Claim the existing request before attempting any network transfer.
+    /// A stale Android send must not recreate a discarded event.
+    pub(crate) fn claim_lab_send(&mut self, id: &[u8; 32]) -> Result<bool, StorageError> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let exists: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM events WHERE id = ?1)",
+            [id.as_slice()],
+            |row| row.get(0),
+        )?;
+        if exists && Self::has_prepared_table_in(&tx)? {
+            tx.execute("DELETE FROM lab_prepared WHERE id = ?1", [id.as_slice()])?;
         }
-        Ok(())
+        tx.commit()?;
+        Ok(exists)
+    }
+
+    /// Delete only the unshared initial event of this dedicated lab scope.
+    /// The immediate write lock serializes this decision with claim_lab_send.
+    pub(crate) fn discard_lab_prepared(&mut self, event: &Event) -> Result<bool, StorageError> {
+        let id = event.id();
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if event.sequence != 0
+            || !Self::has_prepared_table_in(&tx)?
+            || Self::lab_delivery_in(&tx, &id)?
+        {
+            return Ok(false);
+        }
+        let discardable: bool = tx.query_row(
+            "SELECT EXISTS(
+                 SELECT 1 FROM events e JOIN lab_prepared p ON p.id = e.id
+                 WHERE e.id = ?1 AND e.scope = ?2
+                   AND NOT EXISTS(SELECT 1 FROM events x WHERE x.scope = e.scope AND x.id <> e.id)
+             )",
+            params![id.as_slice(), event.scope.as_slice()],
+            |row| row.get(0),
+        )?;
+        if !discardable {
+            return Ok(false);
+        }
+        tx.execute("DELETE FROM lab_prepared WHERE id = ?1", [id.as_slice()])?;
+        tx.execute("DELETE FROM events WHERE id = ?1", [id.as_slice()])?;
+        tx.commit()?;
+        Ok(true)
     }
 
     fn has_prepared_table(&self) -> Result<bool, StorageError> {
-        Ok(self.conn.query_row(
+        Self::has_prepared_table_in(&self.conn)
+    }
+
+    fn has_prepared_table_in(conn: &Connection) -> Result<bool, StorageError> {
+        Ok(conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'lab_prepared')",
             [],
             |row| row.get(0),
         )?)
+    }
+
+    fn lab_delivery_in(conn: &Connection, id: &[u8; 32]) -> Result<bool, StorageError> {
+        let exists: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'lab_delivery')",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok(exists && Self::has_lab_delivery(conn, id)?)
     }
 
     /// Validate and restore events in original insertion order.

@@ -18,11 +18,12 @@ public final class OrderLabActivity extends Activity {
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
     static { System.loadLibrary("microcore_android"); }
     private static native String nativeOrder(String directory, int command);
-    private TextView status, client, master, refresh;
+    private TextView status, client, master, refresh, discard;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final OrderStatusRetry retries = new OrderStatusRetry();
     private final Runnable pullAck = () -> action(OrderStatusRetry.PULL_ACK, true);
     private static final int SAVE_LOCAL = 3;
+    private static final int DISCARD_LOCAL = 4;
     private int clientCommand;
     private volatile boolean visible;
     private boolean busy;
@@ -68,6 +69,9 @@ public final class OrderLabActivity extends Activity {
         add(page, master, 8);
         refresh = action("Обновить статус из журнала", () -> action(0));
         add(page, refresh, 8);
+        discard = action("Удалить неотправленную заявку", this::confirmDiscard);
+        discard.setVisibility(View.GONE);
+        add(page, discard, 8);
         scroll.setOnApplyWindowInsetsListener((v, insets) -> {
             v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                 insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
@@ -114,6 +118,16 @@ public final class OrderLabActivity extends Activity {
         return text;
     }
 
+    private void confirmDiscard() {
+        if (!visible || busy || !stillPaired()) return;
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Удалить учебную заявку?")
+            .setMessage("Она ещё не отправлялась. Удаление произойдёт только на этом телефоне.")
+            .setNegativeButton("Оставить", null)
+            .setPositiveButton("Удалить", (dialog, which) -> action(DISCARD_LOCAL))
+            .show();
+    }
+
     private void action(int command) { action(command, false); }
 
     private void action(int command, boolean automatic) {
@@ -124,11 +138,12 @@ public final class OrderLabActivity extends Activity {
         client.setEnabled(false);
         master.setEnabled(false);
         refresh.setEnabled(false);
+        discard.setEnabled(false);
         status.setText("Проверяю журнал заявки…");
         String path = new File(getNoBackupFilesDir(), lan ? "genesis-lab" : "genesis-order-lab").getAbsolutePath();
         final String oldRoute = route;
         WORK.execute(() -> {
-            String direct = run(path, command);
+            String direct = lan && !stillPaired() ? null : run(path, command);
             String found = null;
             if (lan && command == OrderStatusRetry.PULL_ACK && direct == null && visible && stillPaired()) {
                 found = recoverAckRoute(path, oldRoute);
@@ -156,9 +171,12 @@ public final class OrderLabActivity extends Activity {
                 if (result == null && saved != OrderLabStatus.ACCEPTED) {
                     if (!lan) message += "\nОбмен не завершён. Можно повторить.";
                     else if (command == SAVE_LOCAL) message += "\nНе удалось сохранить учебную заявку.";
+                    else if (command == DISCARD_LOCAL) message += "\nНе удалось удалить заявку. Удалять можно только неотправленные.";
                     else if (command == 1) message += "\nНе удалось подтвердить доставку. Проверь окно приёма на Linux.";
                     else if (command == 2) message += "\nНе удалось проверить решение мастера. Проверь окно ORDER READY на Linux.";
                 }
+                if (command == DISCARD_LOCAL && result != null && saved == OrderLabStatus.EMPTY)
+                    message = "Неотправленная учебная заявка удалена.";
                 boolean canUse = !lan || stillPaired();
                 int delay = retries.takeDelay(visible, lan && canUse, saved);
                 if (delay >= 0) {
@@ -166,6 +184,9 @@ public final class OrderLabActivity extends Activity {
                     ui.postDelayed(pullAck, delay);
                 }
                 status.setText(message);
+                boolean canDiscard = lan && canUse && saved == OrderLabStatus.PREPARED;
+                discard.setVisibility(canDiscard ? View.VISIBLE : View.GONE);
+                discard.setEnabled(canDiscard);
                 client.setEnabled(canUse && saved.canSend);
                 master.setEnabled(canUse && saved.canCheck);
                 client.setVisibility(lan && !saved.canSend && saved.canCheck ? View.GONE : View.VISIBLE);
