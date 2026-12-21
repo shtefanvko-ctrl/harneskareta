@@ -7,10 +7,40 @@ import org.json.JSONObject;
 final class ServiceDraft {
     final String id;
     final String title;
+    final PartOfDay preferredTime;
 
-    private ServiceDraft(String id, String title) {
+    enum PartOfDay {
+        NONE("", "Без предпочтения"), MORNING("morning", "Утро"),
+        DAY("day", "День"), EVENING("evening", "Вечер");
+
+        final String code;
+        final String label;
+
+        PartOfDay(String code, String label) {
+            this.code = code;
+            this.label = label;
+        }
+
+        static PartOfDay fromStored(Object value) {
+            for (PartOfDay choice : values()) {
+                if (choice.code.equals(value)) return choice;
+            }
+            return NONE;
+        }
+    }
+
+    private ServiceDraft(String id, String title, PartOfDay preferredTime) {
         this.id = id;
         this.title = title;
+        this.preferredTime = preferredTime;
+    }
+
+    ServiceDraft withPreferredTime(PartOfDay choice) {
+        return new ServiceDraft(id, title, java.util.Objects.requireNonNull(choice));
+    }
+
+    ServiceDraft retainPreferenceFrom(ServiceDraft previous) {
+        return previous != null && id.equals(previous.id) ? withPreferredTime(previous.preferredTime) : this;
     }
 
     static ServiceDraft fromCard(CatalogSnapshot.Card card) {
@@ -23,7 +53,8 @@ final class ServiceDraft {
         try {
             JSONObject object = new JSONObject(raw);
             if (object.getInt("version") != 1 || !"kareta.kz".equals(object.getString("source"))) return null;
-            return valid(object.getString("id"), object.getString("title"));
+            ServiceDraft draft = valid(object.getString("id"), object.getString("title"));
+            return draft == null ? null : draft.withPreferredTime(PartOfDay.fromStored(object.opt("preferred_time")));
         } catch (JSONException malformed) {
             return null;
         }
@@ -31,8 +62,10 @@ final class ServiceDraft {
 
     String encode() {
         try {
-            return new JSONObject().put("version", 1).put("source", "kareta.kz")
-                .put("id", id).put("title", title).toString();
+            JSONObject json = new JSONObject().put("version", 1).put("source", "kareta.kz")
+                .put("id", id).put("title", title);
+            if (preferredTime != PartOfDay.NONE) json.put("preferred_time", preferredTime.code);
+            return json.toString();
         } catch (JSONException invalid) {
             throw new IllegalStateException(invalid);
         }
@@ -42,6 +75,6 @@ final class ServiceDraft {
         if (id == null || id.trim().isEmpty() || id.length() > 96 || id.matches("(?s).*[\\p{Cc}\\p{Cf}].*")
             || title == null || title.trim().isEmpty() || title.codePointCount(0, title.length()) > 120
             || title.matches("(?s).*[\\p{Cc}\\p{Cf}].*")) return null;
-        return new ServiceDraft(id, title);
+        return new ServiceDraft(id, title, PartOfDay.NONE);
     }
 }
