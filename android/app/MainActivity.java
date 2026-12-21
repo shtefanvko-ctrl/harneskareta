@@ -250,7 +250,7 @@ public final class MainActivity extends Activity {
         labReceipt = new LinearLayout(this);
         labReceipt.setOrientation(LinearLayout.VERTICAL);
         pad(labReceipt, 12, 9);
-        labReceipt.setMinHeight(dp(this, 48));
+        labReceipt.setMinimumHeight(dp(this, 48));
         surface(labReceipt, PAPER, 14, BORDER, true);
         mediaRow(labReceipt, "route", "Учебная заявка · Linux", INK, TINT);
         labReceiptStatus = label(this, "", 13, MUTED, false);
