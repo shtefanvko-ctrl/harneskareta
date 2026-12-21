@@ -536,6 +536,18 @@ public final class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         visible = true;
+        // The order screen may have authenticated a new route for this same peer.
+        if (trustedId != null && localId != null) {
+            SharedPreferences prefs = trustPrefs();
+            if (trustedId.equals(prefs.getString("peer", ""))
+                && localId.equals(prefs.getString("local", ""))) {
+                String saved = prefs.getString("route", "");
+                if (!saved.equals(trustedRoute) && ReconnectPlan.validPeer(trustedId, saved)) {
+                    if (trustedRoute.equals(address.getText().toString())) address.setText(saved);
+                    trustedRoute = saved;
+                }
+            }
+        }
         schedule(0);
     }
 

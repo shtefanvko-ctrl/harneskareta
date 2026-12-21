@@ -123,6 +123,21 @@ async fn execute(args: &[&str]) -> Result<()> {
             .map_err(err)??;
             println!("ORDER STATUS {result}");
         }
+        ["lab-order-recover", state, master, old, local] => {
+            let (state, master, old, local) = (
+                state.to_string(),
+                master.to_string(),
+                old.to_string(),
+                local.to_string(),
+            );
+            let route = tokio::task::spawn_blocking(move || {
+                microcore::lan_order::recover_ack_route(Path::new(&state), &master, &old, &local)
+                    .map_err(err)
+            })
+            .await
+            .map_err(err)??;
+            println!("ORDER ROUTE {route} ACCEPTED");
+        }
         ["lab-order-master", state, address] => {
             microcore::lan_order::master_window(Path::new(state), address)
                 .await

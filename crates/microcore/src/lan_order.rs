@@ -2,6 +2,7 @@
 use crate::{
     device::DeviceIdentity,
     digest,
+    lab_discovery::{self, ORDER_SERVICE},
     lab_orders::{ensure_event, validate, OrderLab},
     lan_trial::{ipv4, peer_id},
     model::{EntityId, EntityRef, NamespaceId, SchemaVersion},
@@ -137,6 +138,37 @@ pub fn client(
         .block_on(client_action(&order, &device, &mut db, route, action))
 }
 
+/// Recover only an outstanding acknowledgment, never create or resend a request.
+pub fn recover_ack_route(
+    state: &Path,
+    master: &str,
+    old: &str,
+    expected_local: &str,
+) -> Result<String> {
+    let device = DeviceIdentity::load_or_create(state)?;
+    let local = endpoint(&device)?;
+    if local != peer_id(expected_local)? {
+        return Err(io::Error::other("saved trust belongs to another identity").into());
+    }
+    let master = peer_id(master)?;
+    let old = ipv4(old)?;
+    let order = PairOrder::new(local, master)?;
+    let mut db = SqliteJournal::open(state.join("lan-order-client.sqlite"))?;
+    if order.status(&db)? != "waiting" {
+        return Err(io::Error::other("no pending paired request").into());
+    }
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(async {
+            let next = lab_discovery::resolve_for(ORDER_SERVICE, local, master, old).await?;
+            if client_action(&order, &device, &mut db, next.into(), 2).await? != "accepted" {
+                return Err(io::Error::other("acknowledgment not saved").into());
+            }
+            Ok(next.to_string())
+        })
+}
+
 async fn client_action(
     order: &PairOrder,
     device: &DeviceIdentity,
@@ -181,7 +213,8 @@ async fn client_action(
 #[cfg(target_os = "linux")]
 pub async fn master_window(state: &Path, address: &str) -> Result<()> {
     use std::io::{BufRead, Read, Write};
-    let bind = ipv4(address)?.into();
+    let address = ipv4(address)?;
+    let bind = address.into();
     let device = DeviceIdentity::load_or_create(state)?;
     let client = crate::lab_pair::saved_peer(state)?
         .ok_or_else(|| io::Error::other("pair the test phone first"))?;
@@ -216,6 +249,15 @@ pub async fn master_window(state: &Path, address: &str) -> Result<()> {
     let mut node = SyncNode::bind(&device, bind, vec![client], None).await?;
     let mut reads = ReadPolicy::default();
     reads.allow(client, order.lane(true)?);
+    // Only advertise the bounded acknowledgement window, not the request intake.
+    // Direct retrieval still works if multicast cannot be initialized.
+    let _advertisement = match lab_discovery::advertise_for(ORDER_SERVICE, order.master, address) {
+        Ok(lookup) => Some(lookup),
+        Err(error) => {
+            eprintln!("Order discovery unavailable: {error}");
+            None
+        }
+    };
     println!("ORDER READY {address} (180 seconds)");
     io::stdout().flush()?;
     let result = tokio::time::timeout(Duration::from_secs(180), node.serve_once(&db, &reads)).await;
