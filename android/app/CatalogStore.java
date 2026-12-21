@@ -27,9 +27,10 @@ final class CatalogStore extends SQLiteOpenHelper {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ArrayList<Done> waiting = new ArrayList<>();
     private boolean fetching;
+    private boolean manualWaiting;
 
     interface Read { void result(CatalogSnapshot snapshot); }
-    interface Done { void result(boolean success); }
+    interface Done { void result(CatalogRefreshState outcome, CatalogSnapshot snapshot); }
 
     static synchronized CatalogStore get(Context context) {
         if (instance == null) instance = new CatalogStore(context.getApplicationContext());
@@ -60,33 +61,54 @@ final class CatalogStore extends SQLiteOpenHelper {
         });
     }
 
-    // Called on the main thread. Home prefetch and catalog refresh share one request.
+    // On the main thread, coalesce callers into one network fetch at a time.
     void refreshKareta(boolean force, Done callback) {
         if (callback != null) waiting.add(callback);
-        if (fetching) return;
+        if (fetching) {
+            manualWaiting |= force;
+            return;
+        }
+        startRefresh(force);
+    }
+
+    private void startRefresh(boolean force) {
         fetching = true;
         REFRESH.execute(() -> {
-            boolean success;
+            CatalogSnapshot snapshot = null;
+            CatalogRefreshState outcome = CatalogRefreshState.FAILED;
             try {
-                CatalogSnapshot old = readNow(KARETA);
-                if (force || old == null || !old.freshAt(System.currentTimeMillis())) {
+                snapshot = readNow(KARETA);
+                if (force || snapshot == null || !snapshot.freshAt(System.currentTimeMillis())) {
                     String services = download("services.catalog");
                     String providers = download("masters.catalog&type=all");
-                    store(KARETA, CatalogSnapshot.fromPublic(services, providers, System.currentTimeMillis()));
+                    CatalogSnapshot replacement =
+                        CatalogSnapshot.fromPublic(services, providers, System.currentTimeMillis());
+                    store(KARETA, replacement);
+                    snapshot = replacement;
+                    outcome = CatalogRefreshState.UPDATED;
+                } else {
+                    outcome = CatalogRefreshState.CACHE_ONLY;
                 }
-                success = true;
             } catch (Exception failure) {
-                // Never replace a valid cache with an unsuccessful or incomplete response.
-                success = false;
+                // Keep the known snapshot on both fetch and SQLite transaction errors.
             }
-            final boolean updated = success;
-            ui.post(() -> {
-                fetching = false;
-                ArrayList<Done> completed = new ArrayList<>(waiting);
-                waiting.clear();
-                for (Done done : completed) done.result(updated);
-            });
+            final CatalogSnapshot result = snapshot;
+            final CatalogRefreshState completed = outcome;
+            ui.post(() -> finishRefresh(completed, result));
         });
+    }
+
+    private void finishRefresh(CatalogRefreshState outcome, CatalogSnapshot snapshot) {
+        boolean repeat = outcome.repeatForManualRequest(manualWaiting);
+        manualWaiting = false;
+        if (repeat) {
+            startRefresh(true);
+            return;
+        }
+        fetching = false;
+        ArrayList<Done> completed = new ArrayList<>(waiting);
+        waiting.clear();
+        for (Done done : completed) done.result(outcome, snapshot);
     }
 
     private CatalogSnapshot readNow(String source) {

@@ -23,7 +23,8 @@ public final class CatalogActivity extends Activity {
     private String query;
     private CatalogSnapshot cached;
     private boolean refreshing;
-    private boolean refreshFailed;
+    private boolean readingCache = true;
+    private CatalogRefreshState outcome = CatalogRefreshState.CACHE_ONLY;
     private ScrollView scroll;
     private int restoreScroll;
 
@@ -94,6 +95,7 @@ public final class CatalogActivity extends Activity {
         body.requestApplyInsets();
         store.read(CatalogStore.KARETA, value -> {
             if (isFinishing() || isDestroyed()) return;
+            readingCache = false;
             cached = value;
             update(false);
         });
@@ -119,20 +121,15 @@ public final class CatalogActivity extends Activity {
     }
 
     private void update(boolean force) {
-        if (refreshing) return;
+        if (readingCache || refreshing) return;
         refreshing = true;
-        refreshFailed = false;
         paint();
-        store.refreshKareta(force, success -> {
+        store.refreshKareta(force, (result, snapshot) -> {
             if (isFinishing() || isDestroyed()) return;
             refreshing = false;
-            refreshFailed = !success;
-            if (!success) { paint(); return; }
-            store.read(CatalogStore.KARETA, value -> {
-                if (isFinishing() || isDestroyed()) return;
-                if (value != null) cached = value;
-                paint();
-            });
+            outcome = result;
+            if (snapshot != null) cached = snapshot;
+            paint();
         });
     }
 
@@ -142,19 +139,19 @@ public final class CatalogActivity extends Activity {
             tabs[i].setSelected(active);
             surface(tabs[i], active ? TINT : PAPER, 12, active ? ACCENT : BORDER, true);
         }
-        refresh.setEnabled(!refreshing);
+        refresh.setEnabled(!readingCache && !refreshing);
         refresh.setText(refreshing ? "Проверка обновлений…" : "Обновить каталог");
         int previousY = scroll.getScrollY();
         cards.removeAllViews();
-        if (cached == null) {
-            status.setText(refreshFailed ? "Нет сохранённого каталога. Подключись к интернету и обнови."
-                : "Первая загрузка каталога…");
-            return;
-        }
-        status.setText((refreshFailed ? "Сеть недоступна или каталог не ответил. " : "")
-            + (cached.freshAt(System.currentTimeMillis()) ? "Снимок от " : "Сохранённая версия от ")
-            + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                .format(new Date(cached.fetched)));
+        String stamp = cached == null || cached.fetched <= 0 ? null
+            : DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                .format(new Date(cached.fetched));
+        String caption = outcome.label(cached != null, stamp);
+        if (readingCache) caption = "Читаю сохранённый каталог…";
+        else if (refreshing) caption = cached == null ? "Загружаю каталог…"
+            : "Обновляю. " + CatalogRefreshState.CACHE_ONLY.label(true, stamp);
+        status.setText(caption);
+        if (cached == null) return;
         int shown = 0;
         for (CatalogSnapshot.Card item : cached.cards) {
             if (selected >= 0 && !SECTIONS[selected].equals(item.section)) continue;
