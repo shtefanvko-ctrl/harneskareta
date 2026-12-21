@@ -32,7 +32,7 @@ public final class ServiceDraftActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BACK);
-        add(root, sectionHeader(this, "Черновик", "Гермес · Карета", this::finish), 0);
+        add(root, sectionHeader(this, "Черновик", "Карета · Карета", this::finish), 0);
         ScrollView viewport = new ScrollView(this);
         stage = new LinearLayout(this);
         stage.setOrientation(LinearLayout.VERTICAL);

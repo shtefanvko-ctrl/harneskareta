@@ -24,7 +24,7 @@ public final class CatalogDetailActivity extends Activity {
         page.setBackgroundColor(BACK);
         pad(page, 18, 12);
 
-        add(page, sectionHeader(this, "Карета", "Гермес · Карточка каталога", this::finish), 0);
+        add(page, sectionHeader(this, "Карета", "Карета · Карточка каталога", this::finish), 0);
 
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);

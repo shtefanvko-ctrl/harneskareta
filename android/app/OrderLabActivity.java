@@ -40,7 +40,7 @@ public final class OrderLabActivity extends Activity {
         scroll.addView(page);
 
         add(page, sectionHeader(this, "Тестовая заявка",
-            lan ? "Гермес · Сопряжённый Linux" : "Гермес · На этом телефоне", this::finish), 0);
+            lan ? "Карета · Сопряжённый Linux" : "Карета · На этом телефоне", this::finish), 0);
         add(page, label(this, "Учебный пример: диагностика автомобиля", 17, INK, true), 8);
         add(page, label(this, lan ? "Клиент здесь, тестовый мастер подтверждает в терминале Linux."
             : "Две тестовые роли на этом устройстве. Реальный заказ не создаётся.", 14, MUTED, false), 6);
@@ -62,7 +62,7 @@ public final class OrderLabActivity extends Activity {
         setContentView(scroll);
         scroll.requestApplyInsets();
         if (lan && (local.isEmpty() || !ReconnectPlan.validPeer(peer, route))) {
-            status.setText("Сначала подтверди Linux-узел через QR Гермеса.");
+            status.setText("Сначала подтверди Linux-узел через QR в Карете.");
             client.setEnabled(false);
             master.setEnabled(false);
         } else action(0);

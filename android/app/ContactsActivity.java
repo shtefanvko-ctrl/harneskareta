@@ -37,7 +37,7 @@ public final class ContactsActivity extends Activity {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(BACK);
-        add(page, sectionHeader(this, "Контакты", "Гермес · Только на телефоне", this::finish), 0);
+        add(page, sectionHeader(this, "Контакты", "Карета · Только на телефоне", this::finish), 0);
         status = label(this, "", 14, MUTED, false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(page, status, 12);

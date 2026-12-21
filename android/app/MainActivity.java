@@ -162,7 +162,7 @@ public final class MainActivity extends Activity {
         refresh(false);
         CatalogStore.get(this).refreshKareta(false, null);
         if (!getPreferences(MODE_PRIVATE).getBoolean("access_explained", false)) {
-            AlertDialog explanation = new AlertDialog.Builder(this).setTitle("Доступы Гермеса")
+            AlertDialog explanation = new AlertDialog.Builder(this).setTitle("Доступы Кареты")
                 .setMessage("Камеру Android предложит разрешить при сканировании QR. Для списка «Контакты» Android запросит разрешение при открытии. Номера не отправляются. Геолокация для карты не нужна.")
                 .setPositiveButton("Понятно", null).create();
             explanation.setOnDismissListener(dialog ->
@@ -174,15 +174,27 @@ public final class MainActivity extends Activity {
     private void renderHermes(LinearLayout column) {
         LinearLayout masthead = new LinearLayout(this);
         masthead.setGravity(Gravity.CENTER_VERTICAL);
-        HomeStyle.Icon logo = new HomeStyle.Icon(this, "hermes", Color.WHITE);
-        surface(logo, ACCENT, 16, 0, false);
-        masthead.addView(logo, new LinearLayout.LayoutParams(dp(this, 53), dp(this, 53)));
+        int officialLogo = getResources().getIdentifier("kareta_logo_full", "drawable", getPackageName());
+        if (officialLogo != 0) {
+            android.widget.ImageView logo = new android.widget.ImageView(this);
+            logo.setImageResource(officialLogo);
+            logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            masthead.addView(logo, new LinearLayout.LayoutParams(dp(this, 88), dp(this, 52)));
+        } else {
+            android.widget.ImageView placeholder = new android.widget.ImageView(this);
+            int icon = getResources().getIdentifier("kareta_placeholder", "drawable", getPackageName());
+            placeholder.setImageResource(icon);
+            placeholder.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            placeholder.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            masthead.addView(placeholder, new LinearLayout.LayoutParams(dp(this, 53), dp(this, 53)));
+        }
         LinearLayout wordmark = new LinearLayout(this);
         wordmark.setOrientation(LinearLayout.VERTICAL);
-        TextView title = label(this, "Гермес", 29, INK, true);
+        TextView title = label(this, "Карета", 29, INK, true);
         title.setAccessibilityHeading(true);
         wordmark.addView(title);
-        TextView brand = label(this, "ПРИЛОЖЕНИЕ MICROCORE", 10, MUTED, true);
+        TextView brand = label(this, "СЕРВИС ВСЕХ УСЛУГ", 10, MUTED, true);
         brand.setLetterSpacing(.13f);
         wordmark.addView(brand);
         LinearLayout.LayoutParams name = new LinearLayout.LayoutParams(0, -2, 1f);
@@ -220,6 +232,17 @@ public final class MainActivity extends Activity {
         actions.addView(hermesAction("qr", "QR", true, this::startScan), tileParams(true));
         add(hero, actions, 10);
         add(column, hero, 15);
+        TextView heading = label(this, "Мой мир", 23, INK, true);
+        heading.setAccessibilityHeading(true);
+        add(column, heading, 20);
+        LinearLayout subjects = new LinearLayout(this);
+        subjects.addView(hermesAction("car", "Автомобили", false,
+            () -> openCatalog("автомоб", 0)), tileParams(false));
+        subjects.addView(hermesAction("house", "Дом", false,
+            () -> openCatalog("дом", 0)), tileParams(true));
+        subjects.addView(hermesAction("chip", "Устройства", false,
+            () -> startActivity(new Intent(this, PlatformActivity.class).putExtra("domain", OPEN_SITES[2]))), tileParams(true));
+        add(column, subjects, 8);
         addMap(column);
         LinearLayout community = new LinearLayout(this);
         community.addView(hermesAction("chat", "Сообщества", false, () -> startActivity(
@@ -232,17 +255,6 @@ public final class MainActivity extends Activity {
         add(column, hermesAction("route", "Тестовая заявка", false,
             () -> startActivity(new Intent(this, OrderLabActivity.class))), 10);
 
-        TextView heading = label(this, "Мой мир", 23, INK, true);
-        heading.setAccessibilityHeading(true);
-        add(column, heading, 20);
-        LinearLayout subjects = new LinearLayout(this);
-        subjects.addView(hermesAction("car", "Автомобили", false,
-            () -> openCatalog("автомоб", 0)), tileParams(false));
-        subjects.addView(hermesAction("house", "Дом", false,
-            () -> openCatalog("дом", 0)), tileParams(true));
-        subjects.addView(hermesAction("chip", "Устройства", false,
-            () -> startActivity(new Intent(this, PlatformActivity.class).putExtra("domain", OPEN_SITES[2]))), tileParams(true));
-        add(column, subjects, 8);
     }
 
     private void addMap(LinearLayout column) {
@@ -250,7 +262,7 @@ public final class MainActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         pad(card, 11, 9);
         surface(card, PAPER, 18, BORDER, false);
-        add(card, label(this, "Карта · Усть-Каменогорск", 17, INK, true), 0);
+        add(card, label(this, "Карта Кареты · Усть-Каменогорск", 17, INK, true), 0);
         android.widget.ImageView preview = new android.widget.ImageView(this);
         preview.setImageBitmap(CityMapActivity.bitmap(this));
         preview.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
@@ -281,7 +293,7 @@ public final class MainActivity extends Activity {
         if (menuDialog != null && menuDialog.isShowing()) return;
         ScrollView viewport = new ScrollView(this);
         viewport.addView(menuContent);
-        menuDialog = new AlertDialog.Builder(this).setTitle("Меню Гермеса")
+        menuDialog = new AlertDialog.Builder(this).setTitle("Меню Кареты")
             .setView(viewport).setPositiveButton("Готово", null).create();
         menuDialog.setOnDismissListener(dialog -> {
             viewport.removeView(menuContent);
@@ -324,8 +336,8 @@ public final class MainActivity extends Activity {
         pad(holder, 20, 4);
         holder.addView(query, new LinearLayout.LayoutParams(-1, -2));
         new AlertDialog.Builder(this)
-            .setTitle(chat ? "Гермес · Поиск" : "Найти в Карете")
-            .setMessage(chat ? "Пока Гермес ищет по сохранённым карточкам. ИИ-чат ещё не подключён." : null)
+            .setTitle(chat ? "Карета · Поиск" : "Найти в Карете")
+            .setMessage(chat ? "Пока Карета ищет по сохранённым карточкам. ИИ-чат ещё не подключён." : null)
             .setView(holder)
             .setNegativeButton("Отмена", null)
             .setPositiveButton("Найти", (dialog, which) -> openCatalog(query.getText().toString(), -1))
