@@ -226,6 +226,8 @@ public final class MainActivity extends Activity {
                 .putExtra("section", "community"))), tileParams(false));
         community.addView(hermesAction("contact", "Контакты", false, this::chooseContact), tileParams(true));
         add(column, community, 10);
+        add(column, hermesAction("route", "Тестовая заявка", false,
+            () -> startActivity(new Intent(this, OrderLabActivity.class))), 10);
 
         TextView heading = label(this, "Мой мир", 23, INK, true);
         heading.setAccessibilityHeading(true);

@@ -2,6 +2,8 @@
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod device;
 #[cfg(any(target_os = "linux", target_os = "android"))]
+pub mod lab_orders;
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod lab_pair;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod lan_trial;
