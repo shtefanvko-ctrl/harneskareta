@@ -14,14 +14,14 @@ const REQUEST: &[u8] = b"lab-order/v1:synthetic-diagnostic";
 const ACCEPT: &[u8] = b"lab-order/v1:accepted";
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-fn validate(event: &Event, expected: &EntityEvent) -> bool {
+pub(crate) fn validate(event: &Event, expected: &EntityEvent) -> bool {
     event.verify()
         && event.sequence() == 0
         && event.previous() == [0; 32]
         && EntityEvent::from_scoped_payload(event).as_ref() == Ok(expected)
 }
 
-struct OrderLab {
+pub(crate) struct OrderLab {
     subject: EntityRef,
     client: DeviceIdentity,
     master: DeviceIdentity,
@@ -72,7 +72,7 @@ impl OrderLab {
         }
     }
 
-    fn first(db: &SqliteJournal, lane: Lane) -> Result<Option<Event>> {
+    pub(crate) fn first(db: &SqliteJournal, lane: Lane) -> Result<Option<Event>> {
         let page = db.page(&lane.author, &lane.scope, None, 2)?;
         if page.len() > 1 {
             return Err(io::Error::other("unexpected order history").into());
@@ -126,7 +126,7 @@ impl OrderLab {
     }
 }
 
-fn ensure_event(
+pub(crate) fn ensure_event(
     device: &DeviceIdentity,
     db: &mut SqliteJournal,
     expected: &EntityEvent,

@@ -6,6 +6,8 @@ pub mod lab_orders;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod lab_pair;
 #[cfg(any(target_os = "linux", target_os = "android"))]
+pub mod lan_order;
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod lan_trial;
 pub mod model;
 pub mod protocol;

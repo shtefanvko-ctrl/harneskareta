@@ -114,7 +114,7 @@ mod linux {
         text
     }
 
-    fn saved_peer(state: &Path) -> io::Result<Option<EndpointId>> {
+    pub(crate) fn saved_peer(state: &Path) -> io::Result<Option<EndpointId>> {
         use rustix::fs::{open, Mode, OFlags};
         let fd = match open(
             state.join(FILE),
@@ -334,3 +334,5 @@ mod linux {
 }
 #[cfg(target_os = "linux")]
 pub use linux::pair_window;
+#[cfg(target_os = "linux")]
+pub(crate) use linux::saved_peer;

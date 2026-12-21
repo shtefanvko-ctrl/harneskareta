@@ -1,0 +1,286 @@
+//! Synthetic order between an explicitly paired phone and a Linux operator.
+use crate::{
+    device::DeviceIdentity,
+    digest,
+    lab_orders::{ensure_event, validate, OrderLab},
+    lan_trial::{ipv4, peer_id},
+    model::{EntityId, EntityRef, NamespaceId, SchemaVersion},
+    protocol::{entity_scope, EntityEvent, EventKind, WritePolicy},
+    storage::SqliteJournal,
+    sync::{Lane, ReadPolicy, SyncNode},
+    Event,
+};
+use ed25519_dalek::VerifyingKey;
+use iroh::{EndpointAddr, EndpointId};
+#[cfg(target_os = "linux")]
+use std::time::Duration;
+use std::{io, net::SocketAddr, path::Path};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+fn failure<E: std::fmt::Debug>(e: E) -> io::Error {
+    io::Error::other(format!("{e:?}"))
+}
+
+struct PairOrder {
+    subject: EntityRef,
+    client: EndpointId,
+    master: EndpointId,
+}
+
+impl PairOrder {
+    fn new(client: EndpointId, master: EndpointId) -> Result<Self> {
+        if client == master {
+            return Err(io::Error::other("separate identities required").into());
+        }
+        let mut identity = b"microcore:lan-order-lab:v1\0".to_vec();
+        identity.extend_from_slice(client.as_bytes());
+        identity.extend_from_slice(master.as_bytes());
+        Ok(Self {
+            subject: EntityRef {
+                namespace: NamespaceId::from_bytes([0xb5; 32]).unwrap(),
+                entity: EntityId::from_bytes(digest(&identity))
+                    .ok_or_else(|| io::Error::other("invalid demo scope"))?,
+            },
+            client,
+            master,
+        })
+    }
+
+    fn payload(&self, accepted: Option<[u8; 32]>) -> EntityEvent {
+        EntityEvent {
+            actor: EntityId::from_bytes([if accepted.is_some() { 0xb7 } else { 0xb6 }; 32])
+                .unwrap(),
+            subject: self.subject,
+            schema: SchemaVersion::new(1).unwrap(),
+            kind: if accepted.is_some() {
+                EventKind::Link
+            } else {
+                EventKind::Change
+            },
+            causes: accepted.into_iter().collect(),
+            body: if accepted.is_some() {
+                b"lan-lab/v1:accepted".to_vec()
+            } else {
+                b"lan-lab/v1:diagnostic".to_vec()
+            },
+        }
+    }
+
+    fn lane(&self, accepted: bool) -> Result<Lane> {
+        let id = if accepted { self.master } else { self.client };
+        Ok(Lane {
+            author: VerifyingKey::from_bytes(id.as_bytes())?,
+            scope: entity_scope(self.subject),
+        })
+    }
+
+    fn writes(&self, accepted: Option<[u8; 32]>) -> Result<WritePolicy> {
+        let event = self.payload(accepted);
+        let mut policy = WritePolicy::default();
+        policy.allow(
+            self.subject,
+            event.actor,
+            self.lane(accepted.is_some())?.author,
+            event.kind,
+        );
+        Ok(policy)
+    }
+
+    fn request(&self, db: &SqliteJournal) -> Result<Option<Event>> {
+        let event = OrderLab::first(db, self.lane(false)?)?;
+        if event
+            .as_ref()
+            .is_some_and(|e| !validate(e, &self.payload(None)))
+        {
+            return Err(io::Error::other("not a valid paired lab request").into());
+        }
+        Ok(event)
+    }
+
+    fn status(&self, db: &SqliteJournal) -> Result<&'static str> {
+        let Some(request) = self.request(db)? else {
+            return Ok("empty");
+        };
+        let approval = OrderLab::first(db, self.lane(true)?)?;
+        match approval {
+            None => Ok("waiting"),
+            Some(e) if validate(&e, &self.payload(Some(request.id()))) => Ok("accepted"),
+            _ => Err(io::Error::other("invalid paired lab approval").into()),
+        }
+    }
+}
+
+fn endpoint(device: &DeviceIdentity) -> Result<EndpointId> {
+    Ok(EndpointId::from_bytes(device.public_key().as_bytes())?)
+}
+
+pub fn client(
+    state: &Path,
+    master: &str,
+    address: &str,
+    expected_local: &str,
+    action: i32,
+) -> Result<&'static str> {
+    let device = DeviceIdentity::load_or_create(state)?;
+    let local = endpoint(&device)?;
+    if !expected_local.is_empty() && local != peer_id(expected_local)? {
+        return Err(io::Error::other("saved trust belongs to another identity").into());
+    }
+    let master = peer_id(master)?;
+    let route: SocketAddr = ipv4(address)?.into();
+    let order = PairOrder::new(local, master)?;
+    let mut db = SqliteJournal::open(state.join("lan-order-client.sqlite"))?;
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(client_action(&order, &device, &mut db, route, action))
+}
+
+async fn client_action(
+    order: &PairOrder,
+    device: &DeviceIdentity,
+    db: &mut SqliteJournal,
+    route: SocketAddr,
+    action: i32,
+) -> Result<&'static str> {
+    let bind = "0.0.0.0:0".parse().unwrap();
+    let remote = EndpointAddr::new(order.master).with_ip_addr(route);
+    match action {
+        0 => {}
+        1 => {
+            ensure_event(device, db, &order.payload(None))?;
+            let mut node = SyncNode::bind_reverse(device, bind, order.master).await?;
+            let mut reads = ReadPolicy::default();
+            reads.allow(order.master, order.lane(false)?);
+            let result = node.offer_outbound(remote, db, &reads).await;
+            node.close().await;
+            result.map_err(failure)?;
+        }
+        2 => {
+            let request = order
+                .request(db)?
+                .ok_or_else(|| io::Error::other("send a lab request first"))?;
+            let mut node = SyncNode::bind(device, bind, vec![order.master], None).await?;
+            let result = node
+                .pull_once(
+                    remote,
+                    db,
+                    &order.writes(Some(request.id()))?,
+                    order.lane(true)?,
+                )
+                .await;
+            node.close().await;
+            result.map_err(failure)?;
+        }
+        _ => return Err(io::Error::other("invalid order command").into()),
+    }
+    order.status(db)
+}
+
+#[cfg(target_os = "linux")]
+pub async fn master_window(state: &Path, address: &str) -> Result<()> {
+    use std::io::{BufRead, Read, Write};
+    let bind = ipv4(address)?.into();
+    let device = DeviceIdentity::load_or_create(state)?;
+    let client = crate::lab_pair::saved_peer(state)?
+        .ok_or_else(|| io::Error::other("pair the test phone first"))?;
+    let order = PairOrder::new(client, endpoint(&device)?)?;
+    let mut db = SqliteJournal::open(state.join("lan-order-master.sqlite"))?;
+    if order.request(&db)?.is_none() {
+        let mut node = SyncNode::bind_reverse(&device, bind, client).await?;
+        println!("ORDER RECEIVING {address} (180 seconds)");
+        io::stdout().flush()?;
+        let result = tokio::time::timeout(
+            Duration::from_secs(180),
+            node.receive_inbound(&mut db, &order.writes(None)?, order.lane(false)?),
+        )
+        .await;
+        node.close().await;
+        result?.map_err(failure)?;
+    }
+    let request = order
+        .request(&db)?
+        .ok_or_else(|| io::Error::other("request not saved"))?;
+    if order.status(&db)? != "accepted" {
+        println!("Тестовая заявка получена. Принять от имени тестового мастера? [yes/no]");
+        io::stdout().flush()?;
+        let mut answer = String::new();
+        io::stdin().lock().take(16).read_line(&mut answer)?;
+        if answer.trim() != "yes" {
+            println!("Не подтверждено; заявка сохранена.");
+            return Ok(());
+        }
+        ensure_event(&device, &mut db, &order.payload(Some(request.id())))?;
+    }
+    let mut node = SyncNode::bind(&device, bind, vec![client], None).await?;
+    let mut reads = ReadPolicy::default();
+    reads.allow(client, order.lane(true)?);
+    println!("ORDER READY {address} (180 seconds)");
+    io::stdout().flush()?;
+    let result = tokio::time::timeout(Duration::from_secs(180), node.serve_once(&db, &reads)).await;
+    node.close().await;
+    let count = result?.map_err(failure)?;
+    println!("ORDER ACK {count}");
+    Ok(())
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    #[tokio::test]
+    async fn paired_nodes_send_then_approve_then_pull_with_durable_status() {
+        let tmp = tempfile::tempdir().unwrap();
+        let c = DeviceIdentity::load_or_create(tmp.path().join("phone")).unwrap();
+        let m = DeviceIdentity::load_or_create(tmp.path().join("master")).unwrap();
+        let other = DeviceIdentity::load_or_create(tmp.path().join("other")).unwrap();
+        let order = PairOrder::new(endpoint(&c).unwrap(), endpoint(&m).unwrap()).unwrap();
+        assert_ne!(
+            order.subject,
+            PairOrder::new(endpoint(&c).unwrap(), endpoint(&other).unwrap())
+                .unwrap()
+                .subject
+        );
+        let db_c = tmp.path().join("phone.sqlite");
+        let mut phone = SqliteJournal::open(&db_c).unwrap();
+        let mut master = SqliteJournal::open(tmp.path().join("master.sqlite")).unwrap();
+        let bind = "127.0.0.1:0".parse().unwrap();
+        let mut receive = SyncNode::bind_reverse(&m, bind, order.client)
+            .await
+            .unwrap();
+        let route = receive.sockets().into_iter().find(|s| s.is_ipv4()).unwrap();
+        let write = order.writes(None).unwrap();
+        let (sent, got) = tokio::join!(
+            client_action(&order, &c, &mut phone, route, 1),
+            receive.receive_inbound(&mut master, &write, order.lane(false).unwrap()),
+        );
+        assert_eq!(sent.unwrap(), "waiting");
+        assert_eq!(got.unwrap().committed.len(), 1);
+        receive.close().await;
+        let request = order.request(&master).unwrap().unwrap();
+        let accepted = order.payload(Some(request.id()));
+        ensure_event(&m, &mut master, &accepted).unwrap();
+        assert_eq!(order.status(&phone).unwrap(), "waiting");
+
+        for count in [1, 0] {
+            let mut serve = SyncNode::bind(&m, bind, vec![order.client], None)
+                .await
+                .unwrap();
+            let route = serve.sockets().into_iter().find(|s| s.is_ipv4()).unwrap();
+            let mut read = ReadPolicy::default();
+            read.allow(order.client, order.lane(true).unwrap());
+            let (status, ack) = tokio::join!(
+                client_action(&order, &c, &mut phone, route, 2),
+                serve.serve_once(&master, &read),
+            );
+            assert_eq!(status.unwrap(), "accepted");
+            assert_eq!(ack.unwrap(), count);
+            serve.close().await;
+        }
+        drop(phone);
+        assert_eq!(
+            order.status(&SqliteJournal::open(&db_c).unwrap()).unwrap(),
+            "accepted"
+        );
+    }
+}
