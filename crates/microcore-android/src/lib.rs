@@ -81,7 +81,7 @@ mod lab {
 mod bridge {
     use jni::{
         objects::{JClass, JString},
-        sys::{jboolean, jstring, JNI_TRUE},
+        sys::{jboolean, jstring, JNI_FALSE, JNI_TRUE},
         JNIEnv,
     };
     use std::{path::Path, ptr};
@@ -136,6 +136,30 @@ mod bridge {
                 .new_string(status)
                 .map_or(ptr::null_mut(), JString::into_raw),
             _ => ptr::null_mut(),
+        }
+    }
+
+    #[allow(unsafe_code)]
+    #[no_mangle]
+    pub extern "system" fn Java_org_microcore_genesis_lab_MainActivity_nativePair(
+        mut env: JNIEnv<'_>,
+        _: JClass<'_>,
+        directory: JString<'_>,
+        peer: JString<'_>,
+        address: JString<'_>,
+        invitation: JString<'_>,
+    ) -> jboolean {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let directory: String = env.get_string(&directory).ok()?.into();
+            let peer: String = env.get_string(&peer).ok()?.into();
+            let address: String = env.get_string(&address).ok()?.into();
+            let invitation: String = env.get_string(&invitation).ok()?.into();
+            microcore::lab_pair::join(Path::new(&directory), &peer, &address, &invitation).ok()
+        }));
+        if matches!(result, Ok(Some(()))) {
+            JNI_TRUE
+        } else {
+            JNI_FALSE
         }
     }
 }

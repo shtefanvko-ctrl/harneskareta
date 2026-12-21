@@ -32,6 +32,7 @@ public final class MainActivity extends Activity {
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
     private static native String nativeStatus(String stateDirectory, boolean append);
     private static native String nativeExchange(String stateDirectory, String peer, String address, boolean sending);
+    private static native boolean nativePair(String stateDirectory, String peer, String address, String invitation);
     private TextView status;
     private TextView networkStatus;
     private Button pull;
@@ -290,6 +291,13 @@ public final class MainActivity extends Activity {
                         Toast.makeText(this, "Не удалось добавить площадку", Toast.LENGTH_SHORT).show();
                     } else renderPlatforms();
                 }).show();
+        } else if (invite.token != null) {
+            if (localId == null) return;
+            new AlertDialog.Builder(this).setTitle("Подключить Linux-узел?")
+                .setMessage("Адрес: " + invite.route + "\nID Linux: " + invite.peer
+                    + "\n\nНа Linux сверь ID этого телефона: " + localId)
+                .setNegativeButton("Отмена", null).setPositiveButton("Подключить", (dialog, which) -> pair(invite))
+                .show();
         } else {
             new AlertDialog.Builder(this).setTitle("Тестовый Linux-узел")
                 .setMessage(invite.route + "\nПубличный ID: " + invite.peer
@@ -300,6 +308,39 @@ public final class MainActivity extends Activity {
                     saveTrust();
                 }).show();
         }
+    }
+
+    private void pair(QrInvite invite) {
+        if (busy || localId == null || localId.equals(invite.peer)) {
+            Toast.makeText(this, "Дождись текущей операции и повтори сканирование", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final long ticket = ++generation;
+        busy = true;
+        controls();
+        handler.removeCallbacks(reconnect);
+        connection("Подтверди телефон на Linux", INK, "Сверь ID на двух экранах и введи на Linux yes.");
+        final String dir = stateDirectory();
+        WORKER.execute(() -> {
+            final boolean accepted = nativePair(dir, invite.peer, invite.route, invite.token);
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                busy = false;
+                controls();
+                if (ticket != generation) {
+                    schedule(0);
+                    return;
+                }
+                if (!accepted) {
+                    connection("Сопряжение не завершено", WARNING, "Запусти новое приглашение на Linux и повтори.");
+                    schedule(2000);
+                    return;
+                }
+                peer.setText(invite.peer);
+                address.setText(invite.route);
+                saveTrust();
+            });
+        });
     }
 
     private static Set<String> append(Set<String> sites, String domain) {

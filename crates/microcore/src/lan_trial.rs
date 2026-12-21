@@ -30,7 +30,7 @@ fn actor() -> EntityId {
     EntityId::from_bytes([0xb3; 32]).expect("lab actor")
 }
 
-fn peer_id(text: &str) -> io::Result<EndpointId> {
+pub(crate) fn peer_id(text: &str) -> io::Result<EndpointId> {
     if text.len() != 64 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(invalid("expected 64 hex characters for peer ID"));
     }
@@ -41,7 +41,7 @@ fn peer_id(text: &str) -> io::Result<EndpointId> {
     EndpointId::from_bytes(&bytes).map_err(failure)
 }
 
-fn ipv4(text: &str) -> io::Result<SocketAddrV4> {
+pub(crate) fn ipv4(text: &str) -> io::Result<SocketAddrV4> {
     let addr: SocketAddrV4 = text
         .parse()
         .map_err(|_| invalid("expected an IPv4 address and UDP port"))?;

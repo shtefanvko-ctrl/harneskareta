@@ -55,6 +55,12 @@ impl ProbeNode {
                 "too many allowed peers",
             ));
         }
+        let idle_ms = if protocol == crate::lab_pair::ALPN {
+            // Operator approval may take longer than an ordinary data exchange.
+            95_000
+        } else {
+            10_000
+        };
         let transport = QuicTransportConfig::builder()
             .max_concurrent_bidi_streams(1u32.into())
             .max_concurrent_uni_streams(0u32.into())
@@ -63,7 +69,7 @@ impl ProbeNode {
             .send_window(4096)
             .datagram_receive_buffer_size(None)
             .datagram_send_buffer_size(0)
-            .max_idle_timeout(Some(VarInt::from_u32(10_000).into()))
+            .max_idle_timeout(Some(VarInt::from_u32(idle_ms).into()))
             .build();
         let literal_routes_only = relay.is_none();
         let mut builder = Endpoint::builder(presets::Minimal)
@@ -92,16 +98,22 @@ impl ProbeNode {
     }
 
     pub(crate) async fn accept_authorized(&mut self) -> io::Result<Connection> {
+        let connection = self.accept_identity_only().await?;
+        if !self.allowed.contains(&connection.remote_id()) {
+            connection.close(1u32.into(), b"peer not allowed");
+            return Err(denied());
+        }
+        Ok(connection)
+    }
+
+    // Only pairing calls this directly, on its separate ALPN; no journal is exposed.
+    pub(crate) async fn accept_identity_only(&mut self) -> io::Result<Connection> {
         let incoming = timeout(WAIT_TIMEOUT, self.endpoint.accept())
             .await?
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "endpoint closed"))?;
         let connection = timeout(EXCHANGE_TIMEOUT, incoming)
             .await?
             .map_err(failure)?;
-        if !self.allowed.contains(&connection.remote_id()) {
-            connection.close(1u32.into(), b"peer not allowed");
-            return Err(denied());
-        }
         Ok(connection)
     }
 
