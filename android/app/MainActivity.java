@@ -34,6 +34,10 @@ public final class MainActivity extends Activity {
     private static native String nativeExchange(String stateDirectory, String peer, String address, boolean sending);
     private static native String nativeRecover(String directory, String peer, String oldRoute);
     private static native boolean nativePair(String stateDirectory, String peer, String address, String invitation);
+    private static native String nativeSavedLabOrder(String directory, String peer, String local);
+    private LinearLayout labReceipt;
+    private TextView labReceiptStatus;
+    private long labReceiptRead;
     private TextView status;
     private TextView networkStatus;
     private Button pull;
@@ -243,6 +247,16 @@ public final class MainActivity extends Activity {
         subjects.addView(hermesAction("chip", "Устройства", false,
             () -> startActivity(new Intent(this, PlatformActivity.class).putExtra("domain", OPEN_SITES[2]))), tileParams(true));
         add(column, subjects, 8);
+        labReceipt = new LinearLayout(this);
+        labReceipt.setOrientation(LinearLayout.VERTICAL);
+        pad(labReceipt, 12, 9);
+        labReceipt.setMinimumHeight(dp(this, 48));
+        surface(labReceipt, PAPER, 14, BORDER, true);
+        mediaRow(labReceipt, "route", "Учебная заявка · Linux", INK, TINT);
+        labReceiptStatus = label(this, "", 13, MUTED, false);
+        add(labReceipt, labReceiptStatus, 4);
+        labReceipt.setVisibility(View.GONE);
+        add(column, labReceipt, 8);
         addMap(column);
         LinearLayout community = new LinearLayout(this);
         community.addView(hermesAction("chat", "Сообщества", false, () -> startActivity(
@@ -548,6 +562,7 @@ public final class MainActivity extends Activity {
                 }
             }
         }
+        refreshLabReceipt();
         schedule(0);
     }
 
@@ -557,6 +572,43 @@ public final class MainActivity extends Activity {
         generation++;
         handler.removeCallbacks(reconnect);
         super.onStop();
+    }
+
+    private boolean currentLabPair(String peerId, String ownId) {
+        SharedPreferences prefs = trustPrefs();
+        return peerId.equals(prefs.getString("peer", ""))
+            && ownId.equals(prefs.getString("local", ""))
+            && ReconnectPlan.validPeer(peerId, prefs.getString("route", ""));
+    }
+
+    private void refreshLabReceipt() {
+        final long ticket = ++labReceiptRead;
+        labReceipt.setVisibility(View.GONE);
+        labReceipt.setOnClickListener(null);
+        final String ownId = localId;
+        final String peerId = trustedId;
+        if (!visible || ownId == null || peerId == null || !currentLabPair(peerId, ownId)) return;
+        final String directory = stateDirectory();
+        WORKER.execute(() -> {
+            String value = null;
+            try {
+                value = nativeSavedLabOrder(directory, peerId, ownId);
+            } catch (LinkageError unavailable) {
+                // Keep the receipt hidden when the native journal cannot be read.
+            }
+            final String caption = OrderLabStatus.read(value).homeCaption();
+            runOnUiThread(() -> {
+                if (!visible || isDestroyed() || isFinishing() || ticket != labReceiptRead
+                    || !currentLabPair(peerId, ownId) || caption == null) return;
+                labReceiptStatus.setText(caption);
+                labReceipt.setFocusable(true);
+                labReceipt.setOnClickListener(v -> {
+                    if (currentLabPair(peerId, ownId)) startActivity(
+                        new Intent(this, OrderLabActivity.class).putExtra("lan", true));
+                });
+                labReceipt.setVisibility(View.VISIBLE);
+            });
+        });
     }
 
     private SharedPreferences trustPrefs() {
@@ -593,6 +645,7 @@ public final class MainActivity extends Activity {
         generation++;
         retry.reset();
         connection("Узел сохранён", INK, route);
+        refreshLabReceipt();
         controls();
         schedule(0);
     }
@@ -608,6 +661,7 @@ public final class MainActivity extends Activity {
         trustedRoute = null;
         retry.reset();
         connection("Нет подключённого узла", INK, "Автоподключение выключено.");
+        refreshLabReceipt();
         controls();
     }
 
@@ -741,6 +795,7 @@ public final class MainActivity extends Activity {
                 if (localId == null) {
                     localId = fields[0];
                     loadTrust();
+                    refreshLabReceipt();
                 }
                 controls();
                 schedule(0);

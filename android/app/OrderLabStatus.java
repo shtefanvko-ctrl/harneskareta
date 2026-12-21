@@ -17,6 +17,14 @@ enum OrderLabStatus {
         this.canCheck = canCheck;
     }
 
+    String homeCaption() {
+        switch (this) {
+            case WAITING: return "Подтверждение ещё не получено";
+            case ACCEPTED: return "Мастер подтвердил · сохранено на устройстве";
+            default: return null;
+        }
+    }
+
     static OrderLabStatus read(String status) {
         if ("empty".equals(status)) return EMPTY;
         if ("waiting".equals(status)) return WAITING;

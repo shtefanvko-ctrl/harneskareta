@@ -112,8 +112,25 @@ impl PairOrder {
     }
 }
 
+const CLIENT_JOURNAL: &str = "lan-order-client.sqlite";
+
 fn endpoint(device: &DeviceIdentity) -> Result<EndpointId> {
     Ok(EndpointId::from_bytes(device.public_key().as_bytes())?)
+}
+
+/// Read the existing receipt for the currently trusted pair. No SQLite
+/// creation, identity creation, transport, or use of the peer's address.
+pub fn saved_status(state: &Path, master: &str, expected_local: &str) -> Result<&'static str> {
+    let local = endpoint(&DeviceIdentity::load_existing(state)?)?;
+    if local != peer_id(expected_local)? {
+        return Err(io::Error::other("saved trust belongs to another identity").into());
+    }
+    let order = PairOrder::new(local, peer_id(master)?)?;
+    let path = state.join(CLIENT_JOURNAL);
+    if !path.try_exists()? {
+        return Ok("empty");
+    }
+    order.status(&SqliteJournal::open_read_only(&path)?)
 }
 
 pub fn client(
@@ -131,7 +148,7 @@ pub fn client(
     let master = peer_id(master)?;
     let route: SocketAddr = ipv4(address)?.into();
     let order = PairOrder::new(local, master)?;
-    let mut db = SqliteJournal::open(state.join("lan-order-client.sqlite"))?;
+    let mut db = SqliteJournal::open(state.join(CLIENT_JOURNAL))?;
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
@@ -153,7 +170,7 @@ pub fn recover_ack_route(
     let master = peer_id(master)?;
     let old = ipv4(old)?;
     let order = PairOrder::new(local, master)?;
-    let mut db = SqliteJournal::open(state.join("lan-order-client.sqlite"))?;
+    let mut db = SqliteJournal::open(state.join(CLIENT_JOURNAL))?;
     if order.status(&db)? != "waiting" {
         return Err(io::Error::other("no pending paired request").into());
     }
@@ -283,7 +300,21 @@ mod tests {
                 .unwrap()
                 .subject
         );
-        let db_c = tmp.path().join("phone.sqlite");
+        let state = tmp.path().join("phone");
+        let db_c = state.join(CLIENT_JOURNAL);
+        let hex = |id: EndpointId| -> String {
+            id.as_bytes().iter().map(|b| format!("{b:02x}")).collect()
+        };
+        let client_id = hex(order.client);
+        let master_id = hex(order.master);
+        assert_eq!(
+            saved_status(&state, &master_id, &client_id).unwrap(),
+            "empty"
+        );
+        assert!(!db_c.exists());
+        let missing = tmp.path().join("missing");
+        assert!(saved_status(&missing, &master_id, &client_id).is_err());
+        assert!(!missing.exists());
         let mut phone = SqliteJournal::open(&db_c).unwrap();
         let mut master = SqliteJournal::open(tmp.path().join("master.sqlite")).unwrap();
         let bind = "127.0.0.1:0".parse().unwrap();
@@ -302,7 +333,10 @@ mod tests {
         let request = order.request(&master).unwrap().unwrap();
         let accepted = order.payload(Some(request.id()));
         ensure_event(&m, &mut master, &accepted).unwrap();
-        assert_eq!(order.status(&phone).unwrap(), "waiting");
+        assert_eq!(
+            saved_status(&state, &master_id, &client_id).unwrap(),
+            "waiting"
+        );
 
         for count in [1, 0] {
             let mut serve = SyncNode::bind(&m, bind, vec![order.client], None)
@@ -320,9 +354,17 @@ mod tests {
             serve.close().await;
         }
         drop(phone);
+        let before = std::fs::read(&db_c).unwrap();
         assert_eq!(
-            order.status(&SqliteJournal::open(&db_c).unwrap()).unwrap(),
+            saved_status(&state, &master_id, &client_id).unwrap(),
             "accepted"
         );
+        let other_id = hex(endpoint(&other).unwrap());
+        assert_eq!(
+            saved_status(&state, &other_id, &client_id).unwrap(),
+            "empty"
+        );
+        assert!(saved_status(&state, &master_id, &other_id).is_err());
+        assert_eq!(std::fs::read(&db_c).unwrap(), before);
     }
 }
