@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/microcore"]
+members = ["crates/microcore", "crates/microcore-android"]
 resolver = "2"
 
 [workspace.package]

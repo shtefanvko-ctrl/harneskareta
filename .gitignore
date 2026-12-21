@@ -10,3 +10,6 @@ device.key
 device.key.tmp-*
 *.sqlite-wal
 *.sqlite-shm
+*.p12
+*.apk
+*.idsig

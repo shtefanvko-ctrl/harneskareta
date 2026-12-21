@@ -28,3 +28,20 @@ It starts separate local processes with separate SQLite journals and keys,
 tests bidirectional catch-up after both disconnect and restart, and uses
 only synthetic data. Run `microcore-node lab-help` to see the loopback
 test commands.
+
+## Android ARM64: local test node (P1.1)
+
+`bash android/build-lab-apk.sh` produces
+`target/android-lab/MicroCore-Test.apk` on Linux x86-64. Requirements: the Rust
+`aarch64-linux-android` target, JDK and zip, Android platform 35, build-tools
+35.0.0 and NDK 29.0.14206865. Set `ANDROID_HOME` to the Android SDK root.
+CI also builds, verifies and uploads the APK as `MicroCore-Test-arm64`;
+CI signing keys are per run, so APKs from different runs are not in-place updates.
+
+On an ARM64 test phone (Android 9+), install the APK, note its public
+device ID, press «Записать тестовое событие», force-stop the app and open it
+again. The ID and count must match. The app stores a key and signed SQLite
+journal in its app-private no-backup directory. It has no network permission,
+imports no data and does not require Termux, root or SSH. Keystore, identity
+recovery and network/QR are not included. Uninstalling or clearing app data
+loses this test identity and journal. Use synthetic data only.

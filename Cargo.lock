@@ -1660,6 +1660,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "microcore-android"
+version = "0.0.1"
+dependencies = [
+ "jni 0.21.1",
+ "microcore",
+ "tempfile",
+]
+
+[[package]]
 name = "mio"
 version = "1.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
