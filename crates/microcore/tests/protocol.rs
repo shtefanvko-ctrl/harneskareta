@@ -171,3 +171,26 @@ fn malformed_signed_payloads_are_rejected_without_legacy_fallback() {
         Err(EventError::TooLarge)
     ));
 }
+
+#[test]
+fn denied_member_aborts_entire_delivery_before_storage() {
+    use microcore::storage::Delivery;
+    let tmp = tempfile::tempdir().unwrap();
+    let mut db = SqliteJournal::open(tmp.path().join("events.sqlite")).unwrap();
+    let allowed = Identity::generate();
+    let denied = Identity::generate();
+    let data = data();
+    let yes = data.sign(&allowed, 0, [0; 32]).unwrap();
+    let no = data.sign(&denied, 0, [0; 32]).unwrap();
+    let mut policy = WritePolicy::default();
+    policy.allow(data.subject, data.actor, allowed.public_key(), data.kind);
+    assert!(matches!(
+        policy.ingest_batch(&mut db, &[yes.clone(), no]),
+        Err(IngestError::Event(EventError::Forbidden))
+    ));
+    assert!(db.replay().unwrap().is_empty());
+    assert_eq!(
+        policy.ingest_batch(&mut db, &[yes.clone(), yes]).unwrap(),
+        [Delivery::Inserted, Delivery::AlreadyStored]
+    );
+}

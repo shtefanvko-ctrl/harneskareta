@@ -1,8 +1,17 @@
 //! Durable, node-local signed event journal.
-use crate::{AppendError, Event, Journal, MAX_PAYLOAD};
+use crate::{AppendError, Event, MAX_PAYLOAD};
 use ed25519_dalek::{Signature, VerifyingKey};
 use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
 use std::{error::Error, fmt, path::Path, time::Duration};
+
+pub const MAX_PAGE_EVENTS: usize = 64;
+pub const MAX_DELIVERY_EVENTS: usize = 64;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Delivery {
+    Inserted,
+    AlreadyStored,
+}
 
 const SCHEMA_VERSION: i64 = 1;
 const SCHEMA: &str = "
@@ -24,6 +33,12 @@ pub enum StorageError {
     Rejected(AppendError),
     Corrupt(String),
     UnsupportedSchema(i64),
+    InvalidLimit,
+    Fork {
+        sequence: u64,
+        stored: [u8; 32],
+        received: [u8; 32],
+    },
 }
 
 impl fmt::Display for StorageError {
@@ -32,6 +47,8 @@ impl fmt::Display for StorageError {
             Self::Database(err) => write!(f, "SQLite: {err}"),
             Self::Rejected(err) => write!(f, "event rejected: {err:?}"),
             Self::Corrupt(reason) => write!(f, "journal integrity failure: {reason}"),
+            Self::InvalidLimit => write!(f, "invalid journal page or delivery size"),
+            Self::Fork { sequence, .. } => write!(f, "conflicting event at sequence {sequence}"),
             Self::UnsupportedSchema(version) => write!(f, "unsupported journal schema: {version}"),
         }
     }
@@ -101,7 +118,7 @@ impl SqliteJournal {
             SCHEMA_VERSION => {}
             other => return Err(StorageError::UnsupportedSchema(other)),
         }
-        Self::scan(&tx, |_| {})?;
+        Self::validate(&tx)?;
         tx.commit()?;
         Ok(Self { conn })
     }
@@ -110,36 +127,103 @@ impl SqliteJournal {
     /// No partial result is returned if SQLite or a signed stream fails verification.
     pub fn replay(&mut self) -> Result<Vec<Event>, StorageError> {
         let tx = self.conn.transaction()?;
-        let mut events = Vec::new();
-        Self::scan(&tx, |event| events.push(event))?;
+        Self::validate(&tx)?;
+        let events = {
+            let mut stmt = tx.prepare(
+                "SELECT id, author, scope, sequence, previous, payload, signature
+                 FROM events ORDER BY position",
+            )?;
+            let mut rows = stmt.query([])?;
+            let mut events = Vec::new();
+            while let Some(row) = rows.next()? {
+                events.push(decode(row)?.1);
+            }
+            events
+        };
         tx.commit()?;
         Ok(events)
     }
 
-    fn scan(conn: &Connection, mut visit: impl FnMut(Event)) -> Result<(), StorageError> {
+    fn validate(conn: &Connection) -> Result<(), StorageError> {
         let check: String = conn.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
         if check != "ok" {
             return Err(StorageError::Corrupt(check));
         }
+        // Reuse the unique lane index to check one stream at a time. Retain
+        // only the current event and one predecessor, not a set of all IDs.
         let mut stmt = conn.prepare(
-            "SELECT id, author, scope, sequence, previous, payload, signature
-             FROM events ORDER BY position",
+            "SELECT id, author, scope, sequence, previous, payload, signature, position
+             FROM events ORDER BY author, scope, sequence",
         )?;
         let mut rows = stmt.query([])?;
-        let mut journal = Journal::default();
+        let mut previous: Option<(VerifyingKey, [u8; 32], i64, Head)> = None;
         while let Some(row) = rows.next()? {
-            let (id, event) = decode(row)?;
-            journal
-                .append(&event)
+            let (id, event) = Self::checked(row)?;
+            let position: i64 = row.get(7)?;
+            let head = match previous {
+                Some((author, scope, old_position, head))
+                    if author == event.author && scope == event.scope =>
+                {
+                    if position <= old_position {
+                        return Err(StorageError::Corrupt("reordered stream".into()));
+                    }
+                    Some(head)
+                }
+                _ => None,
+            };
+            crate::validate_successor(head, &event)
                 .map_err(|err| StorageError::Corrupt(format!("invalid signed stream: {err:?}")))?;
-            if event.id() != id {
-                return Err(StorageError::Corrupt(
-                    "stored event ID does not match".into(),
-                ));
-            }
-            visit(event);
+            previous = Some((event.author, event.scope, position, (event.sequence, id)));
         }
         Ok(())
+    }
+
+    fn checked(row: &Row<'_>) -> Result<([u8; 32], Event), StorageError> {
+        let (id, event) = decode(row)?;
+        if !event.verify() || event.id() != id {
+            return Err(StorageError::Corrupt(
+                "stored signature or ID does not match".into(),
+            ));
+        }
+        Ok((id, event))
+    }
+
+    /// One indexed page of a specific lane, starting strictly after `after`.
+    /// Continue with the last event's sequence until an empty page. This is
+    /// a storage operation; the caller must check the recipient's read rights.
+    pub fn page(
+        &self,
+        author: &VerifyingKey,
+        scope: &[u8; 32],
+        after: Option<u64>,
+        limit: usize,
+    ) -> Result<Vec<Event>, StorageError> {
+        if !(1..=MAX_PAGE_EVENTS).contains(&limit) {
+            return Err(StorageError::InvalidLimit);
+        }
+        let start = match after {
+            None => 0,
+            Some(n) => match n.checked_add(1) {
+                Some(n) => n,
+                None => return Ok(Vec::new()),
+            },
+        };
+        let mut stmt = self.conn.prepare(
+            "SELECT id, author, scope, sequence, previous, payload, signature
+             FROM events WHERE author = ?1 AND scope = ?2 AND sequence >= ?3
+             ORDER BY sequence LIMIT ?4",
+        )?;
+        let mut rows = stmt.query(params![
+            author.as_bytes().as_slice(),
+            scope.as_slice(),
+            start.to_be_bytes().as_slice(),
+            limit as u32
+        ])?;
+        let mut events = Vec::with_capacity(limit);
+        while let Some(row) = rows.next()? {
+            events.push(Self::checked(row)?.1);
+        }
+        Ok(events)
     }
 
     /// Return the latest committed position of one author's stream.
@@ -180,21 +264,53 @@ impl SqliteJournal {
 
     /// Append all events in one transaction, or leave the journal unchanged.
     pub fn append_batch(&mut self, events: &[Event]) -> Result<(), StorageError> {
+        self.write(events, false).map(|_| ())
+    }
+
+    /// Persist a bounded delivery atomically. An exact repeat is acknowledged
+    /// without insertion; any fork or invalid event aborts the whole batch.
+    pub fn append_delivered(&mut self, events: &[Event]) -> Result<Vec<Delivery>, StorageError> {
+        if events.len() > MAX_DELIVERY_EVENTS {
+            return Err(StorageError::InvalidLimit);
+        }
+        self.write(events, true)
+    }
+
+    fn write(&mut self, events: &[Event], idempotent: bool) -> Result<Vec<Delivery>, StorageError> {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut result = Vec::with_capacity(if idempotent { events.len() } else { 0 });
         for event in events {
             if !event.verify() {
                 return Err(StorageError::Rejected(AppendError::InvalidSignature));
             }
             let id = event.id();
-            let seen: bool = tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM events WHERE id = ?1)",
-                [id.as_slice()],
-                |row| row.get(0),
-            )?;
-            if seen {
-                return Err(StorageError::Rejected(AppendError::Duplicate));
+            let occupied: Option<Vec<u8>> = tx
+                .query_row(
+                    "SELECT id FROM events WHERE author = ?1 AND scope = ?2 AND sequence = ?3",
+                    params![
+                        event.author.as_bytes().as_slice(),
+                        event.scope.as_slice(),
+                        event.sequence.to_be_bytes().as_slice()
+                    ],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if let Some(stored) = occupied {
+                let stored = fixed(stored, "event id")?;
+                if stored == id {
+                    if !idempotent {
+                        return Err(StorageError::Rejected(AppendError::Duplicate));
+                    }
+                    result.push(Delivery::AlreadyStored);
+                    continue;
+                }
+                return Err(StorageError::Fork {
+                    sequence: event.sequence,
+                    stored,
+                    received: id,
+                });
             }
             let head = Self::query_head(&tx, &event.author, &event.scope)?;
             crate::validate_successor(head, event).map_err(StorageError::Rejected)?;
@@ -211,8 +327,11 @@ impl SqliteJournal {
                     event.signature.to_bytes().as_slice(),
                 ],
             )?;
+            if idempotent {
+                result.push(Delivery::Inserted);
+            }
         }
         tx.commit()?;
-        Ok(())
+        Ok(result)
     }
 }

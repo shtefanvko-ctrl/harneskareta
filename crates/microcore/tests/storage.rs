@@ -113,7 +113,7 @@ fn atomic_batch_and_stream_isolation() {
     let fork = event(&author, 1, first.id(), 4);
     assert!(matches!(
         store.append(&fork),
-        Err(StorageError::Rejected(AppendError::InvalidSequence))
+        Err(StorageError::Fork { sequence: 1, stored, received }) if stored == next.id() && received == fork.id()
     ));
 
     let other_author = Identity::generate();
