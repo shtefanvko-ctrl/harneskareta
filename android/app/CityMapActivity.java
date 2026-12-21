@@ -12,6 +12,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -49,10 +50,7 @@ public final class CityMapActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BACK);
         pad(root, 16, 10);
-        add(root, action("‹  Гермес", this::finish), 0);
-        TextView title = label(this, "Карта", 28, INK, true);
-        title.setAccessibilityHeading(true);
-        add(root, title, 8);
+        add(root, sectionHeader(this, "Карта", "Гермес · Усть-Каменогорск", this::finish), 0);
         instruction = label(this, getIntent().getBooleanExtra("pick_destination", false)
             ? "Выбери точку назначения, затем нажми «Маршрут»."
             : "Усть-Каменогорск · Коснись карты, чтобы выбрать точку.", 14, MUTED, false);
@@ -78,6 +76,8 @@ public final class CityMapActivity extends Activity {
             selectedX = state.getFloat("x", -1);
             selectedY = state.getFloat("y", -1);
             map.zoom = Math.max(1f, Math.min(4f, state.getFloat("zoom", 1)));
+            map.offsetX = state.getFloat("panX", 0);
+            map.offsetY = state.getFloat("panY", 0);
         }
         updateSelection();
         root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -93,6 +93,8 @@ public final class CityMapActivity extends Activity {
         state.putFloat("x", selectedX);
         state.putFloat("y", selectedY);
         state.putFloat("zoom", map.zoom);
+        state.putFloat("panX", map.offsetX);
+        state.putFloat("panY", map.offsetY);
         super.onSaveInstanceState(state);
     }
 
@@ -128,7 +130,8 @@ public final class CityMapActivity extends Activity {
         private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final RectF bounds = new RectF();
         private float zoom = 1, offsetX, offsetY, startX, startY, recentX, recentY;
-        private boolean dragging;
+        private boolean dragging, pinching;
+        private final ScaleGestureDetector scaleDetector;
         private final Bitmap image = bitmap(CityMapActivity.this);
 
         MapSurface() {
@@ -136,6 +139,13 @@ public final class CityMapActivity extends Activity {
             setContentDescription("Карта Усть-Каменогорска. Выбрать точку здесь.");
             setFocusable(true);
             setClickable(true);
+            scaleDetector = new ScaleGestureDetector(getContext(), new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                @Override public boolean onScale(ScaleGestureDetector detector) {
+                    zoom(detector.getScaleFactor());
+                    return true;
+                }
+            });
+            scaleDetector.setQuickScaleEnabled(false);
         }
 
         void zoom(float factor) {
@@ -169,16 +179,20 @@ public final class CityMapActivity extends Activity {
         }
 
         @Override public boolean onTouchEvent(MotionEvent event) {
+            scaleDetector.onTouchEvent(event);
             float x = event.getX(), y = event.getY();
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
-                    recentX = startX = x; recentY = startY = y; dragging = false; return true;
+                    recentX = startX = x; recentY = startY = y; dragging = false; pinching = false; return true;
+                case MotionEvent.ACTION_POINTER_DOWN:
+                    pinching = true; return true;
                 case MotionEvent.ACTION_MOVE:
+                    if (pinching) return true;
                     if (Math.hypot(x-startX, y-startY) > dp(getContext(), 6)) dragging = true;
                     if (dragging && zoom > 1) { offsetX += x-recentX; offsetY += y-recentY; invalidate(); }
                     recentX = x; recentY = y; return true;
                 case MotionEvent.ACTION_UP:
-                    if (!dragging && bounds.contains(x, y)) {
+                    if (!dragging && !pinching && bounds.contains(x, y)) {
                         selectedX = (x - bounds.left) / bounds.width();
                         selectedY = (y - bounds.top) / bounds.height();
                         updateSelection();
