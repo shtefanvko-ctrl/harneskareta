@@ -83,3 +83,49 @@ start_server 10.231.87.4
 discover 10.231.87.2 10.231.87.4
 expect_ack 0
 printf 'PASS: isolated mDNS → same authenticated ID → new IP → no duplicate\n'
+
+# Complete a synthetic order after the master moves again. Restore only
+# the real pairing receipt format in private test state (not on a live node).
+stop_server
+(umask 077; printf '%s' "$phone_id" > "$lab/server/lab-paired-peer")
+start_order() {
+    local address=$1 marker=$2 i
+    : > "$lab/server.log"
+    ip netns exec "$server" "$bin" lab-order-master "$lab/server" "$address:9933" \
+        <<< yes > "$lab/server.log" 2>&1 &
+    daemon=$!
+    for ((i=0;i<80;i++)); do
+        if grep -q "^ORDER $marker " "$lab/server.log"; then return 0; fi
+        kill -0 "$daemon" 2>/dev/null || break
+        sleep .1
+    done
+    cat "$lab/server.log"
+    return 1
+}
+start_order 10.231.87.4 RECEIVING
+[[ "$(timeout 20s ip netns exec "$phone" "$bin" lab-order-client "$lab/phone" "$server_id" 10.231.87.4:9933 send)" == "ORDER STATUS waiting" ]]
+for ((i=0;i<80;i++)); do
+    if grep -q '^ORDER READY ' "$lab/server.log"; then break; fi
+    sleep .1
+done
+grep '^ORDER READY ' "$lab/server.log"
+stop_server
+
+ip -n "$server" addr del 10.231.87.4/24 dev mserver
+ip -n "$server" addr add 10.231.87.5/24 dev mserver
+ip -n "$server" route replace 224.0.0.0/4 dev mserver src 10.231.87.5
+start_order 10.231.87.5 READY
+if timeout 20s ip netns exec "$phone" "$bin" lab-order-recover "$lab/phone" "$server_id" 10.231.87.4:9933 "$server_id"; then
+    echo 'unexpected success using another local identity'
+    exit 1
+fi
+[[ "$("$bin" lab-order-client "$lab/phone" "$server_id" 10.231.87.4:9933 status)" == "ORDER STATUS waiting" ]]
+[[ "$(timeout 20s ip netns exec "$phone" "$bin" lab-order-recover "$lab/phone" "$server_id" 10.231.87.4:9933 "$phone_id")" == "ORDER ROUTE 10.231.87.5:9933 ACCEPTED" ]]
+wait "$daemon"; daemon=
+grep -Fx 'ORDER ACK 1' "$lab/server.log"
+[[ "$("$bin" lab-order-client "$lab/phone" "$server_id" 10.231.87.4:9933 status)" == "ORDER STATUS accepted" ]]
+start_order 10.231.87.5 READY
+[[ "$(timeout 20s ip netns exec "$phone" "$bin" lab-order-client "$lab/phone" "$server_id" 10.231.87.5:9933 check)" == "ORDER STATUS accepted" ]]
+wait "$daemon"; daemon=
+grep -Fx 'ORDER ACK 0' "$lab/server.log"
+printf 'PASS: synthetic order survives master IP change; durable acceptance, duplicate pull commits zero\n'

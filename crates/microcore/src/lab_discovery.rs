@@ -6,20 +6,33 @@ use iroh_mdns_address_lookup::MdnsAddressLookup;
 use std::{io, net::SocketAddrV4, time::Duration};
 
 const SERVICE: &str = "microcore-lab";
+pub(crate) const ORDER_SERVICE: &str = "microcore-order";
 const LOOKUP_WINDOW: Duration = Duration::from_secs(4);
 
 #[cfg(target_os = "linux")]
 pub(crate) fn advertise(id: EndpointId, addr: SocketAddrV4) -> io::Result<MdnsAddressLookup> {
+    advertise_for(SERVICE, id, addr)
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn advertise_for(
+    service: &str,
+    id: EndpointId,
+    addr: SocketAddrV4,
+) -> io::Result<MdnsAddressLookup> {
     use iroh::{address_lookup::EndpointData, TransportAddr};
-    let lookup = builder().advertise(true).build(id).map_err(failure)?;
+    let lookup = builder(service)
+        .advertise(true)
+        .build(id)
+        .map_err(failure)?;
     // Only this lab listener's address; no public fallback, phone ID, or content.
     lookup.publish(&EndpointData::from_iter([TransportAddr::Ip(addr.into())]));
     Ok(lookup)
 }
 
-fn builder() -> iroh_mdns_address_lookup::MdnsAddressLookupBuilder {
+fn builder(service: &str) -> iroh_mdns_address_lookup::MdnsAddressLookupBuilder {
     MdnsAddressLookup::builder()
-        .service_name(SERVICE)
+        .service_name(service)
         .advertise(false)
 }
 
@@ -37,7 +50,16 @@ pub(crate) async fn resolve(
     peer: EndpointId,
     old: SocketAddrV4,
 ) -> io::Result<SocketAddrV4> {
-    let lookup = builder().build(local).map_err(failure)?;
+    resolve_for(SERVICE, local, peer, old).await
+}
+
+pub(crate) async fn resolve_for(
+    service: &str,
+    local: EndpointId,
+    peer: EndpointId,
+    old: SocketAddrV4,
+) -> io::Result<SocketAddrV4> {
+    let lookup = builder(service).build(local).map_err(failure)?;
     let mut hints = lookup
         .resolve(peer)
         .ok_or_else(|| io::Error::other("mDNS cannot resolve this peer"))?;

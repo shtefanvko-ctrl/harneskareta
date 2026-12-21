@@ -22,10 +22,13 @@ public final class OrderLabActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final OrderStatusRetry retries = new OrderStatusRetry();
     private final Runnable pullAck = () -> action(OrderStatusRetry.PULL_ACK, true);
-    private boolean visible, busy;
+    private volatile boolean visible;
+    private boolean busy;
     private boolean lan;
     private String peer, route, local;
     private static native String nativeLanOrder(String directory, String peer, String route, String local, int command);
+
+    private static native String nativeRecoverAckRoute(String directory, String peer, String oldRoute, String local);
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -119,13 +122,30 @@ public final class OrderLabActivity extends Activity {
         refresh.setEnabled(false);
         status.setText("Проверяю журнал заявки…");
         String path = new File(getNoBackupFilesDir(), lan ? "genesis-lab" : "genesis-order-lab").getAbsolutePath();
+        final String oldRoute = route;
         WORK.execute(() -> {
-            String result = run(path, command);
+            String direct = run(path, command);
+            String found = null;
+            if (lan && command == OrderStatusRetry.PULL_ACK && direct == null && visible && stillPaired()) {
+                found = recoverAckRoute(path, oldRoute);
+            }
+            final String next = found != null && !oldRoute.equals(found)
+                && ReconnectPlan.validPeer(peer, found) ? found : null;
+            final String result = next != null ? "accepted" : direct;
             // Recover the actual committed client status after a transport error.
             String current = result != null ? result : run(path, 0);
             runOnUiThread(() -> {
                 busy = false;
                 if (isFinishing() || isDestroyed()) return;
+                if (lan && !stillPaired()) {
+                    status.setText("Сопряжение изменилось. Открой экран заново.");
+                    return;
+                }
+                if (visible && next != null && oldRoute.equals(route) && stillPaired()
+                        && getSharedPreferences("lab-trust", MODE_PRIVATE).edit()
+                            .putString("route", next).commit()) {
+                    route = next;
+                }
                 refresh.setEnabled(!lan || stillPaired());
                 OrderLabStatus saved = OrderLabStatus.read(current);
                 String message = saved.caption;
@@ -146,6 +166,23 @@ public final class OrderLabActivity extends Activity {
                     ? "Клиент: повторить передачу" : "Клиент: отправить тестовую заявку");
             });
         });
+    }
+
+    private String recoverAckRoute(String path, String oldRoute) {
+        android.net.wifi.WifiManager wifi = (android.net.wifi.WifiManager) getApplicationContext()
+            .getSystemService(WIFI_SERVICE);
+        if (wifi == null) return null;
+        android.net.wifi.WifiManager.MulticastLock lock = null;
+        try {
+            lock = wifi.createMulticastLock("microcore:order-recovery");
+            lock.setReferenceCounted(false);
+            lock.acquire();
+            return nativeRecoverAckRoute(path, peer, oldRoute, local);
+        } catch (RuntimeException | LinkageError unavailable) {
+            return null;
+        } finally {
+            if (lock != null && lock.isHeld()) lock.release();
+        }
     }
 
     private String run(String path, int command) {
