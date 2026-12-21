@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
-    <application android:label="Гермес · MicroCore" android:allowBackup="false"
+    <application android:label="Карета сервис всех услуг" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false" android:extractNativeLibs="false">
         <activity android:name=".PlatformActivity" android:exported="false" android:process=":platform" />
