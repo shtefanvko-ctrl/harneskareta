@@ -39,14 +39,15 @@ javac --release 8 -encoding UTF-8 -cp "$json" -d "$work/tests" android/app/Catal
 java -cp "$work/tests:$json" org.microcore.genesis.lab.CatalogSnapshotTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.ServiceDraftTest
 javac --release 8 -encoding UTF-8 -cp "$zxing" -d "$work/tests" \
-    android/app/ReconnectPlan{,Test}.java android/app/QrInvite{,Test}.java android/app/PlatformPolicy{,Test}.java android/app/CityProjection{,Test}.java android/app/OrderLabStatus{,Test}.java
+    android/app/ReconnectPlan{,Test}.java android/app/QrInvite{,Test}.java android/app/PlatformPolicy{,Test}.java android/app/CityProjection{,Test}.java android/app/OrderLabStatus{,Test}.java android/app/OrderStatusRetry{,Test}.java
 java -cp "$work/tests" org.microcore.genesis.lab.ReconnectPlanTest
 java -cp "$work/tests:$zxing" org.microcore.genesis.lab.QrInviteTest
 java -cp "$work/tests" org.microcore.genesis.lab.PlatformPolicyTest
 java -cp "$work/tests" org.microcore.genesis.lab.CityProjectionTest
 java -cp "$work/tests" org.microcore.genesis.lab.OrderLabStatusTest
+java -cp "$work/tests" org.microcore.genesis.lab.OrderStatusRetryTest
 javac --release 8 -encoding UTF-8 -cp "$android:$zxing" -d "$work/classes" \
-    android/app/{MainActivity,HomeStyle,ScanActivity,ReconnectPlan,QrInvite,PlatformActivity,PlatformPolicy,CatalogActivity,CatalogDetailActivity,CatalogSnapshot,CatalogStore,CityProjection,CityMapActivity,ContactsActivity,ServiceDraft,ServiceDraftActivity,OrderLabActivity,OrderLabStatus}.java
+    android/app/{MainActivity,HomeStyle,ScanActivity,ReconnectPlan,QrInvite,PlatformActivity,PlatformPolicy,CatalogActivity,CatalogDetailActivity,CatalogSnapshot,CatalogStore,CityProjection,CityMapActivity,ContactsActivity,ServiceDraft,ServiceDraftActivity,OrderLabActivity,OrderLabStatus,OrderStatusRetry}.java
 mapfile -d '' classes < <(find "$work/classes" -type f -name '*.class' -print0)
 "$tools/d8" --min-api 28 --lib "$android" --output "$work/payload" "$zxing" "${classes[@]}"
 cp android/zxing-LICENSE.txt "$work/payload/assets/zxing-LICENSE.txt"
