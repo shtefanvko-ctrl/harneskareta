@@ -6,6 +6,19 @@ Initial scope: local identity, signatures and hashes. Includes a local SQLite si
 
 Roadmap: canonical signed events and replay protection; local storage; authenticated peer discovery and synchronization; scoped permissions; JSON API; web and native clients; communities, contacts, KARETA, Hermes and CARAT integration.
 
+**Направление клиента:** открытые и независимые площадки, добавление по QR
+после подтверждения домена, затем поиск актуального маршрута доверенного
+узла, затем сценарий «заявка → принятие → статус». Добавление площадки
+не открывает её доступ к личным данным. Карета не является обязательным
+центром. См. [архитектуру](docs/ARCHITECTURE.md) и
+[очередь ближайших выпусков](docs/ECOSYSTEM.md#вход-на-площадки-очередь-ближайших-выпусков).
+
+**Что уже сделано:** тестовые Linux-узлы и APK 0.4-lan-lab с
+автоподключением к сохранённому адресу. Главная площадок, QR и поиск
+после изменения адреса ещё не выпущены. Приём на физическом телефоне
+не подтверждён сборкой или Linux-тестом.
+
+
 Run `cargo test --workspace --locked` with a Rust toolchain. Dependencies are locked but not yet audited. Never commit real keys or personal data. Public development repository; no open-source license granted for original project code at this stage.
 
 Linux test-node identity: `cargo run --locked --bin microcore-node -- id ./device-state-a`.
