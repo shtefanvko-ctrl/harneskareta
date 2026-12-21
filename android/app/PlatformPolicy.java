@@ -20,6 +20,11 @@ final class PlatformPolicy {
         }
     }
 
+    static String entry(String host, String section) {
+        return "https://" + host + "/" + ("kareta.kz".equals(host) && "community".equals(section)
+            ? "#v3/community-feed" : "");
+    }
+
     static boolean allowed(String currentHost, String target) {
         return currentHost != null && currentHost.equals(host(target));
     }

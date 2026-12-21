@@ -90,6 +90,20 @@ final class HomeStyle {
             c.scale(scale,scale);
             c.translate(4,4);
             switch(kind) {
+                case "menu":
+                    line(c,5,6,19,6); line(c,5,12,19,12); line(c,5,18,19,18);
+                    break;
+                case "pin":
+                    c.drawCircle(12,9,5,p); c.drawCircle(12,9,1.5f,p);
+                    line(c,8,12,12,20,16,12);
+                    break;
+                case "route":
+                    line(c,5,18,12,18,12,6,19,6); line(c,15,3,19,6,15,9);
+                    break;
+                case "contact":
+                    c.drawRoundRect(4,4,20,20,2,2,p); c.drawCircle(12,9,2.5f,p);
+                    c.drawArc(7,12,17,19,190,160,false,p);
+                    break;
                 case "hermes":
                     c.drawRoundRect(4,7,20,18,3,3,p);
                     line(c,7,18,7,21,11,18); line(c,12,7,12,4);

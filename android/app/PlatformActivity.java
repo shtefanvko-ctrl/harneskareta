@@ -47,7 +47,7 @@ public final class PlatformActivity extends Activity {
         pad(bar, 16, 10);
         surface(bar, PAPER, 0, BORDER, false);
         Button back = new Button(this);
-        back.setText("‹  К площадкам");
+        back.setText("‹  Назад");
         back.setAllCaps(false);
         back.setOnClickListener(v -> finish());
         bar.addView(back);
@@ -135,7 +135,7 @@ public final class PlatformActivity extends Activity {
             }
         });
         root.addView(page, new LinearLayout.LayoutParams(-1, 0, 1f));
-        page.loadUrl("https://" + host + "/");
+        page.loadUrl(PlatformPolicy.entry(host, getIntent().getStringExtra("section")));
     }
 
     private void blocked(String target) {

@@ -36,17 +36,19 @@ mkdir -p "$work/tests" "$work/payload/assets"
 javac --release 8 -encoding UTF-8 -cp "$json" -d "$work/tests" android/app/CatalogSnapshot{,Test}.java
 java -cp "$work/tests:$json" org.microcore.genesis.lab.CatalogSnapshotTest
 javac --release 8 -encoding UTF-8 -cp "$zxing" -d "$work/tests" \
-    android/app/ReconnectPlan{,Test}.java android/app/QrInvite{,Test}.java android/app/PlatformPolicy{,Test}.java
+    android/app/ReconnectPlan{,Test}.java android/app/QrInvite{,Test}.java android/app/PlatformPolicy{,Test}.java android/app/CityProjection{,Test}.java
 java -cp "$work/tests" org.microcore.genesis.lab.ReconnectPlanTest
 java -cp "$work/tests:$zxing" org.microcore.genesis.lab.QrInviteTest
 java -cp "$work/tests" org.microcore.genesis.lab.PlatformPolicyTest
+java -cp "$work/tests" org.microcore.genesis.lab.CityProjectionTest
 javac --release 8 -encoding UTF-8 -cp "$android:$zxing" -d "$work/classes" \
-    android/app/{MainActivity,HomeStyle,ScanActivity,ReconnectPlan,QrInvite,PlatformActivity,PlatformPolicy,CatalogActivity,CatalogDetailActivity,CatalogSnapshot,CatalogStore}.java
+    android/app/{MainActivity,HomeStyle,ScanActivity,ReconnectPlan,QrInvite,PlatformActivity,PlatformPolicy,CatalogActivity,CatalogDetailActivity,CatalogSnapshot,CatalogStore,CityProjection,CityMapActivity}.java
 mapfile -d '' classes < <(find "$work/classes" -type f -name '*.class' -print0)
 "$tools/d8" --min-api 28 --lib "$android" --output "$work/payload" "$zxing" "${classes[@]}"
 cp android/zxing-LICENSE.txt "$work/payload/assets/zxing-LICENSE.txt"
+cp android/assets/osk-overview.png "$work/payload/assets/osk-overview.png"
 "$tools/aapt2" link -I "$android" --manifest android/app/AndroidManifest.xml -o "$work/raw.apk"
-(cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt)
+(cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt assets/osk-overview.png)
 "$tools/zipalign" -f -P 16 4 "$work/raw.apk" "$work/aligned.apk"
 
 # Explicitly lab-only signing key. Keep this file to update an installed lab APK
