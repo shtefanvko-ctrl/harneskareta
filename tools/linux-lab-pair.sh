@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# From a checkout: bash tools/linux-lab-pair.sh [PRIVATE_IPV4:PORT]
+# From a checkout: bash tools/linux-lab-pair.sh [--orders] [PRIVATE_IPV4:PORT]
 set -euo pipefail
 umask 077
 export PATH="$HOME/.cargo/bin:$PATH"
-for cmd in cargo qrencode; do
+mode=lab-pair-window
+if [[ ${1:-} == --orders ]]; then mode=lab-order-master; shift; fi
+commands=(cargo)
+if [[ $mode == lab-pair-window ]]; then commands+=(qrencode); fi
+for cmd in "${commands[@]}"; do
     command -v "$cmd" >/dev/null || { echo "Missing command: $cmd" >&2; exit 2; }
 done
 if [[ $# -gt 1 ]]; then echo 'Pass at most a private IPv4:port' >&2; exit 2; fi
@@ -25,4 +29,4 @@ cd "$(dirname "$0")/.."
 dir="$HOME/microcore-linux-lab"
 mkdir -p "$dir"
 cargo build --locked --bin microcore-node --target-dir "$dir/build"
-exec "$dir/build/debug/microcore-node" lab-pair-window "$dir/state" "$route"
+exec "$dir/build/debug/microcore-node" "$mode" "$dir/state" "$route"

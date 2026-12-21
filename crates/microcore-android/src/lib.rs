@@ -161,6 +161,35 @@ mod bridge {
 
     #[allow(unsafe_code)]
     #[no_mangle]
+    pub extern "system" fn Java_org_microcore_genesis_lab_OrderLabActivity_nativeLanOrder(
+        mut env: JNIEnv<'_>,
+        _: JClass<'_>,
+        directory: JString<'_>,
+        peer: JString<'_>,
+        route: JString<'_>,
+        local: JString<'_>,
+        command: jni::sys::jint,
+    ) -> jstring {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let directory: String = env.get_string(&directory).ok()?.into();
+            let peer: String = env.get_string(&peer).ok()?.into();
+            let route: String = env.get_string(&route).ok()?.into();
+            let local: String = env.get_string(&local).ok()?.into();
+            if local.is_empty() {
+                return None;
+            }
+            microcore::lan_order::client(Path::new(&directory), &peer, &route, &local, command).ok()
+        }));
+        match result {
+            Ok(Some(status)) => env
+                .new_string(status)
+                .map_or(ptr::null_mut(), JString::into_raw),
+            _ => ptr::null_mut(),
+        }
+    }
+
+    #[allow(unsafe_code)]
+    #[no_mangle]
     pub extern "system" fn Java_org_microcore_genesis_lab_MainActivity_nativePair(
         mut env: JNIEnv<'_>,
         _: JClass<'_>,
