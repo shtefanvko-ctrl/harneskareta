@@ -125,6 +125,15 @@ impl EntityEvent {
         })
     }
 
+    /// Interpret the scoped payload; caller still verifies signature and rights.
+    pub(crate) fn from_scoped_payload(event: &Event) -> Result<Self, EventError> {
+        let decoded = Self::decode(event.payload())?;
+        if entity_scope(decoded.subject) != event.scope() {
+            return Err(EventError::ScopeMismatch);
+        }
+        Ok(decoded)
+    }
+
     pub fn sign(
         &self,
         device: &Identity,
@@ -179,10 +188,7 @@ impl WritePolicy {
         if !event.verify() {
             return Err(EventError::InvalidSignature);
         }
-        let decoded = EntityEvent::decode(event.payload())?;
-        if entity_scope(decoded.subject) != event.scope() {
-            return Err(EventError::ScopeMismatch);
-        }
+        let decoded = EntityEvent::from_scoped_payload(event)?;
         let grant = (
             decoded.subject,
             decoded.actor,

@@ -120,6 +120,15 @@ impl DeviceIdentity {
         iroh::SecretKey::from_bytes(&seed)
     }
 
+    pub fn sign_entity(
+        &self,
+        event: &crate::protocol::EntityEvent,
+        sequence: u64,
+        previous: [u8; 32],
+    ) -> Result<crate::Event, crate::protocol::EventError> {
+        event.sign(&self.0, sequence, previous)
+    }
+
     pub fn public_key(&self) -> VerifyingKey {
         self.0.public_key()
     }

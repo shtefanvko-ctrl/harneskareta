@@ -5,6 +5,8 @@ pub mod model;
 pub mod protocol;
 pub mod storage;
 #[cfg(target_os = "linux")]
+pub mod sync;
+#[cfg(target_os = "linux")]
 pub mod transport;
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use rand_core::OsRng;
