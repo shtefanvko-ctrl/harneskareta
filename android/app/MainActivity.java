@@ -250,7 +250,7 @@ public final class MainActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         pad(card, 11, 9);
         surface(card, PAPER, 18, BORDER, false);
-        add(card, label(this, "Карта · Усть-Каменогорск", 17, INK, true), 0);
+        add(card, label(this, "Карта Кареты · Усть-Каменогорск", 17, INK, true), 0);
         android.widget.ImageView preview = new android.widget.ImageView(this);
         preview.setImageBitmap(CityMapActivity.bitmap(this));
         preview.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
