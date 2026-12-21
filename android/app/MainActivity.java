@@ -174,9 +174,14 @@ public final class MainActivity extends Activity {
     private void renderHermes(LinearLayout column) {
         LinearLayout masthead = new LinearLayout(this);
         masthead.setGravity(Gravity.CENTER_VERTICAL);
-        HomeStyle.Icon logo = new HomeStyle.Icon(this, "hermes", Color.WHITE);
-        surface(logo, ACCENT, 16, 0, false);
-        masthead.addView(logo, new LinearLayout.LayoutParams(dp(this, 53), dp(this, 53)));
+        int officialLogo = getResources().getIdentifier("kareta_logo_full", "drawable", getPackageName());
+        if (officialLogo != 0) {
+            android.widget.ImageView logo = new android.widget.ImageView(this);
+            logo.setImageResource(officialLogo);
+            logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            masthead.addView(logo, new LinearLayout.LayoutParams(dp(this, 88), dp(this, 52)));
+        }
         LinearLayout wordmark = new LinearLayout(this);
         wordmark.setOrientation(LinearLayout.VERTICAL);
         TextView title = label(this, "Карета", 29, INK, true);
