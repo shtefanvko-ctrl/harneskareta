@@ -27,6 +27,14 @@ final class QrInviteTest {
         if (!id.equals(linux.peer) || !"192.168.1.10:9933".equals(linux.route) || linux.domain != null) {
             throw new AssertionError("Linux shell QR contract");
         }
+        String pair = "microcore://pair/v1/" + id + "?route=192.168.1.10:9933&token=";
+        QrInvite linked = scan(pair + id);
+        if (!id.equals(linked.token) || !id.equals(linked.peer) || linked.domain != null) {
+            throw new AssertionError("pair invitation");
+        }
+        if (scan(pair + "abcd") != null || scan(pair + id + "&extra=1") != null) {
+            throw new AssertionError("truncated or expanded invitation");
+        }
         QrInvite site = scan("https://Beauty.KZ/");
         if (!"beauty.kz".equals(site.domain) || site.peer != null) throw new AssertionError("site");
         for (String invalid : new String[]{prefix + "8.8.8.8:53", prefix + "192.168.1.10:9933&unsafe=1",
