@@ -50,7 +50,7 @@ public final class CityMapActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BACK);
         pad(root, 16, 10);
-        add(root, sectionHeader(this, "Карта", "Гермес · Усть-Каменогорск", this::finish), 0);
+        add(root, sectionHeader(this, "Карта", "Карета · Усть-Каменогорск", this::finish), 0);
         instruction = label(this, getIntent().getBooleanExtra("pick_destination", false)
             ? "Выбери точку назначения, затем нажми «Маршрут»."
             : "Усть-Каменогорск · Коснись карты, чтобы выбрать точку.", 14, MUTED, false);
