@@ -18,6 +18,7 @@ final class OrderStatusRetryTest {
         retry.reset();
         check(retry.takeDelay(true, true, OrderLabStatus.LOCAL) == 2500);
         check(retry.takeDelay(true, true, OrderLabStatus.DELIVERED) == 6000);
+        check(retry.takeDelay(true, true, OrderLabStatus.PREPARED) == -1);
         System.out.println("OrderStatusRetryTest passed");
     }
 

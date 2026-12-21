@@ -99,6 +99,18 @@ impl PairOrder {
         Ok(event)
     }
 
+    fn prepare(&self, device: &DeviceIdentity, db: &mut SqliteJournal) -> Result<()> {
+        if self.request(db)?.is_some() {
+            return Ok(());
+        }
+        let event = device
+            .sign_entity(&self.payload(None), 0, [0; 32])
+            .map_err(failure)?;
+        self.writes(None)?.check(&event).map_err(failure)?;
+        db.append_prepared(&event)?;
+        Ok(())
+    }
+
     fn client_status(&self, db: &SqliteJournal) -> Result<&'static str> {
         match self.status(db)? {
             "waiting" => {
@@ -108,6 +120,8 @@ impl PairOrder {
                     .id();
                 Ok(if db.lab_delivery(&id)? {
                     "delivered"
+                } else if db.lab_prepared(&id)? {
+                    "prepared"
                 } else {
                     "local"
                 })
@@ -163,9 +177,13 @@ pub fn client(
         return Err(io::Error::other("saved trust belongs to another identity").into());
     }
     let master = peer_id(master)?;
-    let route: SocketAddr = ipv4(address)?.into();
     let order = PairOrder::new(local, master)?;
     let mut db = SqliteJournal::open(state.join(CLIENT_JOURNAL))?;
+    if action == 3 {
+        order.prepare(&device, &mut db)?;
+        return order.client_status(&db);
+    }
+    let route: SocketAddr = ipv4(address)?.into();
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
@@ -188,7 +206,7 @@ pub fn recover_ack_route(
     let old = ipv4(old)?;
     let order = PairOrder::new(local, master)?;
     let mut db = SqliteJournal::open(state.join(CLIENT_JOURNAL))?;
-    if order.status(&db)? != "waiting" {
+    if !matches!(order.client_status(&db)?, "local" | "delivered") {
         return Err(io::Error::other("no pending paired request").into());
     }
     tokio::runtime::Builder::new_current_thread()
@@ -216,14 +234,16 @@ async fn client_action(
         0 => {}
         1 => {
             ensure_event(device, db, &order.payload(None))?;
-            let mut node = SyncNode::bind_reverse(device, bind, order.master).await?;
             let mut reads = ReadPolicy::default();
             let lane = order.lane(false)?;
             let request_id = order
                 .request(db)?
                 .ok_or_else(|| io::Error::other("request missing"))?
                 .id();
+            // Only the explicit send action opens network activity for a prepared request.
+            db.clear_lab_prepared(&request_id)?;
             reads.allow(order.master, lane);
+            let mut node = SyncNode::bind_reverse(device, bind, order.master).await?;
             let result = node.offer_outbound(remote, db, &reads).await;
             node.close().await;
             if !result.map_err(failure)?.confirms(lane, request_id) {
@@ -235,6 +255,9 @@ async fn client_action(
             let request = order
                 .request(db)?
                 .ok_or_else(|| io::Error::other("send a lab request first"))?;
+            if db.lab_prepared(&request.id())? {
+                return Err(io::Error::other("submit the prepared test request first").into());
+            }
             let mut node = SyncNode::bind(device, bind, vec![order.master], None).await?;
             let result = node
                 .pull_once(
@@ -359,9 +382,25 @@ mod tests {
         let missing = tmp.path().join("missing");
         assert!(saved_status(&missing, &master_id, &client_id).is_err());
         assert!(!missing.exists());
+        for _ in 0..2 {
+            assert_eq!(
+                client(&state, &master_id, "", &client_id, 3).unwrap(),
+                "prepared"
+            );
+        }
+        assert_eq!(
+            saved_status(&state, &master_id, &client_id).unwrap(),
+            "prepared"
+        );
+        assert!(recover_ack_route(&state, &master_id, "192.168.1.1:9933", &client_id).is_err());
         let mut phone = SqliteJournal::open(&db_c).unwrap();
+        let prepared_id = order.request(&phone).unwrap().unwrap().id();
         let mut master = SqliteJournal::open(tmp.path().join("master.sqlite")).unwrap();
+        assert!(order.request(&master).unwrap().is_none());
         let bind = "127.0.0.1:0".parse().unwrap();
+        assert!(client_action(&order, &c, &mut phone, bind, 2)
+            .await
+            .is_err());
         let mut receive = SyncNode::bind_reverse(&m, bind, order.client)
             .await
             .unwrap();
@@ -373,6 +412,8 @@ mod tests {
         );
         assert_eq!(sent.unwrap(), "delivered");
         assert_eq!(got.unwrap().committed.len(), 1);
+        assert_eq!(order.request(&master).unwrap().unwrap().id(), prepared_id);
+        assert!(!phone.lab_prepared(&prepared_id).unwrap());
         receive.close().await;
         assert_eq!(
             saved_status(&state, &master_id, &client_id).unwrap(),
