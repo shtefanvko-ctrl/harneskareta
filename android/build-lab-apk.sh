@@ -51,7 +51,25 @@ mapfile -d '' classes < <(find "$work/classes" -type f -name '*.class' -print0)
 "$tools/d8" --min-api 28 --lib "$android" --output "$work/payload" "$zxing" "${classes[@]}"
 cp android/zxing-LICENSE.txt "$work/payload/assets/zxing-LICENSE.txt"
 cp android/assets/osk-overview.png "$work/payload/assets/osk-overview.png"
-"$tools/aapt2" link -I "$android" --manifest android/app/AndroidManifest.xml -o "$work/raw.apk"
+# Package only the approved local artwork. The app never fetches branding at runtime.
+brand=android/assets/brand
+manifest=android/app/AndroidManifest.xml
+res=()
+if [[ -e "$brand/kareta_logo_full.png" || -e "$brand/kareta_logo_icon.png" || ${MICROCORE_REQUIRE_KARETA_BRAND:-0} == 1 ]]; then
+    for name in kareta_logo_full kareta_logo_icon; do
+        if [[ ! -s "$brand/$name.png" ]]; then
+            echo "Missing approved Kareta artwork: $brand/$name.png" >&2
+            exit 1
+        fi
+    done
+    mkdir -p "$work/brand-res/drawable-nodpi"
+    cp "$brand/"kareta_logo_{full,icon}.png "$work/brand-res/drawable-nodpi/"
+    "$tools/aapt2" compile --dir "$work/brand-res" -o "$work/brand.zip"
+    sed 's/<application android:label=/<application android:icon="@drawable\/kareta_logo_icon" android:label=/' "$manifest" > "$work/manifest.xml"
+    manifest="$work/manifest.xml"
+    res=(-R "$work/brand.zip")
+fi
+"$tools/aapt2" link -I "$android" --manifest "$manifest" -o "$work/raw.apk" "${res[@]}"
 (cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt assets/osk-overview.png)
 "$tools/zipalign" -f -P 16 4 "$work/raw.apk" "$work/aligned.apk"
 
