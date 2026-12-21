@@ -96,6 +96,16 @@ async fn execute(args: &[&str]) -> Result<()> {
                 .await
                 .map_err(err)?;
         }
+        ["lab-route-check", state, peer, old] => {
+            let (state, peer, old) = (state.to_string(), peer.to_string(), old.to_string());
+            let result = tokio::task::spawn_blocking(move || {
+                microcore::lan_trial::recover_route(Path::new(&state), &peer, &old).map_err(err)
+            })
+            .await
+            .map_err(err)??;
+            let (route, stored) = result.split_once('\n').ok_or("unexpected route output")?;
+            println!("ROUTE {route} STORED {stored}");
+        }
         ["lab-order-client", state, master, address, action] => {
             let action = match *action {
                 "status" => 0,
