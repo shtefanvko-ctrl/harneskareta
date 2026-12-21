@@ -181,6 +181,13 @@ public final class MainActivity extends Activity {
             logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
             logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             masthead.addView(logo, new LinearLayout.LayoutParams(dp(this, 88), dp(this, 52)));
+        } else {
+            android.widget.ImageView placeholder = new android.widget.ImageView(this);
+            int icon = getResources().getIdentifier("kareta_placeholder", "drawable", getPackageName());
+            placeholder.setImageResource(icon);
+            placeholder.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            placeholder.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            masthead.addView(placeholder, new LinearLayout.LayoutParams(dp(this, 53), dp(this, 53)));
         }
         LinearLayout wordmark = new LinearLayout(this);
         wordmark.setOrientation(LinearLayout.VERTICAL);

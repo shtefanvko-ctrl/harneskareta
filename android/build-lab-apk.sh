@@ -54,7 +54,8 @@ cp android/assets/osk-overview.png "$work/payload/assets/osk-overview.png"
 # Package only the approved local artwork. The app never fetches branding at runtime.
 brand=android/assets/brand
 manifest=android/app/AndroidManifest.xml
-res=()
+"$tools/aapt2" compile --dir android/res -o "$work/base-res.zip"
+res=(-R "$work/base-res.zip")
 if [[ -e "$brand/kareta_logo_full.png" || -e "$brand/kareta_logo_icon.png" || ${MICROCORE_REQUIRE_KARETA_BRAND:-0} == 1 ]]; then
     for name in kareta_logo_full kareta_logo_icon; do
         if [[ ! -s "$brand/$name.png" ]]; then
@@ -65,9 +66,9 @@ if [[ -e "$brand/kareta_logo_full.png" || -e "$brand/kareta_logo_icon.png" || ${
     mkdir -p "$work/brand-res/drawable-nodpi"
     cp "$brand/"kareta_logo_{full,icon}.png "$work/brand-res/drawable-nodpi/"
     "$tools/aapt2" compile --dir "$work/brand-res" -o "$work/brand.zip"
-    sed 's|<application android:label=|<application android:icon="@drawable/kareta_logo_icon" android:label=|' "$manifest" > "$work/manifest.xml"
+    sed 's|@drawable/kareta_placeholder|@drawable/kareta_logo_icon|' "$manifest" > "$work/manifest.xml"
     manifest="$work/manifest.xml"
-    res=(-R "$work/brand.zip")
+    res+=(-R "$work/brand.zip")
 fi
 "$tools/aapt2" link -I "$android" --manifest "$manifest" -o "$work/raw.apk" "${res[@]}"
 (cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt assets/osk-overview.png)
