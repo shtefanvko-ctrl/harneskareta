@@ -1,7 +1,7 @@
 //! One bounded network probe over Iroh. Journal replication is a separate layer.
 use crate::device::DeviceIdentity;
 use iroh::{
-    endpoint::{presets, QuicTransportConfig, VarInt},
+    endpoint::{presets, Connection, QuicTransportConfig, VarInt},
     Endpoint, EndpointAddr, EndpointId, RelayMode,
 };
 use std::{io, net::SocketAddr, time::Duration};
@@ -12,7 +12,7 @@ pub use iroh::RelayUrl;
 const ALPN: &[u8] = b"microcore/probe/1";
 const REQUEST: &[u8] = b"MC-PING";
 const RESPONSE: &[u8] = b"MC-PONG";
-const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(10);
 const WAIT_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_PEERS: usize = 64;
 
@@ -21,7 +21,7 @@ pub struct ProbeNode {
     allowed: Vec<EndpointId>,
 }
 
-fn failure(err: impl std::fmt::Display) -> io::Error {
+pub(crate) fn failure(err: impl std::fmt::Display) -> io::Error {
     io::Error::other(err.to_string())
 }
 
@@ -37,6 +37,16 @@ impl ProbeNode {
         addr: SocketAddr,
         allowed: Vec<EndpointId>,
         relay: Option<RelayUrl>,
+    ) -> io::Result<Self> {
+        Self::bind_for(identity, addr, allowed, relay, ALPN).await
+    }
+
+    pub(crate) async fn bind_for(
+        identity: &DeviceIdentity,
+        addr: SocketAddr,
+        allowed: Vec<EndpointId>,
+        relay: Option<RelayUrl>,
+        protocol: &[u8],
     ) -> io::Result<Self> {
         if allowed.len() > MAX_PEERS {
             return Err(io::Error::new(
@@ -61,7 +71,7 @@ impl ProbeNode {
             .relay_mode(relay.map_or(RelayMode::Disabled, |url| RelayMode::custom([url])))
             .transport_config(transport)
             .secret_key(identity.transport_key())
-            .alpns(vec![ALPN.to_vec()])
+            .alpns(vec![protocol.to_vec()])
             .bind()
             .await
             .map_err(failure)?;
@@ -76,19 +86,38 @@ impl ProbeNode {
         self.endpoint.bound_sockets()
     }
 
-    /// Serve at most one connection and one fixed-size request. No work is
-    /// queued or spawned while this operation runs.
-    pub async fn serve_once(&mut self) -> io::Result<EndpointId> {
+    pub(crate) async fn accept_authorized(&mut self) -> io::Result<Connection> {
         let incoming = timeout(WAIT_TIMEOUT, self.endpoint.accept())
             .await?
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "endpoint closed"))?;
+        let connection = timeout(EXCHANGE_TIMEOUT, incoming)
+            .await?
+            .map_err(failure)?;
+        if !self.allowed.contains(&connection.remote_id()) {
+            connection.close(1u32.into(), b"peer not allowed");
+            return Err(denied());
+        }
+        Ok(connection)
+    }
+
+    pub(crate) async fn connect_authorized(
+        &mut self,
+        route: EndpointAddr,
+        protocol: &[u8],
+    ) -> io::Result<Connection> {
+        if !self.allowed.contains(&route.id) {
+            return Err(denied());
+        }
+        timeout(EXCHANGE_TIMEOUT, self.endpoint.connect(route, protocol))
+            .await?
+            .map_err(failure)
+    }
+
+    /// Serve at most one connection and one fixed-size request.
+    pub async fn serve_once(&mut self) -> io::Result<EndpointId> {
+        let connection = self.accept_authorized().await?;
+        let peer = connection.remote_id();
         timeout(EXCHANGE_TIMEOUT, async {
-            let connection = incoming.await.map_err(failure)?;
-            let peer = connection.remote_id();
-            if !self.allowed.contains(&peer) {
-                connection.close(1u32.into(), b"peer not allowed");
-                return Err(denied());
-            }
             let (mut send, mut recv) = connection.accept_bi().await.map_err(failure)?;
             if recv.read_to_end(REQUEST.len()).await.map_err(failure)? != REQUEST {
                 connection.close(2u32.into(), b"unknown request");
@@ -109,11 +138,8 @@ impl ProbeNode {
 
     /// Each probe uses a fresh connection; callers may retry explicitly after failure.
     pub async fn probe(&mut self, route: EndpointAddr) -> io::Result<()> {
-        if !self.allowed.contains(&route.id) {
-            return Err(denied());
-        }
+        let connection = self.connect_authorized(route, ALPN).await?;
         timeout(EXCHANGE_TIMEOUT, async {
-            let connection = self.endpoint.connect(route, ALPN).await.map_err(failure)?;
             let (mut send, mut recv) = connection.open_bi().await.map_err(failure)?;
             send.write_all(REQUEST).await.map_err(failure)?;
             send.finish().map_err(failure)?;
