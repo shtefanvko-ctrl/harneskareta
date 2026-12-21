@@ -32,6 +32,7 @@ public final class MainActivity extends Activity {
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
     private static native String nativeStatus(String stateDirectory, boolean append);
     private static native String nativeExchange(String stateDirectory, String peer, String address, boolean sending);
+    private static native String nativeRecover(String directory, String peer, String oldRoute);
     private static native boolean nativePair(String stateDirectory, String peer, String address, String invitation);
     private TextView status;
     private TextView networkStatus;
@@ -64,6 +65,7 @@ public final class MainActivity extends Activity {
     private String trustedId;
     private String trustedRoute;
     private long generation;
+    private long nextDiscovery;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -641,9 +643,27 @@ public final class MainActivity extends Activity {
         runExchange(id, route, sending, false);
     }
 
+    private String recover(String dir, String id, String route) {
+        android.net.wifi.WifiManager wifi = (android.net.wifi.WifiManager) getApplicationContext()
+            .getSystemService(WIFI_SERVICE);
+        if (wifi == null) return null;
+        android.net.wifi.WifiManager.MulticastLock lock = null;
+        try {
+            lock = wifi.createMulticastLock("microcore:lab-discovery");
+            lock.setReferenceCounted(false);
+            lock.acquire();
+            return nativeRecover(dir, id, route);
+        } catch (RuntimeException | LinkageError unavailable) {
+            return null;
+        } finally {
+            if (lock != null && lock.isHeld()) lock.release();
+        }
+    }
+
     private void runExchange(String id, String route, boolean sending, boolean automatic) {
         final String dir = stateDirectory();
         final long ticket = generation;
+        final boolean mayDiscover = automatic && !sending && android.os.SystemClock.elapsedRealtime() >= nextDiscovery;
         busy = true;
         controls();
         handler.removeCallbacks(reconnect);
@@ -651,7 +671,13 @@ public final class MainActivity extends Activity {
         if (automatic) connection("Подключение…", INK, route);
         else label.setText("Подключаюсь к тестовому узлу…");
         WORKER.execute(() -> {
-            final String result = nativeExchange(dir, id, route, sending);
+            final String direct = nativeExchange(dir, id, route, sending);
+            final boolean attempted = direct == null && mayDiscover;
+            final String hint = attempted ? recover(dir, id, route) : null;
+            final String[] found = hint == null ? new String[0] : hint.split("\n", -1);
+            final boolean moved = found.length == 2 && ReconnectPlan.validPeer(id, found[0])
+                && !route.equals(found[0]) && found[1].matches("[0-9]{1,39}");
+            final String result = moved ? found[1] : direct;
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) return;
                 busy = false;
@@ -661,9 +687,15 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 if (automatic) {
+                    if (attempted) nextDiscovery = android.os.SystemClock.elapsedRealtime() + 30_000;
+                    if (moved && id.equals(trustedId) && route.equals(trustedRoute)
+                            && trustPrefs().edit().putString("route", found[0]).commit()) {
+                        trustedRoute = found[0];
+                        address.setText(trustedRoute);
+                    }
                     if (result == null) connection("Связь не подтверждена", WARNING,
-                        "Повторю, пока экран открыт. Проверь Wi-Fi и допуск на Linux.");
-                    else connection("Узел на связи", GOOD, route);
+                        "Повторю в локальной сети. На Linux должно быть открыто тестовое окно.");
+                    else connection("Узел на связи", GOOD, moved ? "Подтверждён новый адрес: " + found[0] : route);
                     networkStatus.setText(result == null ? "Автоматический обмен не подтверждён."
                         : "В журнале событий от этого узла: " + result);
                     schedule(retry.after(result != null));

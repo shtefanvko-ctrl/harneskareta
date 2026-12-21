@@ -64,6 +64,23 @@ pub fn pull(state: &Path, peer: &str, address: &str) -> io::Result<u128> {
         .block_on(pull_from(&device, &mut journal, peer, address))
 }
 
+/// Find a new LAN hint, then confirm it with the original authenticated peer and its allowed journal.
+pub fn recover_route(state: &Path, peer: &str, old: &str) -> io::Result<String> {
+    let peer = peer_id(peer)?;
+    let old = ipv4(old)?;
+    let device = DeviceIdentity::load_or_create(state)?;
+    let local = EndpointId::from_bytes(device.public_key().as_bytes()).map_err(failure)?;
+    let mut journal = SqliteJournal::open(state.join("lan-trial-in.sqlite")).map_err(failure)?;
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(async {
+            let candidate = crate::lab_discovery::resolve(local, peer, old).await?;
+            let count = pull_from(&device, &mut journal, peer, candidate).await?;
+            Ok(format!("{candidate}\n{count}"))
+        })
+}
+
 async fn pull_from(
     device: &DeviceIdentity,
     journal: &mut SqliteJournal,
@@ -196,7 +213,11 @@ pub async fn offer_window(state: &Path, address: &str, phone_id: &str) -> io::Re
     let mut reads = ReadPolicy::default();
     reads.allow(phone, lane);
     let mut node = SyncNode::bind(&device, address.into(), vec![phone], None).await?;
+    let _announcement = crate::lab_discovery::advertise(node.id(), address).ok();
     println!("READY {} {address}", node.id());
+    if _announcement.is_none() {
+        eprintln!("mDNS unavailable; use the explicit address");
+    }
     io::stdout().flush()?;
     let _ = tokio::time::timeout(Duration::from_secs(300), async {
         for _ in 0..64 {
@@ -311,6 +332,34 @@ mod tests {
                 .await
                 .is_err());
             }
+        }
+    }
+
+    #[tokio::test]
+    async fn authenticated_node_resumes_at_different_ip_without_a_duplicate() {
+        let root = tempfile::tempdir().unwrap();
+        let source = DeviceIdentity::load_or_create(root.path().join("source")).unwrap();
+        let phone = DeviceIdentity::load_or_create(root.path().join("phone")).unwrap();
+        let peer = EndpointId::from_bytes(source.public_key().as_bytes()).unwrap();
+        let phone_id = EndpointId::from_bytes(phone.public_key().as_bytes()).unwrap();
+        let (db, lane) = trial_source(&source).unwrap();
+        let mut reads = ReadPolicy::default();
+        reads.allow(phone_id, lane);
+        let mut incoming = SqliteJournal::open(root.path().join("resume.sqlite")).unwrap();
+        for (address, expected) in [("127.0.0.1:0", 1), ("127.0.0.2:0", 0)] {
+            let mut node = SyncNode::bind(&source, address.parse().unwrap(), vec![phone_id], None)
+                .await
+                .unwrap();
+            let std::net::SocketAddr::V4(new) = node.sockets()[0] else {
+                panic!("not IPv4")
+            };
+            let (served, count) = tokio::join!(
+                node.serve_once(&db, &reads),
+                pull_from(&phone, &mut incoming, peer, new)
+            );
+            assert_eq!(served.unwrap(), expected);
+            assert_eq!(count.unwrap(), 1);
+            node.close().await;
         }
     }
 

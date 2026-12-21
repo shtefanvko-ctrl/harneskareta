@@ -23,6 +23,8 @@ export AR_aarch64_linux_android="${cc%/*}/llvm-ar"
 cargo build --locked --release --package microcore-android --target aarch64-linux-android
 mkdir -p "$work/classes" "$work/payload/lib/arm64-v8a"
 cp "$CARGO_TARGET_DIR/aarch64-linux-android/release/libmicrocore_android.so" "$work/payload/lib/arm64-v8a/"
+# Drop only non-runtime symbols from the APK; the compiled library remains available for diagnostics.
+"${cc%/*}/llvm-strip" --strip-unneeded "$work/payload/lib/arm64-v8a/libmicrocore_android.so"
 zxing="$work/zxing-core-3.5.3.jar"
 curl --fail --silent --show-error --location --retry 2 --max-time 60 \
     https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar -o "$zxing"
