@@ -20,6 +20,7 @@ public final class CatalogActivity extends Activity {
     private LinearLayout cards;
     private final TextView[] tabs = new TextView[SECTIONS.length];
     private int selected;
+    private String query;
     private CatalogSnapshot cached;
     private boolean refreshing;
     private boolean refreshFailed;
@@ -28,7 +29,10 @@ public final class CatalogActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         store = CatalogStore.get(this);
-        if (state != null) selected = Math.max(0, Math.min(SECTIONS.length - 1, state.getInt("catalog_tab")));
+        query = CatalogSnapshot.query(state == null ? getIntent().getStringExtra("catalog_query")
+            : state.getString("catalog_query"));
+        int requested = state == null ? getIntent().getIntExtra("catalog_section", 0) : state.getInt("catalog_tab");
+        selected = Math.max(-1, Math.min(SECTIONS.length - 1, requested));
         getWindow().setStatusBarColor(BACK);
         getWindow().setNavigationBarColor(BACK);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
@@ -46,6 +50,17 @@ public final class CatalogActivity extends Activity {
         status = label(this, "Читаю сохранённый каталог…", 13, MUTED, false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(body, status, 10);
+        if (!query.isEmpty()) {
+            TextView filter = action("Поиск: " + query + "  ×", () -> {
+                query = "";
+                selected = 0;
+                body.findViewById(33).setVisibility(View.GONE);
+                paint();
+            });
+            filter.setId(33);
+            filter.setContentDescription("Сбросить поиск: " + query);
+            add(body, filter, 6);
+        }
         refresh = action("Обновить каталог", () -> update(true));
         add(body, refresh, 6);
 
@@ -90,6 +105,7 @@ public final class CatalogActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putInt("catalog_tab", selected);
+        state.putString("catalog_query", query);
         super.onSaveInstanceState(state);
     }
 
@@ -141,7 +157,8 @@ public final class CatalogActivity extends Activity {
                 .format(new Date(cached.fetched)));
         int shown = 0;
         for (CatalogSnapshot.Card item : cached.cards) {
-            if (!SECTIONS[selected].equals(item.section)) continue;
+            if (selected >= 0 && !SECTIONS[selected].equals(item.section)) continue;
+            if (!CatalogSnapshot.matches(item, query)) continue;
             shown++;
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
@@ -151,6 +168,7 @@ public final class CatalogActivity extends Activity {
             if (!item.detail.isEmpty()) add(row, label(this, item.detail, 14, MUTED, false), 3);
             add(cards, row, 8);
         }
-        if (shown == 0) add(cards, label(this, "В сохранённой подборке пока нет карточек.", 14, MUTED, false), 16);
+        if (shown == 0) add(cards, label(this, query.isEmpty() ? "В сохранённой подборке пока нет карточек."
+            : "В сохранённой подборке совпадений нет. Можно открыть полный каталог.", 14, MUTED, false), 16);
     }
 }

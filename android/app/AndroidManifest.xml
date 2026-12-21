@@ -1,10 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.microcore.genesis.lab" android:versionCode="9" android:versionName="0.9-catalog-lab">
+    package="org.microcore.genesis.lab" android:versionCode="10" android:versionName="0.10-hermes-lab">
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <application android:label="MicroCore Test" android:allowBackup="false"
+    <application android:label="Гермес · MicroCore" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false" android:extractNativeLibs="false">
         <activity android:name=".PlatformActivity" android:exported="false" android:process=":platform" />

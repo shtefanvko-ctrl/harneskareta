@@ -13,13 +13,13 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 final class HomeStyle {
-    static final int BACK = 0xfff4f6fa;
+    static final int BACK = 0xfffbf8f4;
     static final int PAPER = 0xffffffff;
-    static final int INK = 0xff17233c;
-    static final int MUTED = 0xff506079;
-    static final int BORDER = 0xffdbe2ee;
-    static final int ACCENT = 0xff2448b6;
-    static final int TINT = 0xffe9efff;
+    static final int INK = 0xff24201f;
+    static final int MUTED = 0xff5e5650;
+    static final int BORDER = 0xffe8ded6;
+    static final int ACCENT = 0xffb83b0a;
+    static final int TINT = 0xffffeee2;
     static final int GOOD = 0xff10634c;
     static final int WARNING = 0xff8b410b;
 
@@ -39,7 +39,7 @@ final class HomeStyle {
         Context c = view.getContext();
         GradientDrawable base = shape(c, fill, radius, border);
         view.setBackground(pressable ? new RippleDrawable(
-            ColorStateList.valueOf(0x222448b6), base, shape(c, PAPER, radius, 0)) : base);
+            ColorStateList.valueOf(0x22b83b0a), base, shape(c, PAPER, radius, 0)) : base);
     }
 
     static TextView label(Context c, String text, int size, int color, boolean strong) {
@@ -90,6 +90,23 @@ final class HomeStyle {
             c.scale(scale,scale);
             c.translate(4,4);
             switch(kind) {
+                case "hermes":
+                    c.drawRoundRect(4,7,20,18,3,3,p);
+                    line(c,7,18,7,21,11,18); line(c,12,7,12,4);
+                    c.drawCircle(12,3.7f,.7f,p);
+                    c.drawCircle(9,12,1,p); c.drawCircle(15,12,1,p);
+                    break;
+                case "house":
+                    line(c,3,11,12,4,21,11); line(c,6,10,6,20,18,20,18,10);
+                    line(c,10,20,10,14,14,14,14,20);
+                    break;
+                case "chat":
+                    c.drawRoundRect(4,5,20,17,3,3,p); line(c,7,17,7,21,12,17);
+                    line(c,8,10,16,10); line(c,8,13,13,13);
+                    break;
+                case "search":
+                    c.drawCircle(10,10,5.5f,p); line(c,14,14,20,20);
+                    break;
                 case "qr":
                     line(c,3,8,3,3,8,3); line(c,16,3,21,3,21,8);
                     line(c,3,16,3,21,8,21); line(c,16,21,21,21,21,16);

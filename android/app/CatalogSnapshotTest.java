@@ -23,6 +23,10 @@ public final class CatalogSnapshotTest {
         check(snapshot.cards.get(0).detail.equals("Описание"));
         check(snapshot.cards.get(1).detail.equals("Электрик · Тестоград"));
         check(snapshot.cards.get(2).section.equals(CatalogSnapshot.STATIONS));
+        check(CatalogSnapshot.matches(snapshot.cards.get(1), "ТЕСТОГРАД электрик"));
+        check(!CatalogSnapshot.matches(snapshot.cards.get(1), "Тестоград сантехник"));
+        check(CatalogSnapshot.matches(snapshot.cards.get(2), ""));
+        check(CatalogSnapshot.query(null).isEmpty());
         try {
             CatalogSnapshot.fromPublic(services, "{\"ok\":false,\"data\":{}}", 0);
             throw new AssertionError("Unsuccessful response accepted");
