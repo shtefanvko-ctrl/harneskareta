@@ -25,6 +25,7 @@ public final class ServiceDraftActivity extends Activity {
         super.onCreate(saved);
         candidate = ServiceDraft.read(saved == null ? getIntent().getStringExtra("card") : saved.getString("card"));
         preferences = getSharedPreferences("service-draft-preview", MODE_PRIVATE);
+        if (saved == null && candidate != null) candidate = candidate.retainPreferenceFrom(stored());
         getWindow().setStatusBarColor(BACK);
         getWindow().setNavigationBarColor(BACK);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
@@ -32,7 +33,7 @@ public final class ServiceDraftActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BACK);
-        add(root, sectionHeader(this, "Черновик", "Карета · Карета", this::finish), 0);
+        add(root, sectionHeader(this, "Черновик", "Карета · На этом телефоне", this::finish), 0);
         ScrollView viewport = new ScrollView(this);
         stage = new LinearLayout(this);
         stage.setOrientation(LinearLayout.VERTICAL);
@@ -77,6 +78,9 @@ public final class ServiceDraftActivity extends Activity {
         title.setAccessibilityHeading(true);
         add(panel, title, 0);
         add(panel, label(this, "Цена, время и мастер не подтверждены.", 14, MUTED, false), 8);
+        add(panel, button("Удобное время: " + selected.preferredTime.label + "  ›",
+            () -> choosePreferredTime(selected)), 10);
+        add(panel, label(this, "Это предпочтение, а не запись. Время не бронируется.", 13, MUTED, false), 4);
         add(stage, panel, 14);
         if (candidate != null) {
             add(stage, button("Сохранить на телефоне", () -> save(candidate)), 12);
@@ -92,6 +96,33 @@ public final class ServiceDraftActivity extends Activity {
                 .setPositiveButton("Удалить", (dialog, which) -> render(preferences.edit().remove("draft").commit()
                     ? "Черновик удалён." : "Не удалось удалить черновик.")).show()), 12);
         }
+    }
+
+    private void choosePreferredTime(ServiceDraft draft) {
+        ServiceDraft.PartOfDay[] options = ServiceDraft.PartOfDay.values();
+        String[] labels = new String[options.length];
+        for (int i = 0; i < options.length; i++) labels[i] = options[i].label;
+        int[] selection = {draft.preferredTime.ordinal()};
+        boolean editingSaved = candidate == null;
+        new AlertDialog.Builder(this)
+            .setTitle("Когда тебе удобно?")
+            .setSingleChoiceItems(labels, selection[0], (dialog, which) -> selection[0] = which)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton(editingSaved ? "Сохранить" : "Выбрать", (dialog, which) -> {
+                ServiceDraft.PartOfDay choice = options[selection[0]];
+                if (!editingSaved) {
+                    candidate = draft.withPreferredTime(choice);
+                    render(null);
+                    return;
+                }
+                ServiceDraft current = stored();
+                if (current == null || !current.id.equals(draft.id)) {
+                    render("Черновик изменился. Выбери время ещё раз.");
+                    return;
+                }
+                write(current.withPreferredTime(choice));
+            })
+            .show();
     }
 
     private void confirmTest() {
