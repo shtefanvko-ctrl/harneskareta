@@ -3,7 +3,17 @@ package org.microcore.genesis.lab;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.Gravity;
 import android.view.View;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import java.util.List;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -17,6 +27,9 @@ public final class CatalogActivity extends Activity {
     private CatalogStore store;
     private TextView status;
     private TextView refresh;
+    private TextView allTab;
+    private TextView clear;
+    private EditText filter;
     private LinearLayout cards;
     private final TextView[] tabs = new TextView[SECTIONS.length];
     private int selected;
@@ -27,6 +40,7 @@ public final class CatalogActivity extends Activity {
     private CatalogRefreshState outcome = CatalogRefreshState.CACHE_ONLY;
     private ScrollView scroll;
     private int restoreScroll;
+    private int paintGeneration;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -37,11 +51,14 @@ public final class CatalogActivity extends Activity {
         selected = Math.max(-1, Math.min(SECTIONS.length - 1, requested));
         getWindow().setStatusBarColor(BACK);
         getWindow().setNavigationBarColor(BACK);
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+            | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
             | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setBackgroundColor(BACK);
+        body.setFocusableInTouchMode(true);
         pad(body, 18, 12);
 
         add(body, sectionHeader(this, "Карета", "Карета · Публичный каталог", this::finish), 0);
@@ -49,33 +66,48 @@ public final class CatalogActivity extends Activity {
         status = label(this, "Читаю сохранённый каталог…", 13, MUTED, false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(body, status, 10);
-        if (!query.isEmpty()) {
-            TextView filter = action("Поиск: " + query + "  ×", () -> {
-                query = "";
-                selected = 0;
-                restoreScroll = 0;
-                body.findViewById(33).setVisibility(View.GONE);
-                paint();
-            });
-            filter.setId(33);
-            filter.setContentDescription("Сбросить поиск: " + query);
-            add(body, filter, 6);
-        }
+        LinearLayout search = new LinearLayout(this);
+        search.setGravity(Gravity.CENTER_VERTICAL);
+        filter = new EditText(this);
+        filter.setHint("Услуга, мастер, город");
+        filter.setContentDescription("Поиск по сохранённому каталогу");
+        filter.setSingleLine(true);
+        filter.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        filter.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        filter.setFilters(new InputFilter[] {new InputFilter.LengthFilter(120)});
+        filter.setTextSize(15);
+        filter.setTextColor(INK);
+        filter.setHintTextColor(MUTED);
+        filter.setText(query);
+        filter.setSelection(filter.length());
+        pad(filter, 12, 8);
+        filter.setMinHeight(dp(this, 46));
+        surface(filter, PAPER, 14, BORDER, true);
+        search.addView(filter, new LinearLayout.LayoutParams(0, -2, 1));
+        clear = action("×", () -> filter.setText(""));
+        clear.setContentDescription("Очистить поиск");
+        clear.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams clearSize = new LinearLayout.LayoutParams(dp(this, 46), -2);
+        clearSize.leftMargin = dp(this, 6);
+        search.addView(clear, clearSize);
+        add(body, search, 8);
         refresh = action("Обновить каталог", () -> update(true));
         add(body, refresh, 6);
 
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setGravity(Gravity.CENTER_VERTICAL);
+        allTab = action("Все", () -> select(-1));
+        allTab.setGravity(Gravity.CENTER);
+        nav.addView(allTab, new LinearLayout.LayoutParams(dp(this, 46), -2));
         for (int i = 0; i < tabs.length; i++) {
             final int tab = i;
-            tabs[i] = action(LABELS[i], () -> {
-                selected = tab;
-                restoreScroll = 0;
-                paint();
-            });
+            tabs[i] = action(LABELS[i], () -> select(tab));
+            tabs[i].setTextSize(12);
+            pad(tabs[i], 4, 8);
             tabs[i].setGravity(android.view.Gravity.CENTER);
             LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, -2, 1);
-            if (i > 0) cell.leftMargin = dp(this, 4);
+            cell.leftMargin = dp(this, 4);
             nav.addView(tabs[i], cell);
         }
         add(body, nav, 12);
@@ -91,7 +123,26 @@ public final class CatalogActivity extends Activity {
                 dp(this, 12) + insets.getSystemWindowInsetBottom());
             return insets.consumeSystemWindowInsets();
         });
+        filter.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+                String next = CatalogSnapshot.query(text.toString());
+                if (next.equals(query)) { updateClear(); return; }
+                query = next;
+                restoreScroll = 0;
+                paint();
+            }
+            @Override public void afterTextChanged(Editable text) { }
+        });
+        filter.setOnEditorActionListener((v, action, key) -> {
+            if (action != EditorInfo.IME_ACTION_SEARCH) return false;
+            InputMethodManager keyboard = getSystemService(InputMethodManager.class);
+            if (keyboard != null) keyboard.hideSoftInputFromWindow(filter.getWindowToken(), 0);
+            filter.clearFocus();
+            return true;
+        });
         setContentView(body);
+        body.requestFocus();
         body.requestApplyInsets();
         store.read(CatalogStore.KARETA, value -> {
             if (isFinishing() || isDestroyed()) return;
@@ -133,12 +184,19 @@ public final class CatalogActivity extends Activity {
         });
     }
 
-    private void paint() {
-        for (int i = 0; i < tabs.length; i++) {
-            boolean active = i == selected;
-            tabs[i].setSelected(active);
-            surface(tabs[i], active ? TINT : PAPER, 12, active ? ACCENT : BORDER, true);
+    private void select(int tab) {
+        if (selected != tab) {
+            selected = tab;
+            restoreScroll = 0;
+            paint();
         }
+    }
+
+    private void paint() {
+        int generation = ++paintGeneration;
+        styleTab(allTab, selected == -1);
+        for (int i = 0; i < tabs.length; i++) styleTab(tabs[i], selected == i);
+        updateClear();
         refresh.setEnabled(!readingCache && !refreshing);
         refresh.setText(refreshing ? "Проверка обновлений…" : "Обновить каталог");
         int previousY = scroll.getScrollY();
@@ -152,11 +210,9 @@ public final class CatalogActivity extends Activity {
             : "Обновляю. " + CatalogRefreshState.CACHE_ONLY.label(true, stamp);
         status.setText(caption);
         if (cached == null) return;
-        int shown = 0;
-        for (CatalogSnapshot.Card item : cached.cards) {
-            if (selected >= 0 && !SECTIONS[selected].equals(item.section)) continue;
-            if (!CatalogSnapshot.matches(item, query)) continue;
-            shown++;
+        String section = selected < 0 ? null : SECTIONS[selected];
+        List<CatalogSnapshot.Card> shown = cached.filtered(section, query);
+        for (CatalogSnapshot.Card item : shown) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
             pad(row, 14, 12);
@@ -170,10 +226,25 @@ public final class CatalogActivity extends Activity {
             add(row, label(this, "Открыть карточку  ›", 13, ACCENT, true), 6);
             add(cards, row, 8);
         }
-        if (shown == 0) add(cards, label(this, query.isEmpty() ? "В сохранённой подборке пока нет карточек."
+        if (shown.isEmpty()) add(cards, label(this, query.isEmpty() ? "В сохранённой подборке пока нет карточек."
             : "В сохранённой подборке совпадений нет.", 14, MUTED, false), 16);
         int y = restoreScroll >= 0 ? restoreScroll : previousY;
-        restoreScroll = -1;
-        scroll.post(() -> scroll.scrollTo(0, y));
+        // Don't let an older refresh/layout callback restore another result list's scroll.
+        scroll.post(() -> {
+            if (generation != paintGeneration || isDestroyed()) return;
+            scroll.scrollTo(0, y);
+            restoreScroll = -1;
+        });
+    }
+
+    private void updateClear() {
+        boolean hasText = filter.length() > 0;
+        clear.setEnabled(hasText);
+        clear.setVisibility(hasText ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    private void styleTab(TextView tab, boolean active) {
+        tab.setSelected(active);
+        surface(tab, active ? TINT : PAPER, 12, active ? ACCENT : BORDER, true);
     }
 }

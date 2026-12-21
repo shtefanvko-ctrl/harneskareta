@@ -45,6 +45,14 @@ final class CatalogSnapshot {
         return null;
     }
 
+    List<Card> filtered(String section, String text) {
+        List<Card> result = new ArrayList<>();
+        for (Card card : cards) {
+            if ((section == null || section.equals(card.section)) && matches(card, text)) result.add(card);
+        }
+        return result;
+    }
+
     static String query(String raw) {
         if (raw == null) return "";
         String words = raw.replaceAll("[\\p{Cc}\\p{Cf}]", " ").trim();
