@@ -27,6 +27,13 @@ public final class CatalogSnapshotTest {
         check(!CatalogSnapshot.matches(snapshot.cards.get(1), "Тестоград сантехник"));
         check(CatalogSnapshot.matches(snapshot.cards.get(2), ""));
         check(CatalogSnapshot.query(null).isEmpty());
+        check(snapshot.filtered(null, "мастер").size() == 2);
+        check(snapshot.filtered(CatalogSnapshot.MASTERS, "мастер").size() == 1);
+        check(snapshot.filtered(CatalogSnapshot.SERVICES, "мастер").isEmpty());
+        check(snapshot.filtered(CatalogSnapshot.MASTERS, "").size() == 1);
+        check(snapshot.filtered(null, "  ТЕСТОГРАД\nэлектрик ").size() == 1);
+        check(snapshot.filtered(null, "DO-NOT-CACHE").isEmpty());
+        check(snapshot.filtered(null, "").size() == 3);
         check(snapshot.find(CatalogSnapshot.MASTERS, "1").title.equals("Мастер"));
         check(snapshot.find(CatalogSnapshot.STATIONS, "1").title.equals("Мастерская"));
         check(snapshot.find(CatalogSnapshot.SERVICES, "1") == null);
