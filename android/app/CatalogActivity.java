@@ -43,7 +43,7 @@ public final class CatalogActivity extends Activity {
         body.setBackgroundColor(BACK);
         pad(body, 18, 12);
 
-        add(body, sectionHeader(this, "Карета", "Гермес · Публичный каталог", this::finish), 0);
+        add(body, sectionHeader(this, "Карета", "Карета · Публичный каталог", this::finish), 0);
         restoreScroll = state == null ? -1 : state.getInt("catalog_scroll", -1);
         status = label(this, "Читаю сохранённый каталог…", 13, MUTED, false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
