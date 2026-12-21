@@ -12,3 +12,12 @@ Linux test-node identity: `cargo run --locked --bin microcore-node -- id ./devic
 The node prints only its public ID. Run it again with the same directory to
 check persistence; a different private directory represents a separate device.
 The Linux backend uses file permissions, not encryption at rest. Use test data only.
+
+Linux loopback transport probe (synthetic data only): build with
+`cargo build --locked --bin microcore-probe --bin microcore-node`.
+Create two identities with `microcore-node id ./device-state-a` and
+`microcore-node id ./device-state-b`. In one terminal, run
+`microcore-probe listen ./device-state-a 127.0.0.1:0 B_PUBLIC_ID`.
+When it prints `READY A_PUBLIC_ID LOCAL_SOCKET`, run
+`microcore-probe ping ./device-state-b 127.0.0.1:0 A_PUBLIC_ID LOCAL_SOCKET`
+in a second terminal. The probe transfers no journal or user data.

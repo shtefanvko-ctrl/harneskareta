@@ -12,4 +12,4 @@ jobs:
       - name: Rust version
         run: rustc --version && cargo --version
       - name: Test
-        run: cargo test --workspace
+        run: cargo test --workspace --locked
