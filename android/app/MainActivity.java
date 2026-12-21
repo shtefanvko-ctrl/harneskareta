@@ -74,43 +74,28 @@ public final class MainActivity extends Activity {
         pad(column, 20, 20);
         column.setBackgroundColor(BACK);
 
-        TextView tag = label(this, "GENESIS  /  ТЕСТОВАЯ ВЕРСИЯ", 12, ACCENT, true);
-        tag.setLetterSpacing(.13f);
-        add(column, tag, 4);
-        TextView title = label(this, "MicroCore", 34, INK, true);
-        title.setAccessibilityHeading(true);
-        add(column, title, 3);
-        add(column, label(this, "Площадки и устройства в одной сети", 15, MUTED, false), 2);
-
-        LinearLayout hero = new LinearLayout(this);
-        hero.setOrientation(LinearLayout.VERTICAL);
-        pad(hero, 16, 16);
-        surface(hero, PAPER, 20, BORDER, false);
-        add(column, hero, 20);
-        mediaRow(hero, "activity", "Подключение", INK, TINT);
-        connectionTitle = label(this, "Нет подключённого узла", 19, INK, true);
-        add(hero, connectionTitle, 8);
-        autoStatus = label(this, "Отсканируй QR приглашения или открой диагностику.", 14, MUTED, false);
-        add(hero, autoStatus, 3);
-        LinearLayout scan = new LinearLayout(this);
-        scan.setOrientation(LinearLayout.VERTICAL);
-        scan.setMinimumHeight(dp(this, 54));
-        pad(scan, 14, 10);
-        surface(scan, ACCENT, 14, 0, true);
-        mediaRow(scan, "qr", "Сканировать QR", Color.WHITE, 0xff375cc8);
-        scan.setContentDescription("Сканировать QR");
-        scan.setFocusable(true);
-        scan.setOnClickListener(view -> startScan());
-        add(hero, scan, 14);
+        renderHermes(column);
 
         TextView catalogue = label(this, "Площадки", 23, INK, true);
         catalogue.setAccessibilityHeading(true);
-        add(column, catalogue, 24);
-        add(column, label(this, "Публичные каталоги и добавленные площадки", 14, MUTED, false), 2);
+        add(column, catalogue, 20);
+        add(column, label(this, "Каталоги и добавленные площадки", 14, MUTED, false), 3);
         platforms = new LinearLayout(this);
         platforms.setOrientation(LinearLayout.VERTICAL);
-        add(column, platforms, 2);
+        add(column, platforms, 4);
         renderPlatforms();
+
+        LinearLayout connectionCard = new LinearLayout(this);
+        connectionCard.setOrientation(LinearLayout.VERTICAL);
+        pad(connectionCard, 14, 12);
+        surface(connectionCard, PAPER, 16, BORDER, false);
+        mediaRow(connectionCard, "activity", "Связь с устройствами", INK, TINT);
+        connectionTitle = label(this, "Нет подключённого узла", 16, INK, true);
+        connectionTitle.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        add(connectionCard, connectionTitle, 8);
+        autoStatus = label(this, "Для сопряжения отсканируй QR приглашения.", 13, MUTED, false);
+        add(connectionCard, autoStatus, 3);
+        add(column, connectionCard, 14);
 
         diagnosticToggle = label(this, "Диагностика  ▾", 15, ACCENT, true);
         pad(diagnosticToggle, 14, 14);
@@ -169,6 +154,104 @@ public final class MainActivity extends Activity {
         scroll.requestApplyInsets();
         refresh(false);
         CatalogStore.get(this).refreshKareta(false, null);
+    }
+
+    private void renderHermes(LinearLayout column) {
+        LinearLayout masthead = new LinearLayout(this);
+        masthead.setGravity(Gravity.CENTER_VERTICAL);
+        HomeStyle.Icon logo = new HomeStyle.Icon(this, "hermes", Color.WHITE);
+        surface(logo, ACCENT, 16, 0, false);
+        masthead.addView(logo, new LinearLayout.LayoutParams(dp(this, 53), dp(this, 53)));
+        LinearLayout wordmark = new LinearLayout(this);
+        wordmark.setOrientation(LinearLayout.VERTICAL);
+        TextView title = label(this, "Гермес", 29, INK, true);
+        title.setAccessibilityHeading(true);
+        wordmark.addView(title);
+        TextView brand = label(this, "ПРИЛОЖЕНИЕ MICROCORE", 10, MUTED, true);
+        brand.setLetterSpacing(.13f);
+        wordmark.addView(brand);
+        LinearLayout.LayoutParams name = new LinearLayout.LayoutParams(0, -2, 1f);
+        name.leftMargin = dp(this, 12);
+        masthead.addView(wordmark, name);
+        add(column, masthead, 0);
+
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        pad(hero, 15, 14);
+        surface(hero, PAPER, 21, BORDER, false);
+        TextView prompt = label(this, "Чем могу помочь?", 25, INK, true);
+        prompt.setAccessibilityHeading(true);
+        add(hero, prompt, 0);
+        add(hero, label(this, "Найди услугу или мастера. Добавь площадку через QR.", 14, MUTED, false), 5);
+        TextView input = label(this, "Поиск услуг и мастеров", 15, MUTED, false);
+        pad(input, 12, 10);
+        input.setMinHeight(dp(this, 48));
+        input.setGravity(Gravity.CENTER_VERTICAL);
+        input.setFocusable(true);
+        surface(input, BACK, 13, BORDER, true);
+        input.setOnClickListener(view -> openCatalogSearch(false));
+        add(hero, input, 13);
+        LinearLayout actions = new LinearLayout(this);
+        actions.addView(hermesAction("chat", "Чат", false, () -> openCatalogSearch(true)), tileParams(false));
+        actions.addView(hermesAction("search", "Найти", false, () -> openCatalogSearch(false)), tileParams(true));
+        actions.addView(hermesAction("qr", "QR", true, this::startScan), tileParams(true));
+        add(hero, actions, 10);
+        add(column, hero, 15);
+
+        TextView heading = label(this, "Мой мир", 23, INK, true);
+        heading.setAccessibilityHeading(true);
+        add(column, heading, 20);
+        LinearLayout subjects = new LinearLayout(this);
+        subjects.addView(hermesAction("car", "Автомобили", false,
+            () -> openCatalog("автомоб", 0)), tileParams(false));
+        subjects.addView(hermesAction("house", "Дом", false,
+            () -> openCatalog("дом", 0)), tileParams(true));
+        subjects.addView(hermesAction("chip", "Устройства", false,
+            () -> startActivity(new Intent(this, PlatformActivity.class).putExtra("domain", OPEN_SITES[2]))), tileParams(true));
+        add(column, subjects, 8);
+    }
+
+    private LinearLayout.LayoutParams tileParams(boolean gutter) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1);
+        if (gutter) params.leftMargin = dp(this, 6);
+        return params;
+    }
+
+    private View hermesAction(String icon, String caption, boolean primary, Runnable action) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        tile.setMinimumHeight(dp(this, 68));
+        pad(tile, 4, 8);
+        int fg = primary ? Color.WHITE : ACCENT;
+        surface(tile, primary ? ACCENT : TINT, 14, 0, true);
+        tile.addView(new HomeStyle.Icon(this, icon, fg), new LinearLayout.LayoutParams(dp(this, 24), dp(this, 24)));
+        TextView text = label(this, caption, 13, primary ? Color.WHITE : INK, true);
+        text.setGravity(Gravity.CENTER);
+        add(tile, text, 3);
+        tile.setContentDescription("qr".equals(icon) ? "Сканировать QR" : caption);
+        tile.setFocusable(true);
+        tile.setOnClickListener(view -> action.run());
+        return tile;
+    }
+
+    private void openCatalogSearch(boolean chat) {
+        EditText query = field(chat ? "Например: диагностика авто" : "Услуга, мастер, город", 120);
+        LinearLayout holder = new LinearLayout(this);
+        pad(holder, 20, 4);
+        holder.addView(query, new LinearLayout.LayoutParams(-1, -2));
+        new AlertDialog.Builder(this)
+            .setTitle(chat ? "Гермес · Поиск" : "Найти в Карете")
+            .setMessage(chat ? "Пока Гермес ищет по сохранённым карточкам. ИИ-чат ещё не подключён." : null)
+            .setView(holder)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Найти", (dialog, which) -> openCatalog(query.getText().toString(), -1))
+            .show();
+    }
+
+    private void openCatalog(String query, int section) {
+        startActivity(new Intent(this, CatalogActivity.class).putExtra("catalog_query", query)
+            .putExtra("catalog_section", section));
     }
 
     private void expandDiagnostics(boolean expanded) {

@@ -32,6 +32,20 @@ final class CatalogSnapshot {
         }
     }
 
+    static String query(String raw) {
+        if (raw == null) return "";
+        String words = raw.replaceAll("[\\p{Cc}\\p{Cf}]", " ").trim();
+        return words.substring(0, words.offsetByCodePoints(0, Math.min(120, words.codePointCount(0, words.length()))));
+    }
+
+    static boolean matches(Card card, String query) {
+        String needle = query(query).toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        if (needle.isEmpty()) return true;
+        String haystack = (card.title + " " + card.detail).toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        for (String word : needle.split("\\s+")) if (!haystack.contains(word)) return false;
+        return true;
+    }
+
     // Project the public response into display fields. Never persist raw JSON or contact/address fields.
     static CatalogSnapshot fromPublic(String services, String providers, long fetched) throws JSONException {
         ArrayList<Card> cards = new ArrayList<>();
