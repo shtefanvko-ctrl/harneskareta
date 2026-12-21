@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.microcore.genesis.lab" android:versionCode="1" android:versionName="0.1-lab">
+    package="org.microcore.genesis.lab" android:versionCode="2" android:versionName="0.2-lan-lab">
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
+    <uses-permission android:name="android.permission.INTERNET" />
     <application android:label="MicroCore Test" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false" android:extractNativeLibs="false">

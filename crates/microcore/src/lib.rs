@@ -1,12 +1,14 @@
 #![forbid(unsafe_code)]
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod device;
+#[cfg(any(target_os = "linux", target_os = "android"))]
+pub mod lan_trial;
 pub mod model;
 pub mod protocol;
 pub mod storage;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod sync;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod transport;
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use rand_core::OsRng;

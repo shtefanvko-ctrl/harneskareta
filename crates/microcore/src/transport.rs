@@ -1,6 +1,7 @@
 //! One bounded network probe over Iroh. Journal replication is a separate layer.
 use crate::device::DeviceIdentity;
 use iroh::{
+    dns::DnsResolver,
     endpoint::{presets, Connection, QuicTransportConfig, VarInt},
     Endpoint, EndpointAddr, EndpointId, RelayMode,
 };
@@ -64,17 +65,21 @@ impl ProbeNode {
             .datagram_send_buffer_size(0)
             .max_idle_timeout(Some(VarInt::from_u32(10_000).into()))
             .build();
-        let endpoint = Endpoint::builder(presets::Minimal)
+        let literal_routes_only = relay.is_none();
+        let mut builder = Endpoint::builder(presets::Minimal)
             .clear_ip_transports()
             .bind_addr(addr)
             .map_err(failure)?
             .relay_mode(relay.map_or(RelayMode::Disabled, |url| RelayMode::custom([url])))
             .transport_config(transport)
             .secret_key(identity.transport_key())
-            .alpns(vec![protocol.to_vec()])
-            .bind()
-            .await
-            .map_err(failure)?;
+            .alpns(vec![protocol.to_vec()]);
+        if literal_routes_only {
+            // No hostname lookup or public fallback for literal IP-only routes.
+            // Android does not need a JVM context to read DNS in this mode.
+            builder = builder.dns_resolver(DnsResolver::builder().disable_fallback().build());
+        }
+        let endpoint = builder.bind().await.map_err(failure)?;
         Ok(Self { endpoint, allowed })
     }
 

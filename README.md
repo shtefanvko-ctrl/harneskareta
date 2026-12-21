@@ -38,10 +38,32 @@ test commands.
 CI also builds, verifies and uploads the APK as `MicroCore-Test-arm64`;
 CI signing keys are per run, so APKs from different runs are not in-place updates.
 
-On an ARM64 test phone (Android 9+), install the APK, note its public
+For the local storage check on an ARM64 test phone (Android 9+), install the APK, note its public
 device ID, press «Записать тестовое событие», force-stop the app and open it
 again. The ID and count must match. The app stores a key and signed SQLite
-journal in its app-private no-backup directory. It has no network permission,
-imports no data and does not require Termux, root or SSH. Keystore, identity
-recovery and network/QR are not included. Uninstalling or clearing app data
+journal in its app-private no-backup directory. The original 0.1-lab had no network permission;
+the test app does not require Termux, root or SSH. Keystore, identity
+recovery and QR are not included. Uninstalling or clearing app data
 loses this test identity and journal. Use synthetic data only.
+
+### P1.2: ручное испытание в одной сети Wi-Fi
+
+1. Откройте APK `0.2-lan-lab` и скопируйте **публичный ID телефона**.
+2. На тестовом Linux-хосте (не в каталоге рабочей Кареты) запустите из
+   репозитория, подставив его частный IPv4 и открытый для этой локальной
+   сети UDP-порт:
+   ```sh
+   cargo run --locked --bin microcore-node -- lab-offer-lan ./device-state-lan 192.168.1.10:9933 PHONE_PUBLIC_ID
+   ```
+3. Введите в приложение **публичный ID Linux** и адрес из строки `READY`.
+   Нажмите «Получить тестовое событие». Linux должен показать `ACK 1`,
+   телефон — одно сохранённое событие.
+4. Запустите ту же команду повторно, снова нажмите кнопку. Должно быть
+   `ACK 0`, счётчик останется равным одному. Не меняйте каталог состояния:
+   в нём сохраняется публичная идентичность Linux-узла.
+
+Узел ждёт одно подключение до 30 секунд. Не открывайте этот порт в интернет
+и не отключайте защиту сети. Тест использует только частный IPv4, без
+relay, автоматического поиска, QR, удалённого доступа и production
+данных. Старый офлайн APK не умеет подключаться. Установить обновление
+поверх предыдущего APK можно только при совпадении подписи сборщика.
