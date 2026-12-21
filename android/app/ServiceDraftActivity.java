@@ -84,11 +84,23 @@ public final class ServiceDraftActivity extends Activity {
                 add(stage, label(this, "Есть другой сохранённый черновик.", 14, MUTED, false), 8);
             }
         } else {
+            add(stage, button("Проверить связь с тестовым мастером  ›", this::confirmTest), 12);
+            add(stage, label(this, "Для проверки используется отдельная учебная заявка. Черновик остаётся на телефоне.",
+                14, MUTED, false), 6);
             add(stage, button("Удалить черновик", () -> new AlertDialog.Builder(this)
                 .setTitle("Удалить локальный черновик?").setNegativeButton("Отмена", null)
                 .setPositiveButton("Удалить", (dialog, which) -> render(preferences.edit().remove("draft").commit()
                     ? "Черновик удалён." : "Не удалось удалить черновик.")).show()), 12);
         }
+    }
+
+    private void confirmTest() {
+        new AlertDialog.Builder(this).setTitle("Открыть тестовый обмен?")
+            .setMessage("Связь проверяется через сопряжённый Linux-узел. Карточка услуги и черновик не передаются. На следующем экране отправку нужно запустить отдельно.")
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Открыть тест", (dialog, which) -> startActivity(
+                new Intent(this, OrderLabActivity.class).putExtra("lan", true)))
+            .show();
     }
 
     private void save(ServiceDraft draft) {
