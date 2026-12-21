@@ -31,6 +31,17 @@ final class ServiceDraftTest {
             CatalogSnapshot.MASTERS, "same-id", "Мастер", "")) == null);
         check(ServiceDraft.fromCard(new CatalogSnapshot.Card(
             CatalogSnapshot.SERVICES, "invalid\nkey", "Услуга", "")) == null);
+        CatalogSnapshot.Card service = new CatalogSnapshot.Card(CatalogSnapshot.SERVICES,
+            draft.id, "Обновлённое имя услуги", "");
+        CatalogSnapshot.Card master = new CatalogSnapshot.Card(CatalogSnapshot.MASTERS,
+            draft.id, "Совпадающий ID мастера", "");
+        CatalogSnapshot available = new CatalogSnapshot(1, java.util.Arrays.asList(master, service));
+        CatalogSnapshot missing = new CatalogSnapshot(2, java.util.Collections.singletonList(master));
+        check(ServiceDraft.linkedCard(ServiceDraft.SOURCE, draft.id, available) == service);
+        check(ServiceDraft.linkedCard("other.kz", draft.id, available) == null);
+        check(ServiceDraft.linkedCard(ServiceDraft.SOURCE, draft.id, missing) == null);
+        check(ServiceDraft.linkedCard(ServiceDraft.SOURCE, draft.id, null) == null);
+        check(morning.preferredTime == ServiceDraft.PartOfDay.MORNING);
         System.out.println("ServiceDraftTest passed");
     }
     private static void check(boolean test) {
