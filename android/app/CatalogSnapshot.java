@@ -11,6 +11,7 @@ import org.json.JSONObject;
 
 final class CatalogSnapshot {
     static final int MAX_CARDS = 32;
+    static final long FRESH_MS = 30 * 60 * 1000L;
     static final String SERVICES = "services";
     static final String MASTERS = "masters";
     static final String STATIONS = "stations";
@@ -30,6 +31,18 @@ final class CatalogSnapshot {
             this.title = title;
             this.detail = detail;
         }
+    }
+
+    boolean freshAt(long now) {
+        return fetched > 0 && now >= fetched && now - fetched < FRESH_MS;
+    }
+
+    Card find(String section, String id) {
+        if (id == null || id.isEmpty() || id.length() > 96) return null;
+        for (Card card : cards) {
+            if (card.section.equals(section) && card.id.equals(id)) return card;
+        }
+        return null;
     }
 
     static String query(String raw) {
