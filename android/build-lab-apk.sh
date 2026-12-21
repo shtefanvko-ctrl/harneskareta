@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Builds only the private, synthetic-data lab APK, not a production release.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+: "${sdk:?Set ANDROID_HOME to an Android SDK with platform 35 and build-tools 35.0.0}"
+ndk=${ANDROID_NDK_HOME:-"$sdk/ndk/29.0.14206865"}
+android="$sdk/platforms/android-35/android.jar"
+tools="$sdk/build-tools/35.0.0"
+cc="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang"
+test -x "$cc" && test -f "$android" && test -x "$tools/apksigner" || {
+    echo 'Missing NDK r29, Android platform 35, or build-tools 35.0.0' >&2; exit 1;
+}
+out="$(realpath -m "${1:-target/android-lab}")"
+mkdir -p "$out"
+work="$(mktemp -d "$out/build.XXXXXXXX")"
+chmod 700 "$work"
+trap 'rm -rf -- "$work"' EXIT
+export CARGO_TARGET_DIR="$out/rust-target"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$cc"
+export CC_aarch64_linux_android="$cc"
+export AR_aarch64_linux_android="${cc%/*}/llvm-ar"
+cargo build --locked --release --package microcore-android --target aarch64-linux-android
+mkdir -p "$work/classes" "$work/payload/lib/arm64-v8a"
+cp "$CARGO_TARGET_DIR/aarch64-linux-android/release/libmicrocore_android.so" "$work/payload/lib/arm64-v8a/"
+javac --release 8 -encoding UTF-8 -cp "$android" -d "$work/classes" android/app/MainActivity.java
+mapfile -d '' classes < <(find "$work/classes" -type f -name '*.class' -print0)
+"$tools/d8" --min-api 28 --lib "$android" --output "$work/payload" "${classes[@]}"
+"$tools/aapt2" link -I "$android" --manifest android/app/AndroidManifest.xml -o "$work/raw.apk"
+(cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so)
+"$tools/zipalign" -f -P 16 4 "$work/raw.apk" "$work/aligned.apk"
+
+# Explicitly lab-only signing key. Keep this file to update an installed lab APK
+# from the same builder without deleting the app and losing its test identity.
+(
+    umask 077
+    if [[ ! -f "$out/lab-signing.p12" ]]; then
+        keytool -genkeypair -storetype PKCS12 -keystore "$out/lab-signing.p12" \
+            -storepass android -keypass android -alias microcore-lab -keyalg RSA \
+            -keysize 2048 -validity 3650 -dname 'CN=MicroCore Lab Only'
+    fi
+)
+"$tools/apksigner" sign --ks "$out/lab-signing.p12" --ks-pass pass:android \
+    --ks-key-alias microcore-lab --out "$work/signed.apk" "$work/aligned.apk"
+"$tools/apksigner" verify --verbose "$work/signed.apk"
+"$tools/zipalign" -c -P 16 4 "$work/signed.apk"
+mv -- "$work/signed.apk" "$out/MicroCore-Test.apk"
+printf 'APK: %s\n' "$out/MicroCore-Test.apk"

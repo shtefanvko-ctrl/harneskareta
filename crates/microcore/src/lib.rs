@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod device;
 pub mod model;
 pub mod protocol;

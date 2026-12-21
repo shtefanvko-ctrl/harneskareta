@@ -13,3 +13,23 @@ jobs:
         run: rustc --version && cargo --version
       - name: Test
         run: cargo test --workspace --locked
+  android-lab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: microsoft
+          java-version: '21'
+      - name: Setup Android ARM64 toolchain
+        run: |
+          bash android/install-ci-sdk.sh "$RUNNER_TEMP/microcore-sdk"
+          echo "ANDROID_HOME=$RUNNER_TEMP/microcore-sdk" >> "$GITHUB_ENV"
+          rustup target add aarch64-linux-android
+      - name: Build and verify test APK
+        run: bash android/build-lab-apk.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MicroCore-Test-arm64
+          path: target/android-lab/MicroCore-Test.apk
+          if-no-files-found: error

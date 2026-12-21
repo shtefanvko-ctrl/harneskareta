@@ -1,4 +1,4 @@
-//! Persistent Linux test-node identity. This does not represent a user account.
+//! Persistent Linux/Android test-node identity. This does not represent a user account.
 use crate::Identity;
 use ed25519_dalek::{SigningKey, VerifyingKey};
 use rustix::{
@@ -34,7 +34,7 @@ fn private(meta: &Metadata, mode: u32) -> bool {
 
 impl DeviceIdentity {
     /// `state_dir` must be under a trusted parent controlled by the local operator.
-    /// Linux permissions protect against other unprivileged users, not root or
+    /// Unix permissions protect against other unprivileged users, not root or
     /// processes of the same user. This test-node backend is not encrypted at rest.
     pub fn load_or_create(state_dir: impl AsRef<Path>) -> io::Result<Self> {
         let path = state_dir.as_ref();
@@ -115,6 +115,7 @@ impl DeviceIdentity {
         Ok(Self(Identity(key)))
     }
 
+    #[cfg(target_os = "linux")]
     pub(crate) fn transport_key(&self) -> iroh::SecretKey {
         let seed = Zeroizing::new(self.0 .0.to_bytes());
         iroh::SecretKey::from_bytes(&seed)
