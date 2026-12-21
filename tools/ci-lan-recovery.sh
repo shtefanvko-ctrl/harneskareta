@@ -74,8 +74,11 @@ discover 10.231.87.99 10.231.87.2
 expect_ack 1
 stop_server
 
+# Explicitly restore the fixture's multicast route after removing its primary address.
 ip -n "$server" addr del 10.231.87.2/24 dev mserver
 ip -n "$server" addr add 10.231.87.4/24 dev mserver
+ip -n "$server" route replace 224.0.0.0/4 dev mserver src 10.231.87.4
+ip -n "$server" -4 route get 224.0.0.251
 start_server 10.231.87.4
 discover 10.231.87.2 10.231.87.4
 expect_ack 0
