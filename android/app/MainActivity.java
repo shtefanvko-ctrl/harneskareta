@@ -7,6 +7,10 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.Manifest;
 import android.widget.Toast;
+import android.view.Gravity;
+import android.view.View;
+import android.graphics.Color;
+import static org.microcore.genesis.lab.HomeStyle.*;
 import java.util.TreeSet;
 import java.util.Set;
 import java.util.Arrays;
@@ -43,6 +47,11 @@ public final class MainActivity extends Activity {
     private Button trust;
     private Button forget;
     private TextView autoStatus;
+    private TextView connectionTitle;
+    private LinearLayout diagnostics;
+    private TextView diagnosticToggle;
+    private static final String[] SITE_NAMES = {"Карета", "ВсеУслуги", "Electric"};
+    private static final String[] SITE_ICONS = {"car", "tools", "chip"};
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ReconnectPlan retry = new ReconnectPlan();
     private final Runnable reconnect = this::autoPull;
@@ -56,70 +65,133 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getWindow().setStatusBarColor(BACK);
+        getWindow().setNavigationBarColor(BACK);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        int padding = Math.round(24 * getResources().getDisplayMetrics().density);
-        column.setPadding(padding, padding * 2, padding, padding);
+        pad(column, 20, 20);
+        column.setBackgroundColor(BACK);
 
-        TextView title = new TextView(this);
-        title.setText("MicroCore Genesis");
-        title.setTextSize(26);
-        column.addView(title);
-        TextView catalogue = new TextView(this);
-        catalogue.setText("Открытые площадки");
-        catalogue.setTextSize(20);
-        column.addView(catalogue);
-        Button scan = new Button(this);
-        scan.setText("Сканировать QR");
+        TextView tag = label(this, "GENESIS  /  ТЕСТОВАЯ ВЕРСИЯ", 12, ACCENT, true);
+        tag.setLetterSpacing(.13f);
+        add(column, tag, 4);
+        TextView title = label(this, "MicroCore", 34, INK, true);
+        title.setAccessibilityHeading(true);
+        add(column, title, 3);
+        add(column, label(this, "Площадки и устройства в одной сети", 15, MUTED, false), 2);
+
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        pad(hero, 16, 16);
+        surface(hero, PAPER, 20, BORDER, false);
+        add(column, hero, 20);
+        mediaRow(hero, "activity", "Подключение", INK, TINT);
+        connectionTitle = label(this, "Нет подключённого узла", 19, INK, true);
+        add(hero, connectionTitle, 8);
+        autoStatus = label(this, "Отсканируй QR приглашения или открой диагностику.", 14, MUTED, false);
+        add(hero, autoStatus, 3);
+        LinearLayout scan = new LinearLayout(this);
+        scan.setOrientation(LinearLayout.VERTICAL);
+        scan.setMinimumHeight(dp(this, 54));
+        pad(scan, 14, 10);
+        surface(scan, ACCENT, 14, 0, true);
+        mediaRow(scan, "qr", "Сканировать QR", Color.WHITE, 0xff375cc8);
+        scan.setContentDescription("Сканировать QR");
+        scan.setFocusable(true);
         scan.setOnClickListener(view -> startScan());
-        column.addView(scan);
+        add(hero, scan, 14);
+
+        TextView catalogue = label(this, "Площадки", 23, INK, true);
+        catalogue.setAccessibilityHeading(true);
+        add(column, catalogue, 24);
+        add(column, label(this, "Публичные сайты и добавленные площадки", 14, MUTED, false), 2);
         platforms = new LinearLayout(this);
         platforms.setOrientation(LinearLayout.VERTICAL);
-        column.addView(platforms);
+        add(column, platforms, 2);
         renderPlatforms();
-        TextView note = new TextView(this);
-        note.setText("Тестовый узел · ручное подключение по Wi-Fi\nТолько синтетические данные");
-        column.addView(note);
+
+        diagnosticToggle = label(this, "Диагностика  ▾", 15, ACCENT, true);
+        pad(diagnosticToggle, 14, 14);
+        surface(diagnosticToggle, PAPER, 14, BORDER, true);
+        diagnosticToggle.setMinHeight(dp(this,48));
+        diagnosticToggle.setOnClickListener(view -> expandDiagnostics(diagnostics.getVisibility() != View.VISIBLE));
+        add(column, diagnosticToggle, 20);
+        diagnostics = new LinearLayout(this);
+        diagnostics.setOrientation(LinearLayout.VERTICAL);
+        pad(diagnostics, 14, 12);
+        surface(diagnostics, PAPER, 14, BORDER, false);
+        add(column, diagnostics, 8);
+        diagnostics.setVisibility(View.GONE);
 
         status = new TextView(this);
         status.setTextIsSelectable(true);
-        status.setPadding(0, padding, 0, padding);
-        column.addView(status);
+        status.setPadding(0, dp(this,8), 0, dp(this,8));
+        diagnostics.addView(status);
         add = new Button(this);
         add.setText("Записать тестовое событие");
         add.setOnClickListener(view -> refresh(true));
-        column.addView(add);
+        diagnostics.addView(add);
 
         peer = field("Публичный ID Linux-узла", 64);
         address = field("IPv4 и UDP-порт, например 192.168.1.10:9933", 21);
-        column.addView(peer);
-        column.addView(address);
+        diagnostics.addView(peer);
+        diagnostics.addView(address);
         networkStatus = new TextView(this);
         pull = new Button(this);
         pull.setText("Получить тестовое событие");
         pull.setOnClickListener(view -> exchange(false));
-        column.addView(pull);
+        diagnostics.addView(pull);
         send = new Button(this);
         send.setText("Отправить тестовое событие");
         send.setOnClickListener(view -> exchange(true));
-        column.addView(send);
-        column.addView(networkStatus);
+        diagnostics.addView(send);
+        diagnostics.addView(networkStatus);
         trust = new Button(this);
         trust.setText("Доверять узлу и подключаться автоматически");
         trust.setOnClickListener(view -> saveTrust());
-        column.addView(trust);
+        diagnostics.addView(trust);
         forget = new Button(this);
         forget.setText("Отключить автоподключение");
         forget.setOnClickListener(view -> clearTrust());
-        column.addView(forget);
-        autoStatus = new TextView(this);
-        autoStatus.setText("Автоподключение выключено");
-        column.addView(autoStatus);
-
+        diagnostics.addView(forget);
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(BACK);
         scroll.addView(column);
+        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets.consumeSystemWindowInsets();
+        });
         setContentView(scroll);
+        scroll.requestApplyInsets();
         refresh(false);
+    }
+
+    private void expandDiagnostics(boolean expanded) {
+        diagnostics.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        diagnosticToggle.setText(expanded ? "Диагностика  ▴" : "Диагностика  ▾");
+    }
+
+    private void mediaRow(LinearLayout parent, String icon, String title, int color, int iconFill) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        HomeStyle.Icon graphic = new HomeStyle.Icon(this, icon, color);
+        surface(graphic, iconFill, 10, 0, false);
+        row.addView(graphic, new LinearLayout.LayoutParams(dp(this,36),dp(this,36)));
+        TextView name = label(this, title, 15, color, true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+        lp.leftMargin = dp(this, 10);
+        row.addView(name, lp);
+        parent.addView(row, new LinearLayout.LayoutParams(-1,-2));
+    }
+
+    private void connection(String title, int color, String detail) {
+        connectionTitle.setText(title);
+        connectionTitle.setTextColor(color);
+        autoStatus.setText(detail);
     }
 
     private EditText field(String hint, int length) {
@@ -153,9 +225,26 @@ public final class MainActivity extends Activity {
     }
 
     private void showPlatform(String domain, boolean removable) {
-        Button button = new Button(this);
-        button.setText(domain);
-        button.setAllCaps(false);
+        int index = Arrays.asList(OPEN_SITES).indexOf(domain);
+        LinearLayout button = new LinearLayout(this);
+        button.setOrientation(LinearLayout.HORIZONTAL);
+        button.setGravity(Gravity.CENTER_VERTICAL);
+        pad(button, 12, 10);
+        button.setMinimumHeight(dp(this,64));
+        surface(button, PAPER, 16, BORDER, true);
+        HomeStyle.Icon graphic = new HomeStyle.Icon(this, index < 0 ? "globe" : SITE_ICONS[index], ACCENT);
+        surface(graphic, TINT, 12, 0, false);
+        button.addView(graphic, new LinearLayout.LayoutParams(dp(this,40),dp(this,40)));
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.addView(label(this, index < 0 ? domain : SITE_NAMES[index], 16, INK, true));
+        labels.addView(label(this, index < 0 ? "Добавленная площадка" : domain, 13, MUTED, false));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,-2,1f);
+        lp.leftMargin = dp(this,12);
+        button.addView(labels,lp);
+        button.addView(new HomeStyle.Icon(this,"open",MUTED),new LinearLayout.LayoutParams(dp(this,26),dp(this,26)));
+        button.setContentDescription((index < 0 ? domain : SITE_NAMES[index]) + ", открыть сайт");
+        button.setFocusable(true);
         button.setOnClickListener(view -> {
             // A separate explicit tap, never a navigation directly from the QR.
             try {
@@ -174,7 +263,7 @@ public final class MainActivity extends Activity {
                 }).show();
             return true;
         });
-        platforms.addView(button);
+        add(platforms,button,8);
     }
 
     private void startScan() {
@@ -211,10 +300,11 @@ public final class MainActivity extends Activity {
         } else {
             new AlertDialog.Builder(this).setTitle("Тестовый Linux-узел")
                 .setMessage(invite.route + "\nПубличный ID: " + invite.peer
-                    + "\nQR заполнит поля; доверие и соединение включаются отдельной кнопкой.")
-                .setNegativeButton("Отмена", null).setPositiveButton("Подставить", (dialog, which) -> {
+                    + "\nПодключение сработает, если Linux уже разрешил этому телефону доступ.")
+                .setNegativeButton("Отмена", null).setPositiveButton("Сохранить и подключиться", (dialog, which) -> {
                     peer.setText(invite.peer);
                     address.setText(invite.route);
+                    saveTrust();
                 }).show();
         }
     }
@@ -252,7 +342,7 @@ public final class MainActivity extends Activity {
             trustedRoute = route;
             peer.setText(id);
             address.setText(route);
-            autoStatus.setText("Сохранён доверенный узел: " + route);
+            connection("Узел сохранён", INK, route);
         }
     }
 
@@ -272,7 +362,7 @@ public final class MainActivity extends Activity {
         trustedRoute = route;
         generation++;
         retry.reset();
-        autoStatus.setText("Сохранён доверенный узел: " + route);
+        connection("Узел сохранён", INK, route);
         controls();
         schedule(0);
     }
@@ -287,7 +377,7 @@ public final class MainActivity extends Activity {
         trustedId = null;
         trustedRoute = null;
         retry.reset();
-        autoStatus.setText("Автоподключение выключено");
+        connection("Нет подключённого узла", INK, "Автоподключение выключено.");
         controls();
     }
 
@@ -330,7 +420,8 @@ public final class MainActivity extends Activity {
         controls();
         handler.removeCallbacks(reconnect);
         TextView label = automatic ? autoStatus : networkStatus;
-        label.setText("Подключаюсь к тестовому узлу…");
+        if (automatic) connection("Подключение…", INK, route);
+        else label.setText("Подключаюсь к тестовому узлу…");
         WORKER.execute(() -> {
             final String result = nativeExchange(dir, id, route, sending);
             runOnUiThread(() -> {
@@ -342,9 +433,11 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 if (automatic) {
-                    label.setText(result == null
-                        ? "Связи нет. Повторю, пока экран открыт."
-                        : "Связь подтверждена: " + route + ". Получено событий: " + result);
+                    if (result == null) connection("Связь не подтверждена", WARNING,
+                        "Повторю, пока экран открыт. Проверь Wi-Fi и допуск на Linux.");
+                    else connection("Узел на связи", GOOD, route);
+                    networkStatus.setText(result == null ? "Автоматический обмен не подтверждён."
+                        : "В журнале событий от этого узла: " + result);
                     schedule(retry.after(result != null));
                 } else {
                     if (result == null) {

@@ -33,7 +33,7 @@ javac --release 8 -encoding UTF-8 -cp "$zxing" -d "$work/tests" \
 java -cp "$work/tests" org.microcore.genesis.lab.ReconnectPlanTest
 java -cp "$work/tests:$zxing" org.microcore.genesis.lab.QrInviteTest
 javac --release 8 -encoding UTF-8 -cp "$android:$zxing" -d "$work/classes" \
-    android/app/{MainActivity,ScanActivity,ReconnectPlan,QrInvite}.java
+    android/app/{MainActivity,HomeStyle,ScanActivity,ReconnectPlan,QrInvite}.java
 mapfile -d '' classes < <(find "$work/classes" -type f -name '*.class' -print0)
 "$tools/d8" --min-api 28 --lib "$android" --output "$work/payload" "$zxing" "${classes[@]}"
 cp android/zxing-LICENSE.txt "$work/payload/assets/zxing-LICENSE.txt"
