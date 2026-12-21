@@ -1,7 +1,10 @@
 package org.microcore.genesis.lab;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -10,19 +13,22 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Build;
+import android.os.PersistableBundle;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.io.IOException;
 import java.io.InputStream;
 import static org.microcore.genesis.lab.HomeStyle.*;
 
 public final class CityMapActivity extends Activity {
     private static Bitmap picture;
-    private TextView instruction, directions;
+    private TextView instruction, pointActions;
     private MapSurface map;
     private float selectedX = -1, selectedY = -1;
 
@@ -52,7 +58,7 @@ public final class CityMapActivity extends Activity {
         pad(root, 16, 10);
         add(root, sectionHeader(this, "Карта Кареты", "Усть-Каменогорск", this::finish), 0);
         instruction = label(this, getIntent().getBooleanExtra("pick_destination", false)
-            ? "Выбери точку назначения, затем нажми «Маршрут»."
+            ? "Выбери точку назначения, затем нажми «Действия с точкой»."
             : "Усть-Каменогорск · Коснись карты, чтобы выбрать точку.", 14, MUTED, false);
         instruction.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(root, instruction, 4);
@@ -67,11 +73,9 @@ public final class CityMapActivity extends Activity {
         controls.getChildAt(0).setContentDescription("Уменьшить карту");
         controls.addView(action("+", () -> map.zoom(1.33f)), new LinearLayout.LayoutParams(dp(this,50), -2));
         controls.getChildAt(1).setContentDescription("Увеличить карту");
-        directions = action("Маршрут", this::navigate);
-        controls.addView(directions, new LinearLayout.LayoutParams(0, -2, 1));
+        pointActions = action("Действия с точкой", this::choosePointAction);
+        controls.addView(pointActions, new LinearLayout.LayoutParams(0, -2, 1));
         add(root, controls, 4);
-        add(root, label(this, "Маршрут откроется в Google Maps. Координаты передаются только по нажатию.",
-            12, MUTED, false), 5);
         if (state != null) {
             selectedX = state.getFloat("x", -1);
             selectedY = state.getFloat("y", -1);
@@ -111,19 +115,70 @@ public final class CityMapActivity extends Activity {
 
     private void updateSelection() {
         String destination = CityProjection.destination(selectedX, selectedY);
-        directions.setEnabled(destination != null);
-        directions.setAlpha(destination == null ? .55f : 1f);
-        if (destination != null) instruction.setText("Точка маршрута: " + destination);
+        pointActions.setEnabled(destination != null);
+        pointActions.setAlpha(destination == null ? .55f : 1f);
+        if (destination != null) instruction.setText("Выбранная точка: " + destination);
     }
 
-    private void navigate() {
-        String destination = CityProjection.destination(selectedX, selectedY);
-        if (destination == null) return;
+    private void choosePointAction() {
+        String point = CityProjection.destination(selectedX, selectedY);
+        String pointUri = CityProjection.pointUri(selectedX, selectedY);
+        if (point == null || pointUri == null) return;
+        new AlertDialog.Builder(this)
+            .setTitle("Выбранная точка")
+            .setItems(new String[] {
+                "Открыть точку в приложении карт",
+                "Скопировать координаты",
+                "Построить маршрут в Google Maps"
+            }, (dialog, choice) -> {
+                if (choice == 0) openPoint(pointUri);
+                else if (choice == 1) copyPoint(point);
+                else if (choice == 2) new AlertDialog.Builder(this)
+                    .setTitle("Маршрут в Google Maps")
+                    .setMessage("Для построения маршрута координаты будут переданы в Google Maps.")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Открыть", (confirm, button) -> navigate(point))
+                    .show();
+            })
+            .setNegativeButton("Отмена", null)
+            .show();
+    }
+
+    private void openPoint(String pointUri) {
+        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(pointUri));
+        try {
+            if (view.resolveActivity(getPackageManager()) != null) {
+                startActivity(Intent.createChooser(view, "Открыть точку: передать координаты выбранной карте"));
+                return;
+            }
+        } catch (ActivityNotFoundException ignored) { }
+        message("Нет приложения для открытия точки. Можно скопировать координаты.");
+    }
+
+    private void copyPoint(String point) {
+        ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+        if (clipboard == null) {
+            message("Буфер обмена недоступен.");
+            return;
+        }
+        ClipData clip = ClipData.newPlainText("Координаты точки", point);
+        PersistableBundle extras = new PersistableBundle();
+        extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
+        clip.getDescription().setExtras(extras);
+        clipboard.setPrimaryClip(clip);
+        if (Build.VERSION.SDK_INT < 33) message("Координаты скопированы.");
+    }
+
+    private void message(String text) {
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
+    }
+
+    private void navigate(String destination) {
         Uri uri = Uri.parse("https://www.google.com/maps/dir/").buildUpon()
             .appendQueryParameter("api", "1").appendQueryParameter("destination", destination)
             .appendQueryParameter("travelmode", "driving").appendQueryParameter("dir_action", "navigate").build();
         try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
-        catch (ActivityNotFoundException e) { instruction.setText("На устройстве нет приложения для открытия маршрута."); }
+        catch (ActivityNotFoundException e) { message("Не удалось открыть маршрут. Можно скопировать координаты."); }
     }
 
     private final class MapSurface extends View {
