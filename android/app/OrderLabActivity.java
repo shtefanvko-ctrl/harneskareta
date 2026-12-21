@@ -22,6 +22,8 @@ public final class OrderLabActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final OrderStatusRetry retries = new OrderStatusRetry();
     private final Runnable pullAck = () -> action(OrderStatusRetry.PULL_ACK, true);
+    private static final int SAVE_LOCAL = 3;
+    private int clientCommand;
     private volatile boolean visible;
     private boolean busy;
     private boolean lan;
@@ -58,7 +60,9 @@ public final class OrderLabActivity extends Activity {
         status = label(this, "", 16, INK, true);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(page, status, 18);
-        client = action("Клиент: отправить тестовую заявку", () -> action(1));
+        clientCommand = lan ? SAVE_LOCAL : 1;
+        client = action(lan ? "Сохранить учебную заявку на телефоне" : "Клиент: отправить тестовую заявку",
+            () -> action(clientCommand));
         master = action(lan ? "Проверить подтверждение" : "Мастер: принять заявку", () -> action(2));
         add(page, client, 14);
         add(page, master, 8);
@@ -151,6 +155,7 @@ public final class OrderLabActivity extends Activity {
                 String message = saved.caption;
                 if (result == null && saved != OrderLabStatus.ACCEPTED) {
                     if (!lan) message += "\nОбмен не завершён. Можно повторить.";
+                    else if (command == SAVE_LOCAL) message += "\nНе удалось сохранить учебную заявку.";
                     else if (command == 1) message += "\nНе удалось подтвердить доставку. Проверь окно приёма на Linux.";
                     else if (command == 2) message += "\nНе удалось проверить решение мастера. Проверь окно ORDER READY на Linux.";
                 }
@@ -164,8 +169,12 @@ public final class OrderLabActivity extends Activity {
                 client.setEnabled(canUse && saved.canSend);
                 master.setEnabled(canUse && saved.canCheck);
                 client.setVisibility(lan && !saved.canSend && saved.canCheck ? View.GONE : View.VISIBLE);
-                client.setText(saved == OrderLabStatus.WAITING || saved == OrderLabStatus.LOCAL
-                    ? "Клиент: повторить передачу" : "Клиент: отправить тестовую заявку");
+                clientCommand = lan && saved == OrderLabStatus.EMPTY ? SAVE_LOCAL : 1;
+                if (clientCommand == SAVE_LOCAL) client.setText("Сохранить учебную заявку на телефоне");
+                else if (saved == OrderLabStatus.PREPARED) client.setText("Передать заявку на Linux");
+                else if (saved == OrderLabStatus.LOCAL || saved == OrderLabStatus.WAITING)
+                    client.setText("Клиент: повторить передачу");
+                else client.setText("Клиент: отправить тестовую заявку");
             });
         });
     }

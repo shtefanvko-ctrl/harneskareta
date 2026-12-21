@@ -17,6 +17,8 @@ final class OrderLabStatusTest {
         check(!OrderLabStatus.read("delivered").canSend && OrderLabStatus.read("delivered").canCheck);
         check(!OrderLabStatus.read("local").homeCaption().equals(OrderLabStatus.read("delivered").homeCaption()));
         check(OrderLabStatus.read("delivered") != OrderLabStatus.ACCEPTED);
+        check(OrderLabStatus.read("prepared").canSend && !OrderLabStatus.read("prepared").canCheck);
+        check(OrderLabStatus.read("prepared").homeCaption().contains("только на телефоне"));
         System.out.println("OrderLabStatusTest passed");
     }
 

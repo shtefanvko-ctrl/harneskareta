@@ -176,6 +176,36 @@ impl SqliteJournal {
         )?)
     }
 
+    pub(crate) fn append_prepared(&mut self, event: &Event) -> Result<(), StorageError> {
+        self.write(std::slice::from_ref(event), false, true)
+            .map(|_| ())
+    }
+
+    pub(crate) fn lab_prepared(&self, id: &[u8; 32]) -> Result<bool, StorageError> {
+        Ok(self.has_prepared_table()?
+            && self.conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM lab_prepared WHERE id = ?1)",
+                [id.as_slice()],
+                |row| row.get(0),
+            )?)
+    }
+
+    pub(crate) fn clear_lab_prepared(&mut self, id: &[u8; 32]) -> Result<(), StorageError> {
+        if self.has_prepared_table()? {
+            self.conn
+                .execute("DELETE FROM lab_prepared WHERE id = ?1", [id.as_slice()])?;
+        }
+        Ok(())
+    }
+
+    fn has_prepared_table(&self) -> Result<bool, StorageError> {
+        Ok(self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'lab_prepared')",
+            [],
+            |row| row.get(0),
+        )?)
+    }
+
     /// Validate and restore events in original insertion order.
     /// No partial result is returned if SQLite or a signed stream fails verification.
     pub fn replay(&mut self) -> Result<Vec<Event>, StorageError> {
@@ -317,7 +347,7 @@ impl SqliteJournal {
 
     /// Append all events in one transaction, or leave the journal unchanged.
     pub fn append_batch(&mut self, events: &[Event]) -> Result<(), StorageError> {
-        self.write(events, false).map(|_| ())
+        self.write(events, false, false).map(|_| ())
     }
 
     /// Persist a bounded delivery atomically. An exact repeat is acknowledged
@@ -326,10 +356,15 @@ impl SqliteJournal {
         if events.len() > MAX_DELIVERY_EVENTS {
             return Err(StorageError::InvalidLimit);
         }
-        self.write(events, true)
+        self.write(events, true, false)
     }
 
-    fn write(&mut self, events: &[Event], idempotent: bool) -> Result<Vec<Delivery>, StorageError> {
+    fn write(
+        &mut self,
+        events: &[Event],
+        idempotent: bool,
+        prepared: bool,
+    ) -> Result<Vec<Delivery>, StorageError> {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -380,6 +415,14 @@ impl SqliteJournal {
                     event.signature.to_bytes().as_slice(),
                 ],
             )?;
+            if prepared {
+                tx.execute_batch(
+                    "CREATE TABLE IF NOT EXISTS lab_prepared (
+                         id BLOB PRIMARY KEY CHECK(length(id) = 32) REFERENCES events(id)
+                     ) STRICT;",
+                )?;
+                tx.execute("INSERT INTO lab_prepared(id) VALUES (?1)", [id.as_slice()])?;
+            }
             if idempotent {
                 result.push(Delivery::Inserted);
             }
