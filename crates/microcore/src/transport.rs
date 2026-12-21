@@ -1,0 +1,136 @@
+//! One bounded network probe over Iroh. Journal replication is a separate layer.
+use crate::device::DeviceIdentity;
+use iroh::{
+    endpoint::{presets, QuicTransportConfig, VarInt},
+    Endpoint, EndpointAddr, EndpointId, RelayMode,
+};
+use std::{io, net::SocketAddr, time::Duration};
+use tokio::time::timeout;
+
+pub use iroh::RelayUrl;
+
+const ALPN: &[u8] = b"microcore/probe/1";
+const REQUEST: &[u8] = b"MC-PING";
+const RESPONSE: &[u8] = b"MC-PONG";
+const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(10);
+const WAIT_TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_PEERS: usize = 64;
+
+pub struct ProbeNode {
+    endpoint: Endpoint,
+    allowed: Vec<EndpointId>,
+}
+
+fn failure(err: impl std::fmt::Display) -> io::Error {
+    io::Error::other(err.to_string())
+}
+
+fn denied() -> io::Error {
+    io::Error::new(io::ErrorKind::PermissionDenied, "peer ID is not allowed")
+}
+
+impl ProbeNode {
+    /// By default no relay or discovery is enabled. A relay is an explicit
+    /// operator choice; it does not change the authenticated peer allowlist.
+    pub async fn bind(
+        identity: &DeviceIdentity,
+        addr: SocketAddr,
+        allowed: Vec<EndpointId>,
+        relay: Option<RelayUrl>,
+    ) -> io::Result<Self> {
+        if allowed.len() > MAX_PEERS {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "too many allowed peers",
+            ));
+        }
+        let transport = QuicTransportConfig::builder()
+            .max_concurrent_bidi_streams(1u32.into())
+            .max_concurrent_uni_streams(0u32.into())
+            .stream_receive_window(1024u32.into())
+            .receive_window(4096u32.into())
+            .send_window(4096)
+            .datagram_receive_buffer_size(None)
+            .datagram_send_buffer_size(0)
+            .max_idle_timeout(Some(VarInt::from_u32(10_000).into()))
+            .build();
+        let endpoint = Endpoint::builder(presets::Minimal)
+            .clear_ip_transports()
+            .bind_addr(addr)
+            .map_err(failure)?
+            .relay_mode(relay.map_or(RelayMode::Disabled, |url| RelayMode::custom([url])))
+            .transport_config(transport)
+            .secret_key(identity.transport_key())
+            .alpns(vec![ALPN.to_vec()])
+            .bind()
+            .await
+            .map_err(failure)?;
+        Ok(Self { endpoint, allowed })
+    }
+
+    pub fn id(&self) -> EndpointId {
+        self.endpoint.id()
+    }
+
+    pub fn sockets(&self) -> Vec<SocketAddr> {
+        self.endpoint.bound_sockets()
+    }
+
+    /// Serve at most one connection and one fixed-size request. No work is
+    /// queued or spawned while this operation runs.
+    pub async fn serve_once(&mut self) -> io::Result<EndpointId> {
+        let incoming = timeout(WAIT_TIMEOUT, self.endpoint.accept())
+            .await?
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "endpoint closed"))?;
+        timeout(EXCHANGE_TIMEOUT, async {
+            let connection = incoming.await.map_err(failure)?;
+            let peer = connection.remote_id();
+            if !self.allowed.contains(&peer) {
+                connection.close(1u32.into(), b"peer not allowed");
+                return Err(denied());
+            }
+            let (mut send, mut recv) = connection.accept_bi().await.map_err(failure)?;
+            if recv.read_to_end(REQUEST.len()).await.map_err(failure)? != REQUEST {
+                connection.close(2u32.into(), b"unknown request");
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "unknown request",
+                ));
+            }
+            send.write_all(RESPONSE).await.map_err(failure)?;
+            send.finish().map_err(failure)?;
+            // Give the QUIC stream time to deliver the response before drop.
+            // The client closes after reading it.
+            connection.closed().await;
+            Ok(peer)
+        })
+        .await?
+    }
+
+    /// Each probe uses a fresh connection; callers may retry explicitly after failure.
+    pub async fn probe(&mut self, route: EndpointAddr) -> io::Result<()> {
+        if !self.allowed.contains(&route.id) {
+            return Err(denied());
+        }
+        timeout(EXCHANGE_TIMEOUT, async {
+            let connection = self.endpoint.connect(route, ALPN).await.map_err(failure)?;
+            let (mut send, mut recv) = connection.open_bi().await.map_err(failure)?;
+            send.write_all(REQUEST).await.map_err(failure)?;
+            send.finish().map_err(failure)?;
+            let response = recv.read_to_end(RESPONSE.len()).await.map_err(failure)?;
+            connection.close(0u32.into(), b"complete");
+            if response != RESPONSE {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "invalid response",
+                ));
+            }
+            Ok(())
+        })
+        .await?
+    }
+
+    pub async fn close(self) {
+        self.endpoint.close().await;
+    }
+}

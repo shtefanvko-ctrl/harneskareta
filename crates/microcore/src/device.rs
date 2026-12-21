@@ -115,6 +115,11 @@ impl DeviceIdentity {
         Ok(Self(Identity(key)))
     }
 
+    pub(crate) fn transport_key(&self) -> iroh::SecretKey {
+        let seed = Zeroizing::new(self.0 .0.to_bytes());
+        iroh::SecretKey::from_bytes(&seed)
+    }
+
     pub fn public_key(&self) -> VerifyingKey {
         self.0.public_key()
     }
