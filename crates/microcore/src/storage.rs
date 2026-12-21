@@ -1,7 +1,7 @@
 //! Durable, node-local signed event journal.
 use crate::{AppendError, Event, MAX_PAYLOAD};
 use ed25519_dalek::{Signature, VerifyingKey};
-use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Row, TransactionBehavior};
 use std::{error::Error, fmt, path::Path, time::Duration};
 
 pub const MAX_PAGE_EVENTS: usize = 64;
@@ -120,6 +120,18 @@ impl SqliteJournal {
         }
         Self::validate(&tx)?;
         tx.commit()?;
+        Ok(Self { conn })
+    }
+
+    /// Only for bounded indexed reads which validate the returned events.
+    /// Does not initialize, migrate, or replay the journal.
+    pub(crate) fn open_read_only(path: &Path) -> Result<Self, StorageError> {
+        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        conn.busy_timeout(Duration::from_millis(250))?;
+        let version = conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))?;
+        if version != SCHEMA_VERSION {
+            return Err(StorageError::UnsupportedSchema(version));
+        }
         Ok(Self { conn })
     }
 

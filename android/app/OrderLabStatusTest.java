@@ -8,6 +8,11 @@ final class OrderLabStatusTest {
         check(OrderLabStatus.read("empty").canSend && !OrderLabStatus.read("empty").canCheck);
         check(OrderLabStatus.read(null) == OrderLabStatus.UNAVAILABLE);
         check(!OrderLabStatus.read("sent").canSend && !OrderLabStatus.read("sent").canCheck);
+        check(OrderLabStatus.read("accepted").homeCaption().startsWith("Мастер подтвердил"));
+        check(OrderLabStatus.read("waiting").homeCaption().equals("Подтверждение ещё не получено"));
+        check(OrderLabStatus.read("empty").homeCaption() == null);
+        check(OrderLabStatus.read("sent").homeCaption() == null);
+        check(OrderLabStatus.read(null).homeCaption() == null);
         System.out.println("OrderLabStatusTest passed");
     }
 

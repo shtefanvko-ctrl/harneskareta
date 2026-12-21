@@ -43,13 +43,7 @@ impl DeviceIdentity {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => false,
             Err(e) => return Err(e),
         };
-        let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-        let dir = File::from(open(path, flags, Mode::empty()).map_err(io::Error::from)?);
-        if !private(&dir.metadata()?, 0o700) {
-            return Err(denied(
-                "device state directory must be owned by the process user and mode 0700",
-            ));
-        }
+        let dir = Self::state_directory(path)?;
         if created {
             let parent = path
                 .parent()
@@ -87,6 +81,21 @@ impl DeviceIdentity {
             }
             Err(e) => Err(e.error),
         }
+    }
+
+    pub(crate) fn load_existing(path: &Path) -> io::Result<Self> {
+        Self::read(&Self::state_directory(path)?)
+    }
+
+    fn state_directory(path: &Path) -> io::Result<File> {
+        let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        let dir = File::from(open(path, flags, Mode::empty()).map_err(io::Error::from)?);
+        if !private(&dir.metadata()?, 0o700) {
+            return Err(denied(
+                "device state directory must be owned by the process user and mode 0700",
+            ));
+        }
+        Ok(dir)
     }
 
     fn read(dir: &File) -> io::Result<Self> {
