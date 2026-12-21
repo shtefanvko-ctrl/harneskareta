@@ -23,15 +23,22 @@ export AR_aarch64_linux_android="${cc%/*}/llvm-ar"
 cargo build --locked --release --package microcore-android --target aarch64-linux-android
 mkdir -p "$work/classes" "$work/payload/lib/arm64-v8a"
 cp "$CARGO_TARGET_DIR/aarch64-linux-android/release/libmicrocore_android.so" "$work/payload/lib/arm64-v8a/"
-mkdir -p "$work/tests"
-javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/ReconnectPlan{,Test}.java
+zxing="$work/zxing-core-3.5.3.jar"
+curl --fail --silent --show-error --location --retry 2 --max-time 60 \
+    https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar -o "$zxing"
+printf '%s  %s\n' '8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82' "$zxing" | sha256sum --check
+mkdir -p "$work/tests" "$work/payload/assets"
+javac --release 8 -encoding UTF-8 -cp "$zxing" -d "$work/tests" \
+    android/app/ReconnectPlan{,Test}.java android/app/QrInvite{,Test}.java
 java -cp "$work/tests" org.microcore.genesis.lab.ReconnectPlanTest
-javac --release 8 -encoding UTF-8 -cp "$android" -d "$work/classes" \
-    android/app/MainActivity.java android/app/ReconnectPlan.java
+java -cp "$work/tests:$zxing" org.microcore.genesis.lab.QrInviteTest
+javac --release 8 -encoding UTF-8 -cp "$android:$zxing" -d "$work/classes" \
+    android/app/{MainActivity,ScanActivity,ReconnectPlan,QrInvite}.java
 mapfile -d '' classes < <(find "$work/classes" -type f -name '*.class' -print0)
-"$tools/d8" --min-api 28 --lib "$android" --output "$work/payload" "${classes[@]}"
+"$tools/d8" --min-api 28 --lib "$android" --output "$work/payload" "$zxing" "${classes[@]}"
+cp android/zxing-LICENSE.txt "$work/payload/assets/zxing-LICENSE.txt"
 "$tools/aapt2" link -I "$android" --manifest android/app/AndroidManifest.xml -o "$work/raw.apk"
-(cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so)
+(cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt)
 "$tools/zipalign" -f -P 16 4 "$work/raw.apk" "$work/aligned.apk"
 
 # Explicitly lab-only signing key. Keep this file to update an installed lab APK

@@ -1,6 +1,15 @@
 package org.microcore.genesis.lab;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.Manifest;
+import android.widget.Toast;
+import java.util.TreeSet;
+import java.util.Set;
+import java.util.Arrays;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -27,6 +36,10 @@ public final class MainActivity extends Activity {
     private EditText peer;
     private EditText address;
     private Button add;
+    private LinearLayout platforms;
+    private static final int SCAN = 40;
+    private static final int CAMERA = 41;
+    private static final String[] OPEN_SITES = {"kareta.kz", "vseuslugi.kz", "electric.kz"};
     private Button trust;
     private Button forget;
     private TextView autoStatus;
@@ -52,6 +65,18 @@ public final class MainActivity extends Activity {
         title.setText("MicroCore Genesis");
         title.setTextSize(26);
         column.addView(title);
+        TextView catalogue = new TextView(this);
+        catalogue.setText("Открытые площадки");
+        catalogue.setTextSize(20);
+        column.addView(catalogue);
+        Button scan = new Button(this);
+        scan.setText("Сканировать QR");
+        scan.setOnClickListener(view -> startScan());
+        column.addView(scan);
+        platforms = new LinearLayout(this);
+        platforms.setOrientation(LinearLayout.VERTICAL);
+        column.addView(platforms);
+        renderPlatforms();
         TextView note = new TextView(this);
         note.setText("Тестовый узел · ручное подключение по Wi-Fi\nТолько синтетические данные");
         column.addView(note);
@@ -108,6 +133,95 @@ public final class MainActivity extends Activity {
 
     private String stateDirectory() {
         return new File(getNoBackupFilesDir(), "genesis-lab").getAbsolutePath();
+    }
+
+    private SharedPreferences sitesPrefs() {
+        return getSharedPreferences("platforms", MODE_PRIVATE);
+    }
+
+    private Set<String> addedSites() {
+        return new TreeSet<>(sitesPrefs().getStringSet("domains", new TreeSet<>()));
+    }
+
+    private void renderPlatforms() {
+        platforms.removeAllViews();
+        Set<String> added = addedSites();
+        for (String host : OPEN_SITES) showPlatform(host, false);
+        for (String host : added) {
+            if (!Arrays.asList(OPEN_SITES).contains(host)) showPlatform(host, true);
+        }
+    }
+
+    private void showPlatform(String domain, boolean removable) {
+        Button button = new Button(this);
+        button.setText(domain);
+        button.setAllCaps(false);
+        button.setOnClickListener(view -> {
+            // A separate explicit tap, never a navigation directly from the QR.
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + domain + "/")));
+            } catch (android.content.ActivityNotFoundException e) {
+                Toast.makeText(this, "На устройстве нет браузера", Toast.LENGTH_SHORT).show();
+            }
+        });
+        if (removable) button.setOnLongClickListener(view -> {
+            new AlertDialog.Builder(this).setTitle("Убрать " + domain + "?")
+                .setNegativeButton("Отмена", null).setPositiveButton("Убрать", (dialog, which) -> {
+                    Set<String> added = addedSites();
+                    added.remove(domain);
+                    if (sitesPrefs().edit().putStringSet("domains", added).commit()) renderPlatforms();
+                    else Toast.makeText(this, "Не удалось изменить список", Toast.LENGTH_SHORT).show();
+                }).show();
+            return true;
+        });
+        platforms.addView(button);
+    }
+
+    private void startScan() {
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA);
+            return;
+        }
+        startActivityForResult(new Intent(this, ScanActivity.class), SCAN);
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
+        super.onRequestPermissionsResult(code, permissions, grants);
+        if (code == CAMERA && grants.length == 1 && grants[0] == PackageManager.PERMISSION_GRANTED) startScan();
+    }
+
+    @Override public void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != SCAN || result != RESULT_OK) return;
+        QrInvite invite = QrInvite.parse(data == null ? null : data.getStringExtra("qr"));
+        if (invite == null) {
+            new AlertDialog.Builder(this).setMessage("Этот QR не является площадкой HTTPS или приглашением MicroCore LAN.")
+                .setPositiveButton("Понятно", null).show();
+        } else if (invite.domain != null) {
+            new AlertDialog.Builder(this).setTitle("Добавить " + invite.domain + "?")
+                .setMessage("Площадка откроется только по нажатию. Контакты, заказы и история не передаются.")
+                .setNegativeButton("Отмена", null).setPositiveButton("Добавить", (dialog, which) -> {
+                    Set<String> added = addedSites();
+                    if (Arrays.asList(OPEN_SITES).contains(invite.domain) || added.contains(invite.domain)) {
+                        Toast.makeText(this, "Уже в списке", Toast.LENGTH_SHORT).show();
+                    } else if (added.size() >= 32 || !sitesPrefs().edit().putStringSet("domains", append(added, invite.domain)).commit()) {
+                        Toast.makeText(this, "Не удалось добавить площадку", Toast.LENGTH_SHORT).show();
+                    } else renderPlatforms();
+                }).show();
+        } else {
+            new AlertDialog.Builder(this).setTitle("Тестовый Linux-узел")
+                .setMessage(invite.route + "\nПубличный ID: " + invite.peer
+                    + "\nQR заполнит поля; доверие и соединение включаются отдельной кнопкой.")
+                .setNegativeButton("Отмена", null).setPositiveButton("Подставить", (dialog, which) -> {
+                    peer.setText(invite.peer);
+                    address.setText(invite.route);
+                }).show();
+        }
+    }
+
+    private static Set<String> append(Set<String> sites, String domain) {
+        sites.add(domain);
+        return sites;
     }
 
     @Override
