@@ -1,9 +1,26 @@
 #[cfg(target_os = "linux")]
+mod node_lab;
+
+#[cfg(target_os = "linux")]
 fn main() -> std::process::ExitCode {
     use microcore::device::DeviceIdentity;
     use std::{env, process::ExitCode};
 
-    let mut args = env::args_os().skip(1);
+    let argv: Vec<_> = env::args_os().skip(1).collect();
+    if argv
+        .first()
+        .and_then(|v| v.to_str())
+        .is_some_and(|v| v.starts_with("lab-"))
+    {
+        return match node_lab::run(argv) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    let mut args = argv.into_iter();
     let (Some(command), Some(dir), None) = (args.next(), args.next(), args.next()) else {
         eprintln!("Usage: microcore-node id STATE_DIRECTORY");
         return ExitCode::from(2);
