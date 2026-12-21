@@ -171,19 +171,43 @@ pub fn client(
     expected_local: &str,
     action: i32,
 ) -> Result<&'static str> {
-    let device = DeviceIdentity::load_or_create(state)?;
+    let device = if action == 4 {
+        DeviceIdentity::load_existing(state)?
+    } else {
+        DeviceIdentity::load_or_create(state)?
+    };
     let local = endpoint(&device)?;
     if !expected_local.is_empty() && local != peer_id(expected_local)? {
         return Err(io::Error::other("saved trust belongs to another identity").into());
     }
     let master = peer_id(master)?;
     let order = PairOrder::new(local, master)?;
-    let mut db = SqliteJournal::open(state.join(CLIENT_JOURNAL))?;
+    let path = state.join(CLIENT_JOURNAL);
+    if action == 4 && (expected_local.is_empty() || !path.try_exists()?) {
+        return Err(io::Error::other("no paired lab preparation to discard").into());
+    }
+    let mut db = SqliteJournal::open(path)?;
+    if action == 4 {
+        let request = order
+            .request(&db)?
+            .ok_or_else(|| io::Error::other("no paired lab preparation to discard"))?;
+        if !db.discard_lab_prepared(&request)? {
+            return Err(
+                io::Error::other("only an unshared lab preparation may be discarded").into(),
+            );
+        }
+        return order.client_status(&db);
+    }
     if action == 3 {
         order.prepare(&device, &mut db)?;
         return order.client_status(&db);
     }
     let route: SocketAddr = ipv4(address)?.into();
+    // Retain the stand-alone Linux diagnostic command; paired app sends require
+    // an explicitly saved event and cannot implicitly recreate one.
+    if action == 1 && expected_local.is_empty() {
+        ensure_event(&device, &mut db, &order.payload(None))?;
+    }
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
@@ -233,7 +257,6 @@ async fn client_action(
     match action {
         0 => {}
         1 => {
-            ensure_event(device, db, &order.payload(None))?;
             let mut reads = ReadPolicy::default();
             let lane = order.lane(false)?;
             let request_id = order
@@ -241,7 +264,9 @@ async fn client_action(
                 .ok_or_else(|| io::Error::other("request missing"))?
                 .id();
             // Only the explicit send action opens network activity for a prepared request.
-            db.clear_lab_prepared(&request_id)?;
+            if !db.claim_lab_send(&request_id)? {
+                return Err(io::Error::other("lab request no longer exists").into());
+            }
             reads.allow(order.master, lane);
             let mut node = SyncNode::bind_reverse(device, bind, order.master).await?;
             let result = node.offer_outbound(remote, db, &reads).await;
@@ -354,6 +379,61 @@ pub async fn master_window(state: &Path, address: &str, receipt_only: bool) -> R
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
+    #[test]
+    fn discard_is_pair_local_durable_and_excludes_any_started_send() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("phone");
+        let phone = DeviceIdentity::load_or_create(&state).unwrap();
+        let master = DeviceIdentity::load_or_create(dir.path().join("master")).unwrap();
+        let other = DeviceIdentity::load_or_create(dir.path().join("other")).unwrap();
+        let local = endpoint(&phone).unwrap();
+        let peer = endpoint(&master).unwrap();
+        let second_peer = endpoint(&other).unwrap();
+        let hex = |id: EndpointId| -> String {
+            id.as_bytes().iter().map(|b| format!("{b:02x}")).collect()
+        };
+        let local_id = hex(local);
+        let peer_id = hex(peer);
+        let other_id = hex(second_peer);
+        let act = |peer: &str, command| client(&state, peer, "", &local_id, command);
+        assert!(act(&peer_id, 4).is_err());
+        assert!(!state.join(CLIENT_JOURNAL).exists());
+        assert_eq!(act(&peer_id, 3).unwrap(), "prepared");
+        assert!(act(&other_id, 4).is_err());
+        assert!(client(&state, &peer_id, "", &other_id, 4).is_err());
+        assert_eq!(act(&other_id, 3).unwrap(), "prepared");
+
+        let order = PairOrder::new(local, peer).unwrap();
+        let path = state.join(CLIENT_JOURNAL);
+        let mut writer = SqliteJournal::open(&path).unwrap();
+        let old = order.request(&writer).unwrap().unwrap();
+        assert_eq!(act(&peer_id, 4).unwrap(), "empty");
+        // A writer that already read the event cannot claim it after deletion.
+        assert!(!writer.claim_lab_send(&old.id()).unwrap());
+        assert_eq!(saved_status(&state, &peer_id, &local_id).unwrap(), "empty");
+        assert_eq!(
+            saved_status(&state, &other_id, &local_id).unwrap(),
+            "prepared"
+        );
+        assert!(act(&peer_id, 4).is_err());
+        assert_eq!(writer.replay().unwrap().len(), 1);
+
+        assert_eq!(act(&peer_id, 3).unwrap(), "prepared");
+        let request = order.request(&writer).unwrap().unwrap();
+        assert!(writer.claim_lab_send(&request.id()).unwrap());
+        // Simulate an interrupted send before a receipt was recorded.
+        assert!(!writer.lab_delivery(&request.id()).unwrap());
+        assert!(act(&peer_id, 4).is_err());
+        assert_eq!(saved_status(&state, &peer_id, &local_id).unwrap(), "local");
+        writer.save_lab_delivery(&request.id()).unwrap();
+        assert!(act(&peer_id, 4).is_err());
+        assert_eq!(
+            saved_status(&state, &peer_id, &local_id).unwrap(),
+            "delivered"
+        );
+        assert_eq!(writer.replay().unwrap().len(), 2);
+    }
+
     #[tokio::test]
     async fn paired_nodes_send_then_approve_then_pull_with_durable_status() {
         let tmp = tempfile::tempdir().unwrap();
@@ -411,6 +491,7 @@ mod tests {
             receive.receive_inbound(&mut master, &write, order.lane(false).unwrap()),
         );
         assert_eq!(sent.unwrap(), "delivered");
+        assert!(client(&state, &master_id, "", &client_id, 4).is_err());
         assert_eq!(got.unwrap().committed.len(), 1);
         assert_eq!(order.request(&master).unwrap().unwrap().id(), prepared_id);
         assert!(!phone.lab_prepared(&prepared_id).unwrap());
