@@ -2,7 +2,7 @@
 use crate::{
     digest,
     model::{EntityId, EntityRef, NamespaceId, SchemaVersion},
-    storage::{SqliteJournal, StorageError},
+    storage::{Delivery, SqliteJournal, StorageError, MAX_DELIVERY_EVENTS},
     Event, Identity, MAX_PAYLOAD,
 };
 use ed25519_dalek::VerifyingKey;
@@ -199,6 +199,23 @@ impl WritePolicy {
     pub fn ingest(&self, journal: &mut SqliteJournal, event: &Event) -> Result<(), IngestError> {
         self.check(event).map_err(IngestError::Event)?;
         journal.append(event).map_err(IngestError::Storage)
+    }
+
+    /// Authorize every event before calling the atomic, idempotent delivery API.
+    pub fn ingest_batch(
+        &self,
+        journal: &mut SqliteJournal,
+        events: &[Event],
+    ) -> Result<Vec<Delivery>, IngestError> {
+        if events.len() > MAX_DELIVERY_EVENTS {
+            return Err(IngestError::Storage(StorageError::InvalidLimit));
+        }
+        for event in events {
+            self.check(event).map_err(IngestError::Event)?;
+        }
+        journal
+            .append_delivered(events)
+            .map_err(IngestError::Storage)
     }
 }
 
