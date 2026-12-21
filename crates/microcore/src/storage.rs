@@ -135,6 +135,47 @@ impl SqliteJournal {
         Ok(Self { conn })
     }
 
+    /// Local, lab-only metadata. A receipt is derived from a scoped
+    /// authenticated exchange; it is not itself a remotely signed event.
+    pub(crate) fn save_lab_delivery(&mut self, id: &[u8; 32]) -> Result<(), StorageError> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS lab_delivery (
+                 id BLOB PRIMARY KEY CHECK(length(id) = 32) REFERENCES events(id)
+             ) STRICT;",
+        )?;
+        let changed = tx.execute(
+            "INSERT OR IGNORE INTO lab_delivery(id) SELECT id FROM events WHERE id = ?1",
+            [id.as_slice()],
+        )?;
+        if changed == 0 && !Self::has_lab_delivery(&tx, id)? {
+            return Err(StorageError::Corrupt(
+                "delivery without a local event".into(),
+            ));
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub(crate) fn lab_delivery(&self, id: &[u8; 32]) -> Result<bool, StorageError> {
+        let exists: bool = self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'lab_delivery')",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok(exists && Self::has_lab_delivery(&self.conn, id)?)
+    }
+
+    fn has_lab_delivery(conn: &Connection, id: &[u8; 32]) -> Result<bool, StorageError> {
+        Ok(conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM lab_delivery WHERE id = ?1)",
+            [id.as_slice()],
+            |row| row.get(0),
+        )?)
+    }
+
     /// Validate and restore events in original insertion order.
     /// No partial result is returned if SQLite or a signed stream fails verification.
     pub fn replay(&mut self) -> Result<Vec<Event>, StorageError> {

@@ -200,7 +200,9 @@ async fn send_to(
         )
         .await;
     node.close().await;
-    result.map_err(|e| io::Error::other(format!("lab send: {e:?}")))
+    result
+        .map(|page| page.count)
+        .map_err(|e| io::Error::other(format!("lab send: {e:?}")))
 }
 
 #[cfg(target_os = "linux")]

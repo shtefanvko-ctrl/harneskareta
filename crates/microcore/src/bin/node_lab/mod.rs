@@ -13,7 +13,7 @@ use std::{io::Write, net::SocketAddr, path::Path};
 type Result<T> = std::result::Result<T, String>;
 const BIND: &str = "127.0.0.1:0";
 const ZERO: [u8; 32] = [0; 32];
-const USAGE: &str = "Linux test commands (loopback except explicit LAN trial):\n  lab-append STATE NAMESPACE SUBJECT ACTOR MESSAGE [CAUSE]\n  lab-history STATE NAMESPACE SUBJECT AUTHOR\n  lab-serve STATE PEER [NAMESPACE SUBJECT AUTHOR]\n  lab-pull STATE PEER SOCKET NAMESPACE SUBJECT AUTHOR ACTOR\n  lab-offer-lan STATE PRIVATE_IPV4:PORT PHONE_PUBLIC_ID\n  lab-offer-lan-window STATE PRIVATE_IPV4:PORT PHONE_PUBLIC_ID\n  lab-receive-lan STATE PRIVATE_IPV4:PORT PHONE_PUBLIC_ID\n  lab-pair-window STATE PRIVATE_IPV4:PORT\n  lab-order-master STATE PRIVATE_IPV4:PORT";
+const USAGE: &str = "Linux test commands (loopback except explicit LAN trial):\n  lab-append STATE NAMESPACE SUBJECT ACTOR MESSAGE [CAUSE]\n  lab-history STATE NAMESPACE SUBJECT AUTHOR\n  lab-serve STATE PEER [NAMESPACE SUBJECT AUTHOR]\n  lab-pull STATE PEER SOCKET NAMESPACE SUBJECT AUTHOR ACTOR\n  lab-offer-lan STATE PRIVATE_IPV4:PORT PHONE_PUBLIC_ID\n  lab-offer-lan-window STATE PRIVATE_IPV4:PORT PHONE_PUBLIC_ID\n  lab-receive-lan STATE PRIVATE_IPV4:PORT PHONE_PUBLIC_ID\n  lab-pair-window STATE PRIVATE_IPV4:PORT\n  lab-order-master STATE PRIVATE_IPV4:PORT\n  lab-order-receipt STATE PRIVATE_IPV4:PORT";
 
 fn err(e: impl std::fmt::Debug) -> String {
     format!("{e:?}")
@@ -138,10 +138,14 @@ async fn execute(args: &[&str]) -> Result<()> {
             .map_err(err)??;
             println!("ORDER ROUTE {route} ACCEPTED");
         }
-        ["lab-order-master", state, address] => {
-            microcore::lan_order::master_window(Path::new(state), address)
-                .await
-                .map_err(err)?;
+        [mode @ ("lab-order-master" | "lab-order-receipt"), state, address] => {
+            microcore::lan_order::master_window(
+                Path::new(state),
+                address,
+                *mode == "lab-order-receipt",
+            )
+            .await
+            .map_err(err)?;
         }
         ["lab-offer-lan", state, address, phone] => {
             microcore::lan_trial::offer_once(Path::new(state), address, phone)

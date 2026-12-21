@@ -4,12 +4,15 @@ set -euo pipefail
 umask 077
 cd -- "$(dirname -- "$0")"
 if [[ ${1:-} == --help ]]; then
-    echo "Использование: bash start.sh [--orders] [ЧАСТНЫЙ_IP:ПОРТ]"
+    echo "Использование: bash start.sh [--orders|--order-receipt] [ЧАСТНЫЙ_IP:ПОРТ]"
     exit 0
 fi
 mode=lab-pair-window
-if [[ ${1:-} == --orders ]]; then mode=lab-order-master; shift; fi
-if [[ $# -gt 1 ]]; then echo "Использование: bash start.sh [--orders] [ЧАСТНЫЙ_IP:ПОРТ]" >&2; exit 2; fi
+case ${1:-} in
+    --orders) mode=lab-order-master; shift ;;
+    --order-receipt) mode=lab-order-receipt; shift ;;
+esac
+if [[ $# -gt 1 ]]; then echo "Использование: bash start.sh [--orders|--order-receipt] [ЧАСТНЫЙ_IP:ПОРТ]" >&2; exit 2; fi
 if [[ $(uname -m) != x86_64 ]]; then echo "Этот пакет предназначен для Linux x86_64." >&2; exit 2; fi
 if [[ $mode == lab-pair-window ]] && ! command -v qrencode >/dev/null; then
     echo "Для показа QR нужен qrencode. Можно запустить --orders, если телефон уже сопряжён." >&2

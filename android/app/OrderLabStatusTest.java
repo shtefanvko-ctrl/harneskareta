@@ -13,6 +13,10 @@ final class OrderLabStatusTest {
         check(OrderLabStatus.read("empty").homeCaption() == null);
         check(OrderLabStatus.read("sent").homeCaption() == null);
         check(OrderLabStatus.read(null).homeCaption() == null);
+        check(OrderLabStatus.read("local").canSend && OrderLabStatus.read("local").canCheck);
+        check(!OrderLabStatus.read("delivered").canSend && OrderLabStatus.read("delivered").canCheck);
+        check(!OrderLabStatus.read("local").homeCaption().equals(OrderLabStatus.read("delivered").homeCaption()));
+        check(OrderLabStatus.read("delivered") != OrderLabStatus.ACCEPTED);
         System.out.println("OrderLabStatusTest passed");
     }
 

@@ -162,7 +162,8 @@ public final class OrderLabActivity extends Activity {
                 status.setText(message);
                 client.setEnabled(canUse && saved.canSend);
                 master.setEnabled(canUse && saved.canCheck);
-                client.setText(saved == OrderLabStatus.WAITING
+                client.setVisibility(lan && !saved.canSend && saved.canCheck ? View.GONE : View.VISIBLE);
+                client.setText(saved == OrderLabStatus.WAITING || saved == OrderLabStatus.LOCAL
                     ? "Клиент: повторить передачу" : "Клиент: отправить тестовую заявку");
             });
         });
