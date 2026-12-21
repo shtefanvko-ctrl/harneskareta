@@ -21,7 +21,6 @@ import javax.net.ssl.HttpsURLConnection;
 final class CatalogStore extends SQLiteOpenHelper {
     static final String KARETA = "kareta.kz";
     private static final int MAX_RESPONSE = 512 * 1024;
-    private static final long FRESH_MS = 30 * 60 * 1000L;
     private static final ExecutorService READ = Executors.newSingleThreadExecutor();
     private static final ExecutorService REFRESH = Executors.newSingleThreadExecutor();
     private static CatalogStore instance;
@@ -70,8 +69,7 @@ final class CatalogStore extends SQLiteOpenHelper {
             boolean success;
             try {
                 CatalogSnapshot old = readNow(KARETA);
-                long age = old == null ? -1 : System.currentTimeMillis() - old.fetched;
-                if (force || age < 0 || age >= FRESH_MS) {
+                if (force || old == null || !old.freshAt(System.currentTimeMillis())) {
                     String services = download("services.catalog");
                     String providers = download("masters.catalog&type=all");
                     store(KARETA, CatalogSnapshot.fromPublic(services, providers, System.currentTimeMillis()));

@@ -153,7 +153,8 @@ public final class CatalogActivity extends Activity {
             return;
         }
         status.setText((refreshFailed ? "Сеть недоступна или каталог не ответил. " : "")
-            + "Снимок от " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+            + (cached.freshAt(System.currentTimeMillis()) ? "Снимок от " : "Сохранённая версия от ")
+            + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
                 .format(new Date(cached.fetched)));
         int shown = 0;
         for (CatalogSnapshot.Card item : cached.cards) {
@@ -163,9 +164,14 @@ public final class CatalogActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
             pad(row, 14, 12);
-            surface(row, PAPER, 14, BORDER, false);
+            surface(row, PAPER, 14, BORDER, true);
+            row.setFocusable(true);
+            row.setContentDescription("Открыть карточку: " + item.title);
+            row.setOnClickListener(view -> startActivity(new Intent(this, CatalogDetailActivity.class)
+                .putExtra("section", item.section).putExtra("card_id", item.id)));
             add(row, label(this, item.title, 16, INK, true), 0);
             if (!item.detail.isEmpty()) add(row, label(this, item.detail, 14, MUTED, false), 3);
+            add(row, label(this, "Открыть карточку  ›", 13, ACCENT, true), 6);
             add(cards, row, 8);
         }
         if (shown == 0) add(cards, label(this, query.isEmpty() ? "В сохранённой подборке пока нет карточек."
