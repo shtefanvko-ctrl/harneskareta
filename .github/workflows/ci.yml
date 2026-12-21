@@ -18,6 +18,37 @@ jobs:
       - name: Confirm mDNS discovery after a real interface address change
         timeout-minutes: 2
         run: sudo -n bash tools/ci-lan-recovery.sh "$PWD/target/debug/microcore-node"
+  linux-lab-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up the static Linux target
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools
+          rustup target add x86_64-unknown-linux-musl
+      - name: Build static Linux node
+        env:
+          CC_x86_64_unknown_linux_musl: musl-gcc
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: musl-gcc
+          CARGO_PROFILE_RELEASE_STRIP: symbols
+        run: cargo build --locked --release --target x86_64-unknown-linux-musl --bin microcore-node
+      - name: Package and test the extracted node
+        run: |
+          bash tools/package-linux-lab.sh target/x86_64-unknown-linux-musl/release/microcore-node "$GITHUB_SHA" "$RUNNER_TEMP/MicroCore-Linux-x86_64.tar.gz"
+          mkdir "$RUNNER_TEMP/linux-lab-extracted"
+          tar -xzf "$RUNNER_TEMP/MicroCore-Linux-x86_64.tar.gz" -C "$RUNNER_TEMP/linux-lab-extracted"
+          bundle="$RUNNER_TEMP/linux-lab-extracted/MicroCore-Linux-x86_64"
+          (cd "$bundle" && sha256sum --check SHA256SUMS)
+          sudo -n bash tools/ci-lan-recovery.sh "$bundle/microcore-node"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MicroCore-Linux-x86_64
+          path: ${{ runner.temp }}/MicroCore-Linux-x86_64.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
   android-lab:
     runs-on: ubuntu-latest
     steps:

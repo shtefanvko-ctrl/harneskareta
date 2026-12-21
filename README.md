@@ -198,3 +198,21 @@ Android 0.9: «Карета → Услуги / Мастера / Организа
 
 Android 0.11: нажатие на результат открывает собственную офлайн-карточку
 с источником и датой снимка. Цена и свободное время не выдаются за актуальные.
+
+### Готовый тестовый узел для Linux x86_64
+
+В [GitHub Actions → Rust CI](https://github.com/shtefanvko-ctrl/harneskareta/actions)
+открой успешный запуск для `main` и скачай артефакт
+`MicroCore-Linux-x86_64` (нужен вход в GitHub). Это тестовый узел,
+не установка на production. После распаковки внешнего ZIP:
+
+```bash
+tar -xzf MicroCore-Linux-x86_64.tar.gz
+bash MicroCore-Linux-x86_64/start.sh
+```
+
+Для показа QR нужен `qrencode`; Cargo и sudo для запуска не нужны.
+Если локальных адресов несколько, укажи частный IPv4 с портом явно.
+Существующее лабораторное сопряжение сохраняется в
+`~/microcore-linux-lab/state`. Режим тестовой заявки включается
+`bash MicroCore-Linux-x86_64/start.sh --orders`.
