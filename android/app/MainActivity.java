@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.net.Uri;
 import android.Manifest;
 import android.widget.Toast;
 import android.view.Gravity;
@@ -245,14 +244,8 @@ public final class MainActivity extends Activity {
         button.addView(new HomeStyle.Icon(this,"open",MUTED),new LinearLayout.LayoutParams(dp(this,26),dp(this,26)));
         button.setContentDescription((index < 0 ? domain : SITE_NAMES[index]) + ", открыть сайт");
         button.setFocusable(true);
-        button.setOnClickListener(view -> {
-            // A separate explicit tap, never a navigation directly from the QR.
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + domain + "/")));
-            } catch (android.content.ActivityNotFoundException e) {
-                Toast.makeText(this, "На устройстве нет браузера", Toast.LENGTH_SHORT).show();
-            }
-        });
+        button.setOnClickListener(view ->
+            startActivity(new Intent(this, PlatformActivity.class).putExtra("domain", domain)));
         if (removable) button.setOnLongClickListener(view -> {
             new AlertDialog.Builder(this).setTitle("Убрать " + domain + "?")
                 .setNegativeButton("Отмена", null).setPositiveButton("Убрать", (dialog, which) -> {

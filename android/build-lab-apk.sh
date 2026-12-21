@@ -29,11 +29,12 @@ curl --fail --silent --show-error --location --retry 2 --max-time 60 \
 printf '%s  %s\n' '8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82' "$zxing" | sha256sum --check
 mkdir -p "$work/tests" "$work/payload/assets"
 javac --release 8 -encoding UTF-8 -cp "$zxing" -d "$work/tests" \
-    android/app/ReconnectPlan{,Test}.java android/app/QrInvite{,Test}.java
+    android/app/ReconnectPlan{,Test}.java android/app/QrInvite{,Test}.java android/app/PlatformPolicy{,Test}.java
 java -cp "$work/tests" org.microcore.genesis.lab.ReconnectPlanTest
 java -cp "$work/tests:$zxing" org.microcore.genesis.lab.QrInviteTest
+java -cp "$work/tests" org.microcore.genesis.lab.PlatformPolicyTest
 javac --release 8 -encoding UTF-8 -cp "$android:$zxing" -d "$work/classes" \
-    android/app/{MainActivity,HomeStyle,ScanActivity,ReconnectPlan,QrInvite}.java
+    android/app/{MainActivity,HomeStyle,ScanActivity,ReconnectPlan,QrInvite,PlatformActivity,PlatformPolicy}.java
 mapfile -d '' classes < <(find "$work/classes" -type f -name '*.class' -print0)
 "$tools/d8" --min-api 28 --lib "$android" --output "$work/payload" "$zxing" "${classes[@]}"
 cp android/zxing-LICENSE.txt "$work/payload/assets/zxing-LICENSE.txt"
