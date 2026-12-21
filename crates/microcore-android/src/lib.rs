@@ -1,4 +1,4 @@
-//! Local synthetic data only. No network, import, export, or user data.
+//! Test-only Android bridge: local journal and explicit LAN pull.
 #![deny(unsafe_code)]
 
 #[cfg(any(all(test, target_os = "linux"), target_os = "android"))]
@@ -98,6 +98,31 @@ mod bridge {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let directory: String = env.get_string(&directory).ok()?.into();
             super::lab::status(Path::new(&directory), append == JNI_TRUE).ok()
+        }));
+        match result {
+            Ok(Some(status)) => env
+                .new_string(status)
+                .map_or(ptr::null_mut(), JString::into_raw),
+            _ => ptr::null_mut(),
+        }
+    }
+
+    #[allow(unsafe_code)]
+    #[no_mangle]
+    pub extern "system" fn Java_org_microcore_genesis_lab_MainActivity_nativePull(
+        mut env: JNIEnv<'_>,
+        _: JClass<'_>,
+        directory: JString<'_>,
+        peer: JString<'_>,
+        address: JString<'_>,
+    ) -> jstring {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let directory: String = env.get_string(&directory).ok()?.into();
+            let peer: String = env.get_string(&peer).ok()?.into();
+            let address: String = env.get_string(&address).ok()?.into();
+            microcore::lan_trial::pull(Path::new(&directory), &peer, &address)
+                .ok()
+                .map(|count| count.to_string())
         }));
         match result {
             Ok(Some(status)) => env

@@ -1,0 +1,209 @@
+//! Explicit, one-shot LAN test. Only one compiled-in synthetic fact is served.
+use crate::{
+    device::DeviceIdentity,
+    model::{EntityId, EntityRef, NamespaceId},
+    protocol::{entity_scope, EventKind, WritePolicy},
+    storage::SqliteJournal,
+    sync::{Lane, SyncNode},
+    transport::failure,
+};
+#[cfg(target_os = "linux")]
+use crate::{model::SchemaVersion, protocol::EntityEvent, sync::ReadPolicy};
+use iroh::{EndpointAddr, EndpointId};
+use std::{
+    io,
+    net::{Ipv4Addr, SocketAddrV4},
+    path::Path,
+};
+
+fn invalid(reason: &'static str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, reason)
+}
+
+fn subject() -> EntityRef {
+    EntityRef {
+        namespace: NamespaceId::from_bytes([0xb1; 32]).expect("lab namespace"),
+        entity: EntityId::from_bytes([0xb2; 32]).expect("lab entity"),
+    }
+}
+
+fn actor() -> EntityId {
+    EntityId::from_bytes([0xb3; 32]).expect("lab actor")
+}
+
+fn peer_id(text: &str) -> io::Result<EndpointId> {
+    if text.len() != 64 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(invalid("expected 64 hex characters for peer ID"));
+    }
+    let mut bytes = [0; 32];
+    for (i, byte) in bytes.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).map_err(failure)?;
+    }
+    EndpointId::from_bytes(&bytes).map_err(failure)
+}
+
+fn ipv4(text: &str) -> io::Result<SocketAddrV4> {
+    let addr: SocketAddrV4 = text
+        .parse()
+        .map_err(|_| invalid("expected an IPv4 address and UDP port"))?;
+    if !addr.ip().is_private() || addr.ip().octets()[3] == 255 || addr.port() == 0 {
+        return Err(invalid("use a private LAN IPv4 address and nonzero port"));
+    }
+    Ok(addr)
+}
+
+/// Pull one allowed page after a deliberate UI action. Does not start a
+/// background listener, relay, discovery, port-forwarding or retry loop.
+pub fn pull(state: &Path, peer: &str, address: &str) -> io::Result<u128> {
+    let peer = peer_id(peer)?;
+    let address = ipv4(address)?;
+    let device = DeviceIdentity::load_or_create(state)?;
+    let mut journal = SqliteJournal::open(state.join("lan-trial-in.sqlite")).map_err(failure)?;
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(pull_from(&device, &mut journal, peer, address))
+}
+
+async fn pull_from(
+    device: &DeviceIdentity,
+    journal: &mut SqliteJournal,
+    peer: EndpointId,
+    address: SocketAddrV4,
+) -> io::Result<u128> {
+    let author = ed25519_dalek::VerifyingKey::from_bytes(peer.as_bytes()).map_err(failure)?;
+    let lane = Lane {
+        author,
+        scope: entity_scope(subject()),
+    };
+    let mut writes = WritePolicy::default();
+    writes.allow(subject(), actor(), author, EventKind::Change);
+    let mut node = SyncNode::bind(
+        device,
+        SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 0).into(),
+        vec![peer],
+        None,
+    )
+    .await?;
+    let result = node
+        .pull_once(
+            EndpointAddr::new(peer).with_ip_addr(address.into()),
+            journal,
+            &writes,
+            lane,
+        )
+        .await;
+    node.close().await;
+    result.map_err(|e| io::Error::other(format!("sync: {e:?}")))?;
+    Ok(journal
+        .head(&author, &lane.scope)
+        .map_err(failure)?
+        .map_or(0, |(last, _)| u128::from(last) + 1))
+}
+
+#[cfg(target_os = "linux")]
+fn trial_source(device: &DeviceIdentity) -> io::Result<(SqliteJournal, Lane)> {
+    let lane = Lane {
+        author: device.public_key(),
+        scope: entity_scope(subject()),
+    };
+    // A new in-memory source contains only the fixed synthetic event.
+    let mut journal = SqliteJournal::open(":memory:").map_err(failure)?;
+    let mut writes = WritePolicy::default();
+    writes.allow(subject(), actor(), lane.author, EventKind::Change);
+    let event = device
+        .sign_entity(
+            &EntityEvent {
+                subject: subject(),
+                actor: actor(),
+                schema: SchemaVersion::new(1).expect("lab schema"),
+                kind: EventKind::Change,
+                causes: vec![],
+                body: b"MicroCore LAN test only".to_vec(),
+            },
+            0,
+            [0; 32],
+        )
+        .map_err(|e| io::Error::other(format!("lab sign: {e:?}")))?;
+    writes
+        .ingest(&mut journal, &event)
+        .map_err(|e| io::Error::other(format!("lab write: {e:?}")))?;
+    Ok((journal, lane))
+}
+
+#[cfg(target_os = "linux")]
+pub async fn offer_once(state: &Path, address: &str, phone_id: &str) -> io::Result<()> {
+    use std::io::Write;
+    let address = ipv4(address)?;
+    let phone = peer_id(phone_id)?;
+    let device = DeviceIdentity::load_or_create(state)?;
+    let (journal, lane) = trial_source(&device)?;
+    let mut reads = ReadPolicy::default();
+    reads.allow(phone, lane);
+    let mut node = SyncNode::bind(&device, address.into(), vec![phone], None).await?;
+    println!("READY {} {address}", node.id());
+    io::stdout().flush()?;
+    let sent = node.serve_once(&journal, &reads).await;
+    node.close().await;
+    println!(
+        "ACK {}",
+        sent.map_err(|e| io::Error::other(format!("lab serve: {e:?}")))?
+    );
+    Ok(())
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_only_private_ipv4_and_nonzero_port() {
+        for banned in [
+            "example.test:443",
+            "8.8.8.8:443",
+            "0.0.0.0:50",
+            "[::1]:55",
+            "192.168.0.2:0",
+            "192.168.0.255:42",
+        ] {
+            assert!(ipv4(banned).is_err(), "{banned}");
+        }
+        assert!(ipv4("192.168.0.2:9933").is_ok());
+        assert!(peer_id("☀").is_err());
+    }
+
+    #[tokio::test]
+    async fn phone_path_commits_once_and_reopens() {
+        let root = tempfile::tempdir().unwrap();
+        let source = DeviceIdentity::load_or_create(root.path().join("source")).unwrap();
+        let phone = DeviceIdentity::load_or_create(root.path().join("phone")).unwrap();
+        let phone_id = EndpointId::from_bytes(phone.public_key().as_bytes()).unwrap();
+        let (journal, lane) = trial_source(&source).unwrap();
+        let mut reads = ReadPolicy::default();
+        reads.allow(phone_id, lane);
+        let path = root.path().join("incoming.sqlite");
+        let mut server = SyncNode::bind(
+            &source,
+            "127.0.0.1:0".parse().unwrap(),
+            vec![phone_id],
+            None,
+        )
+        .await
+        .unwrap();
+        let addr = match server.sockets()[0] {
+            std::net::SocketAddr::V4(addr) => addr,
+            _ => panic!("expected IPv4"),
+        };
+        let server_id = server.id();
+        for sent in [1, 0] {
+            let mut incoming = SqliteJournal::open(&path).unwrap();
+            let (pushed, pulled) = tokio::join!(
+                server.serve_once(&journal, &reads),
+                pull_from(&phone, &mut incoming, server_id, addr)
+            );
+            assert_eq!(pushed.unwrap(), sent);
+            assert_eq!(pulled.unwrap(), 1);
+        }
+        server.close().await;
+    }
+}
