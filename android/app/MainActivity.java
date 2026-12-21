@@ -2,6 +2,9 @@ package org.microcore.genesis.lab;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.content.SharedPreferences;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.widget.Button;
@@ -24,6 +27,18 @@ public final class MainActivity extends Activity {
     private EditText peer;
     private EditText address;
     private Button add;
+    private Button trust;
+    private Button forget;
+    private TextView autoStatus;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final ReconnectPlan retry = new ReconnectPlan();
+    private final Runnable reconnect = this::autoPull;
+    private boolean visible;
+    private boolean busy;
+    private String localId;
+    private String trustedId;
+    private String trustedRoute;
+    private long generation;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -64,6 +79,17 @@ public final class MainActivity extends Activity {
         send.setOnClickListener(view -> exchange(true));
         column.addView(send);
         column.addView(networkStatus);
+        trust = new Button(this);
+        trust.setText("Доверять узлу и подключаться автоматически");
+        trust.setOnClickListener(view -> saveTrust());
+        column.addView(trust);
+        forget = new Button(this);
+        forget.setText("Отключить автоподключение");
+        forget.setOnClickListener(view -> clearTrust());
+        column.addView(forget);
+        autoStatus = new TextView(this);
+        autoStatus.setText("Автоподключение выключено");
+        column.addView(autoStatus);
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(column);
@@ -84,40 +110,145 @@ public final class MainActivity extends Activity {
         return new File(getNoBackupFilesDir(), "genesis-lab").getAbsolutePath();
     }
 
+    @Override
+    protected void onStart() {
+        super.onStart();
+        visible = true;
+        schedule(0);
+    }
+
+    @Override
+    protected void onStop() {
+        visible = false;
+        generation++;
+        handler.removeCallbacks(reconnect);
+        super.onStop();
+    }
+
+    private SharedPreferences trustPrefs() {
+        return getSharedPreferences("lab-trust", MODE_PRIVATE);
+    }
+
+    private void loadTrust() {
+        SharedPreferences prefs = trustPrefs();
+        String id = prefs.getString("peer", "");
+        String route = prefs.getString("route", "");
+        if (localId.equals(prefs.getString("local", "")) && ReconnectPlan.validPeer(id, route)) {
+            trustedId = id;
+            trustedRoute = route;
+            peer.setText(id);
+            address.setText(route);
+            autoStatus.setText("Сохранён доверенный узел: " + route);
+        }
+    }
+
+    private void saveTrust() {
+        String id = peer.getText().toString().trim();
+        String route = address.getText().toString().trim();
+        if (localId == null || !ReconnectPlan.validPeer(id, route) || id.equalsIgnoreCase(localId)) {
+            autoStatus.setText("Проверь ID другого узла и его частный IPv4:порт.");
+            return;
+        }
+        if (!trustPrefs().edit().putString("peer", id).putString("route", route)
+                .putString("local", localId).commit()) {
+            autoStatus.setText("Не удалось сохранить узел.");
+            return;
+        }
+        trustedId = id;
+        trustedRoute = route;
+        generation++;
+        retry.reset();
+        autoStatus.setText("Сохранён доверенный узел: " + route);
+        controls();
+        schedule(0);
+    }
+
+    private void clearTrust() {
+        if (!trustPrefs().edit().clear().commit()) {
+            autoStatus.setText("Не удалось удалить узел. Закрой приложение, чтобы остановить попытки.");
+            return;
+        }
+        generation++;
+        handler.removeCallbacks(reconnect);
+        trustedId = null;
+        trustedRoute = null;
+        retry.reset();
+        autoStatus.setText("Автоподключение выключено");
+        controls();
+    }
+
+    private void schedule(long delay) {
+        handler.removeCallbacks(reconnect);
+        if (visible && !busy && localId != null && trustedId != null) {
+            handler.postDelayed(reconnect, delay);
+        }
+    }
+
+    private void autoPull() {
+        if (visible && !busy && trustedId != null) {
+            runExchange(trustedId, trustedRoute, false, true);
+        }
+    }
+
+    private void controls() {
+        boolean enabled = !busy && localId != null;
+        add.setEnabled(enabled);
+        pull.setEnabled(enabled);
+        send.setEnabled(enabled);
+        trust.setEnabled(enabled);
+        forget.setEnabled(trustedId != null);
+    }
+
     private void exchange(boolean sending) {
         String id = peer.getText().toString().trim();
         String route = address.getText().toString().trim();
-        if (!id.matches("[0-9a-fA-F]{64}") || route.isEmpty()) {
-            networkStatus.setText("Введи публичный ID из строки READY и адрес с портом.");
+        if (!ReconnectPlan.validPeer(id, route)) {
+            networkStatus.setText("Введи публичный ID из строки READY и частный IPv4:порт.");
             return;
         }
+        runExchange(id, route, sending, false);
+    }
+
+    private void runExchange(String id, String route, boolean sending, boolean automatic) {
         final String dir = stateDirectory();
-        add.setEnabled(false);
-        pull.setEnabled(false);
-        send.setEnabled(false);
-        networkStatus.setText("Подключаюсь к тестовому узлу…");
+        final long ticket = generation;
+        busy = true;
+        controls();
+        handler.removeCallbacks(reconnect);
+        TextView label = automatic ? autoStatus : networkStatus;
+        label.setText("Подключаюсь к тестовому узлу…");
         WORKER.execute(() -> {
             final String result = nativeExchange(dir, id, route, sending);
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) return;
-                if (result == null) {
-                    networkStatus.setText("Обмен не подтверждён. Проверь Wi-Fi, адрес и допуск; можно повторить.");
-                } else {
-                    networkStatus.setText(sending
-                        ? ("0".equals(result) ? "Уже было сохранено на Linux" : "Linux подтвердил запись: " + result)
-                        : "В журнале событий от этого узла: " + result);
+                busy = false;
+                controls();
+                if (!visible || ticket != generation) {
+                    schedule(0);
+                    return;
                 }
-                add.setEnabled(true);
-                pull.setEnabled(true);
-                send.setEnabled(true);
+                if (automatic) {
+                    label.setText(result == null
+                        ? "Связи нет. Повторю, пока экран открыт."
+                        : "Связь подтверждена: " + route + ". Получено событий: " + result);
+                    schedule(retry.after(result != null));
+                } else {
+                    if (result == null) {
+                        label.setText("Обмен не подтверждён. Проверь Wi-Fi, адрес и допуск.");
+                    } else {
+                        label.setText(sending
+                            ? ("0".equals(result) ? "Уже было сохранено на Linux" : "Linux подтвердил запись: " + result)
+                            : "В журнале событий от этого узла: " + result);
+                    }
+                    schedule(2000);
+                }
             });
         });
     }
 
     private void refresh(boolean append) {
-        add.setEnabled(false);
-        pull.setEnabled(false);
-        send.setEnabled(false);
+        busy = true;
+        controls();
         status.setText("Проверяю локальный журнал…");
         final String directory = stateDirectory();
         WORKER.execute(() -> {
@@ -131,15 +262,21 @@ public final class MainActivity extends Activity {
             final String[] fields = result == null ? new String[0] : result.split("\n", -1);
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) return;
+                busy = false;
                 if (fields.length != 2) {
+                    localId = null;
+                    controls();
                     status.setText("Не удалось открыть или обновить тестовый узел. Данные не сбрасывались.");
                     return;
                 }
                 status.setText("Публичный ID устройства\n" + fields[0]
                     + "\n\nСохранено событий: " + fields[1]);
-                add.setEnabled(true);
-                pull.setEnabled(true);
-                send.setEnabled(true);
+                if (localId == null) {
+                    localId = fields[0];
+                    loadTrust();
+                }
+                controls();
+                schedule(0);
             });
         });
     }

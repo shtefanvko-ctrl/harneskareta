@@ -23,7 +23,11 @@ export AR_aarch64_linux_android="${cc%/*}/llvm-ar"
 cargo build --locked --release --package microcore-android --target aarch64-linux-android
 mkdir -p "$work/classes" "$work/payload/lib/arm64-v8a"
 cp "$CARGO_TARGET_DIR/aarch64-linux-android/release/libmicrocore_android.so" "$work/payload/lib/arm64-v8a/"
-javac --release 8 -encoding UTF-8 -cp "$android" -d "$work/classes" android/app/MainActivity.java
+mkdir -p "$work/tests"
+javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/ReconnectPlan{,Test}.java
+java -cp "$work/tests" org.microcore.genesis.lab.ReconnectPlanTest
+javac --release 8 -encoding UTF-8 -cp "$android" -d "$work/classes" \
+    android/app/MainActivity.java android/app/ReconnectPlan.java
 mapfile -d '' classes < <(find "$work/classes" -type f -name '*.class' -print0)
 "$tools/d8" --min-api 28 --lib "$android" --output "$work/payload" "${classes[@]}"
 "$tools/aapt2" link -I "$android" --manifest android/app/AndroidManifest.xml -o "$work/raw.apk"
