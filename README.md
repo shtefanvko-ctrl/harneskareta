@@ -21,3 +21,10 @@ Create two identities with `microcore-node id ./device-state-a` and
 When it prints `READY A_PUBLIC_ID LOCAL_SOCKET`, run
 `microcore-probe ping ./device-state-b 127.0.0.1:0 A_PUBLIC_ID LOCAL_SOCKET`
 in a second terminal. The probe transfers no journal or user data.
+
+The Linux acceptance test is reproducible with
+`cargo test --locked --test linux_nodes -- --nocapture`.
+It starts separate local processes with separate SQLite journals and keys,
+tests bidirectional catch-up after both disconnect and restart, and uses
+only synthetic data. Run `microcore-node lab-help` to see the loopback
+test commands.
