@@ -63,6 +63,29 @@ final class HomeStyle {
         parent.addView(child, lp);
     }
 
+    static LinearLayout sectionHeader(Context c, String title, String subtitle, Runnable goBack) {
+        LinearLayout row = new LinearLayout(c);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        surface(row, PAPER, 16, BORDER, false);
+        pad(row, 8, 4);
+        TextView back = label(c, "‹", 30, ACCENT, true);
+        back.setGravity(android.view.Gravity.CENTER);
+        back.setContentDescription("Назад");
+        back.setFocusable(true);
+        surface(back, TINT, 12, 0, true);
+        back.setOnClickListener(v -> goBack.run());
+        row.addView(back, new LinearLayout.LayoutParams(dp(c, 48), dp(c, 48)));
+        LinearLayout titles = new LinearLayout(c);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        pad(titles, 12, 4);
+        TextView name = label(c, title, 20, INK, true);
+        name.setAccessibilityHeading(true);
+        titles.addView(name);
+        titles.addView(label(c, subtitle, 13, MUTED, false));
+        row.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
+        return row;
+    }
+
     static final class Icon extends View {
         final String kind;
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);

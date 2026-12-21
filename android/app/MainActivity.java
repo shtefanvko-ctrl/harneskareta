@@ -44,7 +44,6 @@ public final class MainActivity extends Activity {
     private LinearLayout platforms;
     private static final int SCAN = 40;
     private static final int CAMERA = 41;
-    private static final int PICK_CONTACT = 42;
     private LinearLayout menuContent;
     private AlertDialog menuDialog;
     private static final String[] OPEN_SITES = {"kareta.kz", "vseuslugi.kz", "electric.kz"};
@@ -164,7 +163,7 @@ public final class MainActivity extends Activity {
         CatalogStore.get(this).refreshKareta(false, null);
         if (!getPreferences(MODE_PRIVATE).getBoolean("access_explained", false)) {
             AlertDialog explanation = new AlertDialog.Builder(this).setTitle("Доступы Гермеса")
-                .setMessage("Камеру Android предложит разрешить при сканировании QR. В «Контактах» ты выбираешь один номер. Геолокация для карты не нужна.")
+                .setMessage("Камеру Android предложит разрешить при сканировании QR. Для списка «Контакты» Android запросит разрешение при открытии. Номера не отправляются. Геолокация для карты не нужна.")
                 .setPositiveButton("Понятно", null).create();
             explanation.setOnDismissListener(dialog ->
                 getPreferences(MODE_PRIVATE).edit().putBoolean("access_explained", true).apply());
@@ -290,31 +289,7 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseContact() {
-        Intent select = new Intent(Intent.ACTION_PICK);
-        select.setType(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE);
-        try { startActivityForResult(select, PICK_CONTACT); }
-        catch (android.content.ActivityNotFoundException ex) {
-            Toast.makeText(this, "Не найден системный выбор контактов.", Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void chosenContact(Intent data) {
-        android.net.Uri uri = data == null ? null : data.getData();
-        if (uri == null || !"content".equals(uri.getScheme())
-                || !android.provider.ContactsContract.AUTHORITY.equals(uri.getAuthority())) return;
-        String nameKey = android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME;
-        String numberKey = android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER;
-        try (android.database.Cursor row = getContentResolver().query(uri, new String[]{nameKey, numberKey}, null, null, null)) {
-            if (row == null || !row.moveToFirst()) return;
-            String name = row.getString(0);
-            String number = row.getString(1);
-            if (number == null || number.trim().isEmpty()) return;
-            new AlertDialog.Builder(this).setTitle(name == null || name.isEmpty() ? "Выбранный контакт" : name)
-                .setMessage(number + "\n\nКонтакт не сохранён в Гермесе и никуда не отправлен.")
-                .setPositiveButton("Закрыть", null).show();
-        } catch (RuntimeException failure) {
-            Toast.makeText(this, "Нет доступа к выбранному номеру.", Toast.LENGTH_LONG).show();
-        }
+        startActivity(new Intent(this, ContactsActivity.class));
     }
 
     private LinearLayout.LayoutParams tileParams(boolean gutter) {
@@ -470,7 +445,6 @@ public final class MainActivity extends Activity {
 
     @Override public void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
-        if (code == PICK_CONTACT) { if (result == RESULT_OK) chosenContact(data); return; }
         if (code != SCAN || result != RESULT_OK) return;
         QrInvite invite = QrInvite.parse(data == null ? null : data.getStringExtra("qr"));
         if (invite == null) {

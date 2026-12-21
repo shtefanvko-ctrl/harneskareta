@@ -2,7 +2,6 @@ package org.microcore.genesis.lab;
 
 import android.app.Activity;
 import android.os.Bundle;
-import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -25,14 +24,7 @@ public final class CatalogDetailActivity extends Activity {
         page.setBackgroundColor(BACK);
         pad(page, 18, 12);
 
-        TextView back = label(this, "‹  К результатам", 15, ACCENT, true);
-        back.setMinHeight(dp(this, 48));
-        back.setGravity(Gravity.CENTER_VERTICAL);
-        pad(back, 10, 8);
-        surface(back, PAPER, 12, BORDER, true);
-        back.setFocusable(true);
-        back.setOnClickListener(view -> finish());
-        add(page, back, 0);
+        add(page, sectionHeader(this, "Карета", "Гермес · Карточка каталога", this::finish), 0);
 
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);

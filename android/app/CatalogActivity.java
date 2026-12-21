@@ -25,6 +25,7 @@ public final class CatalogActivity extends Activity {
     private boolean refreshing;
     private boolean refreshFailed;
     private ScrollView scroll;
+    private int restoreScroll;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -42,11 +43,8 @@ public final class CatalogActivity extends Activity {
         body.setBackgroundColor(BACK);
         pad(body, 18, 12);
 
-        add(body, action("‹  К площадкам", this::finish), 0);
-        TextView title = label(this, "Карета", 30, INK, true);
-        title.setAccessibilityHeading(true);
-        add(body, title, 10);
-        add(body, label(this, "kareta.kz · Публичный каталог", 14, MUTED, false), 2);
+        add(body, sectionHeader(this, "Карета", "Гермес · Публичный каталог", this::finish), 0);
+        restoreScroll = state == null ? -1 : state.getInt("catalog_scroll", -1);
         status = label(this, "Читаю сохранённый каталог…", 13, MUTED, false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(body, status, 10);
@@ -54,6 +52,7 @@ public final class CatalogActivity extends Activity {
             TextView filter = action("Поиск: " + query + "  ×", () -> {
                 query = "";
                 selected = 0;
+                restoreScroll = 0;
                 body.findViewById(33).setVisibility(View.GONE);
                 paint();
             });
@@ -70,8 +69,8 @@ public final class CatalogActivity extends Activity {
             final int tab = i;
             tabs[i] = action(LABELS[i], () -> {
                 selected = tab;
+                restoreScroll = 0;
                 paint();
-                scroll.smoothScrollTo(0, 0);
             });
             tabs[i].setGravity(android.view.Gravity.CENTER);
             LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, -2, 1);
@@ -84,8 +83,6 @@ public final class CatalogActivity extends Activity {
         cards.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(cards);
         body.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-        add(body, action("Открыть полный сайт Кареты", () ->
-            startActivity(new Intent(this, PlatformActivity.class).putExtra("domain", CatalogStore.KARETA))), 6);
         body.setOnApplyWindowInsetsListener((view, insets) -> {
             view.setPadding(dp(this, 18) + insets.getSystemWindowInsetLeft(),
                 dp(this, 12) + insets.getSystemWindowInsetTop(),
@@ -106,6 +103,7 @@ public final class CatalogActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putInt("catalog_tab", selected);
         state.putString("catalog_query", query);
+        state.putInt("catalog_scroll", restoreScroll >= 0 ? restoreScroll : scroll.getScrollY());
         super.onSaveInstanceState(state);
     }
 
@@ -146,6 +144,7 @@ public final class CatalogActivity extends Activity {
         }
         refresh.setEnabled(!refreshing);
         refresh.setText(refreshing ? "Проверка обновлений…" : "Обновить каталог");
+        int previousY = scroll.getScrollY();
         cards.removeAllViews();
         if (cached == null) {
             status.setText(refreshFailed ? "Нет сохранённого каталога. Подключись к интернету и обнови."
@@ -175,6 +174,9 @@ public final class CatalogActivity extends Activity {
             add(cards, row, 8);
         }
         if (shown == 0) add(cards, label(this, query.isEmpty() ? "В сохранённой подборке пока нет карточек."
-            : "В сохранённой подборке совпадений нет. Можно открыть полный каталог.", 14, MUTED, false), 16);
+            : "В сохранённой подборке совпадений нет.", 14, MUTED, false), 16);
+        int y = restoreScroll >= 0 ? restoreScroll : previousY;
+        restoreScroll = -1;
+        scroll.post(() -> scroll.scrollTo(0, y));
     }
 }

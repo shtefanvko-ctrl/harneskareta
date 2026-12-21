@@ -44,7 +44,7 @@ java -cp "$work/tests:$zxing" org.microcore.genesis.lab.QrInviteTest
 java -cp "$work/tests" org.microcore.genesis.lab.PlatformPolicyTest
 java -cp "$work/tests" org.microcore.genesis.lab.CityProjectionTest
 javac --release 8 -encoding UTF-8 -cp "$android:$zxing" -d "$work/classes" \
-    android/app/{MainActivity,HomeStyle,ScanActivity,ReconnectPlan,QrInvite,PlatformActivity,PlatformPolicy,CatalogActivity,CatalogDetailActivity,CatalogSnapshot,CatalogStore,CityProjection,CityMapActivity,OrderLabActivity}.java
+    android/app/{MainActivity,HomeStyle,ScanActivity,ReconnectPlan,QrInvite,PlatformActivity,PlatformPolicy,CatalogActivity,CatalogDetailActivity,CatalogSnapshot,CatalogStore,CityProjection,CityMapActivity,ContactsActivity,OrderLabActivity}.java
 mapfile -d '' classes < <(find "$work/classes" -type f -name '*.class' -print0)
 "$tools/d8" --min-api 28 --lib "$android" --output "$work/payload" "$zxing" "${classes[@]}"
 cp android/zxing-LICENSE.txt "$work/payload/assets/zxing-LICENSE.txt"
