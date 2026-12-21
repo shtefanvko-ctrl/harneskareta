@@ -220,6 +220,17 @@ public final class MainActivity extends Activity {
         actions.addView(hermesAction("qr", "QR", true, this::startScan), tileParams(true));
         add(hero, actions, 10);
         add(column, hero, 15);
+        TextView heading = label(this, "Мой мир", 23, INK, true);
+        heading.setAccessibilityHeading(true);
+        add(column, heading, 20);
+        LinearLayout subjects = new LinearLayout(this);
+        subjects.addView(hermesAction("car", "Автомобили", false,
+            () -> openCatalog("автомоб", 0)), tileParams(false));
+        subjects.addView(hermesAction("house", "Дом", false,
+            () -> openCatalog("дом", 0)), tileParams(true));
+        subjects.addView(hermesAction("chip", "Устройства", false,
+            () -> startActivity(new Intent(this, PlatformActivity.class).putExtra("domain", OPEN_SITES[2]))), tileParams(true));
+        add(column, subjects, 8);
         addMap(column);
         LinearLayout community = new LinearLayout(this);
         community.addView(hermesAction("chat", "Сообщества", false, () -> startActivity(
@@ -232,17 +243,6 @@ public final class MainActivity extends Activity {
         add(column, hermesAction("route", "Тестовая заявка", false,
             () -> startActivity(new Intent(this, OrderLabActivity.class))), 10);
 
-        TextView heading = label(this, "Мой мир", 23, INK, true);
-        heading.setAccessibilityHeading(true);
-        add(column, heading, 20);
-        LinearLayout subjects = new LinearLayout(this);
-        subjects.addView(hermesAction("car", "Автомобили", false,
-            () -> openCatalog("автомоб", 0)), tileParams(false));
-        subjects.addView(hermesAction("house", "Дом", false,
-            () -> openCatalog("дом", 0)), tileParams(true));
-        subjects.addView(hermesAction("chip", "Устройства", false,
-            () -> startActivity(new Intent(this, PlatformActivity.class).putExtra("domain", OPEN_SITES[2]))), tileParams(true));
-        add(column, subjects, 8);
     }
 
     private void addMap(LinearLayout column) {
