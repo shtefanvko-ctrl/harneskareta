@@ -226,6 +226,8 @@ public final class MainActivity extends Activity {
             new Intent(this, PlatformActivity.class).putExtra("domain", CatalogStore.KARETA)
                 .putExtra("section", "community"))), tileParams(false));
         community.addView(hermesAction("contact", "Контакты", false, this::chooseContact), tileParams(true));
+        add(column, hermesAction("tools", "Мой черновик", false,
+            () -> startActivity(new Intent(this, ServiceDraftActivity.class))), 10);
         add(column, community, 10);
         add(column, hermesAction("route", "Тестовая заявка", false,
             () -> startActivity(new Intent(this, OrderLabActivity.class))), 10);

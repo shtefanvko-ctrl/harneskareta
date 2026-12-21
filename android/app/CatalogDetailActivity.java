@@ -81,5 +81,16 @@ public final class CatalogDetailActivity extends Activity {
             14, fresh ? MUTED : WARNING, false), 16);
         add(panel, label(this, "Цена и свободное время не проверены.", 14, MUTED, false), 8);
         add(content, panel, 0);
+        ServiceDraft draft = ServiceDraft.fromCard(card);
+        if (draft != null) {
+            TextView open = label(this, "Создать черновик  ›", 16, ACCENT, true);
+            open.setMinHeight(dp(this, 48));
+            open.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            pad(open, 14, 8);
+            surface(open, TINT, 14, BORDER, true);
+            open.setFocusable(true);
+            open.setOnClickListener(v -> startActivity(ServiceDraftActivity.forCard(this, draft)));
+            add(content, open, 12);
+        }
     }
 }

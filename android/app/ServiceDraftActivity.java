@@ -1,0 +1,120 @@
+package org.microcore.genesis.lab;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import static org.microcore.genesis.lab.HomeStyle.*;
+
+public final class ServiceDraftActivity extends Activity {
+    private LinearLayout stage;
+    private SharedPreferences preferences;
+    private ServiceDraft candidate;
+
+    static Intent forCard(Activity activity, ServiceDraft card) {
+        return new Intent(activity, ServiceDraftActivity.class).putExtra("card", card.encode());
+    }
+
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        candidate = ServiceDraft.read(saved == null ? getIntent().getStringExtra("card") : saved.getString("card"));
+        preferences = getSharedPreferences("service-draft-preview", MODE_PRIVATE);
+        getWindow().setStatusBarColor(BACK);
+        getWindow().setNavigationBarColor(BACK);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BACK);
+        add(root, sectionHeader(this, "Черновик", "Гермес · Карета", this::finish), 0);
+        ScrollView viewport = new ScrollView(this);
+        stage = new LinearLayout(this);
+        stage.setOrientation(LinearLayout.VERTICAL);
+        viewport.addView(stage);
+        root.addView(viewport, new LinearLayout.LayoutParams(-1, 0, 1));
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            view.setPadding(dp(this, 16) + insets.getSystemWindowInsetLeft(), dp(this, 10) + insets.getSystemWindowInsetTop(),
+                dp(this, 16) + insets.getSystemWindowInsetRight(), dp(this, 10) + insets.getSystemWindowInsetBottom());
+            return insets.consumeSystemWindowInsets();
+        });
+        setContentView(root);
+        root.requestApplyInsets();
+        render(null);
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putString("card", candidate == null ? null : candidate.encode());
+        super.onSaveInstanceState(state);
+    }
+
+    private ServiceDraft stored() {
+        return ServiceDraft.read(preferences.getString("draft", null));
+    }
+
+    private void render(String notice) {
+        stage.removeAllViews();
+        ServiceDraft existing = stored();
+        ServiceDraft selected = candidate == null ? existing : candidate;
+        if (notice != null) add(stage, label(this, notice, 14, ACCENT, true), 12);
+        add(stage, label(this, "Только на этом телефоне. Заявка не отправляется в Карету или мастеру.",
+            15, MUTED, false), 14);
+        if (selected == null) {
+            add(stage, label(this, "Черновика пока нет. Открой услугу в каталоге Кареты.",
+                16, INK, true), 14);
+            return;
+        }
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        pad(panel, 14, 12);
+        surface(panel, PAPER, 16, BORDER, false);
+        TextView title = label(this, selected.title, 23, INK, true);
+        title.setAccessibilityHeading(true);
+        add(panel, title, 0);
+        add(panel, label(this, "Цена, время и мастер не подтверждены.", 14, MUTED, false), 8);
+        add(stage, panel, 14);
+        if (candidate != null) {
+            add(stage, button("Сохранить на телефоне", () -> save(candidate)), 12);
+            if (existing != null && !existing.id.equals(candidate.id)) {
+                add(stage, label(this, "Есть другой сохранённый черновик.", 14, MUTED, false), 8);
+            }
+        } else {
+            add(stage, button("Удалить черновик", () -> new AlertDialog.Builder(this)
+                .setTitle("Удалить локальный черновик?").setNegativeButton("Отмена", null)
+                .setPositiveButton("Удалить", (dialog, which) -> render(preferences.edit().remove("draft").commit()
+                    ? "Черновик удалён." : "Не удалось удалить черновик.")).show()), 12);
+        }
+    }
+
+    private void save(ServiceDraft draft) {
+        ServiceDraft existing = stored();
+        if (existing != null && !existing.id.equals(draft.id)) {
+            new AlertDialog.Builder(this).setTitle("Заменить сохранённый черновик?")
+                .setMessage(existing.title).setNegativeButton("Оставить", null)
+                .setPositiveButton("Заменить", (dialog, which) -> write(draft)).show();
+        } else write(draft);
+    }
+
+    private void write(ServiceDraft draft) {
+        if (preferences.edit().putString("draft", draft.encode()).commit()) {
+            candidate = null;
+            render("Черновик сохранён на этом телефоне.");
+        } else render("Не удалось сохранить черновик.");
+    }
+
+    private TextView button(String caption, Runnable run) {
+        TextView button = label(this, caption, 15, ACCENT, true);
+        button.setMinHeight(dp(this, 48));
+        button.setGravity(Gravity.CENTER_VERTICAL);
+        pad(button, 12, 8);
+        surface(button, PAPER, 14, BORDER, true);
+        button.setFocusable(true);
+        button.setOnClickListener(v -> run.run());
+        return button;
+    }
+}
