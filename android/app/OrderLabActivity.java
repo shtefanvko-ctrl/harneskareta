@@ -31,6 +31,8 @@ public final class OrderLabActivity extends Activity {
     private String peer, route, local;
     private static native String nativeLanOrder(String directory, String peer, String route, String local, int command);
 
+    private static native long nativeSavedAttemptMs(String directory, String peer, String local);
+
     private static native String nativeRecoverAckRoute(String directory, String peer, String oldRoute, String local);
 
     @Override protected void onCreate(Bundle state) {
@@ -153,6 +155,9 @@ public final class OrderLabActivity extends Activity {
             final String result = next != null ? "accepted" : direct;
             // Recover the actual committed client status after a transport error.
             String current = result != null ? result : run(path, 0);
+            OrderLabStatus saved = OrderLabStatus.read(current);
+            long attemptMs = lan && stillPaired() && saved.showsAttempt()
+                ? nativeSavedAttemptMs(path, peer, local) : 0;
             runOnUiThread(() -> {
                 busy = false;
                 if (isFinishing() || isDestroyed()) return;
@@ -166,8 +171,13 @@ public final class OrderLabActivity extends Activity {
                     route = next;
                 }
                 refresh.setEnabled(!lan || stillPaired());
-                OrderLabStatus saved = OrderLabStatus.read(current);
                 String message = saved.caption;
+                if (attemptMs > 0) {
+                    java.util.Date when = new java.util.Date(attemptMs);
+                    String date = android.text.format.DateFormat.getMediumDateFormat(this).format(when);
+                    String time = android.text.format.DateFormat.getTimeFormat(this).format(when);
+                    message = saved.attemptCaption + "\nПоследняя попытка: " + date + ", " + time;
+                }
                 if (result == null && saved != OrderLabStatus.ACCEPTED) {
                     if (!lan) message += "\nОбмен не завершён. Можно повторить.";
                     else if (command == SAVE_LOCAL) message += "\nНе удалось сохранить учебную заявку.";

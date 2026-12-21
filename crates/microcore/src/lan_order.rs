@@ -152,6 +152,32 @@ fn endpoint(device: &DeviceIdentity) -> Result<EndpointId> {
 /// Read the existing receipt for the currently trusted pair. No SQLite
 /// creation, identity creation, transport, or use of the peer's address.
 pub fn saved_status(state: &Path, master: &str, expected_local: &str) -> Result<&'static str> {
+    with_saved_pair(state, master, expected_local, "empty", |order, db| {
+        order.client_status(db)
+    })
+}
+
+/// Local diagnostic metadata, never included in the signed event or sent over LAN.
+pub fn saved_attempt_ms(state: &Path, master: &str, expected_local: &str) -> Result<Option<i64>> {
+    with_saved_pair(
+        state,
+        master,
+        expected_local,
+        None,
+        |order, db| match order.request(db)? {
+            Some(request) => Ok(db.lab_attempt_ms(&request.id())?),
+            None => Ok(None),
+        },
+    )
+}
+
+fn with_saved_pair<T>(
+    state: &Path,
+    master: &str,
+    expected_local: &str,
+    missing: T,
+    read: impl FnOnce(&PairOrder, &SqliteJournal) -> Result<T>,
+) -> Result<T> {
     let local = endpoint(&DeviceIdentity::load_existing(state)?)?;
     if local != peer_id(expected_local)? {
         return Err(io::Error::other("saved trust belongs to another identity").into());
@@ -159,9 +185,17 @@ pub fn saved_status(state: &Path, master: &str, expected_local: &str) -> Result<
     let order = PairOrder::new(local, peer_id(master)?)?;
     let path = state.join(CLIENT_JOURNAL);
     if !path.try_exists()? {
-        return Ok("empty");
+        return Ok(missing);
     }
-    order.client_status(&SqliteJournal::open_read_only(&path)?)
+    read(&order, &SqliteJournal::open_read_only(&path)?)
+}
+
+fn now_unix_ms() -> Option<i64> {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
+        .filter(|ms| *ms > 0)
 }
 
 pub fn client(
@@ -264,7 +298,7 @@ async fn client_action(
                 .ok_or_else(|| io::Error::other("request missing"))?
                 .id();
             // Only the explicit send action opens network activity for a prepared request.
-            if !db.claim_lab_send(&request_id)? {
+            if !db.claim_lab_send(&request_id, now_unix_ms())? {
                 return Err(io::Error::other("lab request no longer exists").into());
             }
             reads.allow(order.master, lane);
@@ -409,7 +443,7 @@ mod tests {
         let old = order.request(&writer).unwrap().unwrap();
         assert_eq!(act(&peer_id, 4).unwrap(), "empty");
         // A writer that already read the event cannot claim it after deletion.
-        assert!(!writer.claim_lab_send(&old.id()).unwrap());
+        assert!(!writer.claim_lab_send(&old.id(), Some(1000)).unwrap());
         assert_eq!(saved_status(&state, &peer_id, &local_id).unwrap(), "empty");
         assert_eq!(
             saved_status(&state, &other_id, &local_id).unwrap(),
@@ -420,7 +454,22 @@ mod tests {
 
         assert_eq!(act(&peer_id, 3).unwrap(), "prepared");
         let request = order.request(&writer).unwrap().unwrap();
-        assert!(writer.claim_lab_send(&request.id()).unwrap());
+        assert_eq!(saved_attempt_ms(&state, &peer_id, &local_id).unwrap(), None);
+        assert!(writer.claim_lab_send(&request.id(), Some(2000)).unwrap());
+        assert_eq!(
+            saved_attempt_ms(&state, &peer_id, &local_id).unwrap(),
+            Some(2000)
+        );
+        assert_eq!(
+            saved_attempt_ms(&state, &other_id, &local_id).unwrap(),
+            None
+        );
+        assert!(saved_attempt_ms(&state, &peer_id, &other_id).is_err());
+        assert!(writer.claim_lab_send(&request.id(), Some(3000)).unwrap());
+        assert_eq!(
+            saved_attempt_ms(&state, &peer_id, &local_id).unwrap(),
+            Some(3000)
+        );
         // Simulate an interrupted send before a receipt was recorded.
         assert!(!writer.lab_delivery(&request.id()).unwrap());
         assert!(act(&peer_id, 4).is_err());
@@ -491,6 +540,12 @@ mod tests {
             receive.receive_inbound(&mut master, &write, order.lane(false).unwrap()),
         );
         assert_eq!(sent.unwrap(), "delivered");
+        assert!(
+            saved_attempt_ms(&state, &master_id, &client_id)
+                .unwrap()
+                .unwrap()
+                > 0
+        );
         assert!(client(&state, &master_id, "", &client_id, 4).is_err());
         assert_eq!(got.unwrap().committed.len(), 1);
         assert_eq!(order.request(&master).unwrap().unwrap().id(), prepared_id);

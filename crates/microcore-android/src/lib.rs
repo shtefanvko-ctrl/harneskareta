@@ -190,6 +190,28 @@ mod bridge {
 
     #[allow(unsafe_code)]
     #[no_mangle]
+    pub extern "system" fn Java_org_microcore_genesis_lab_OrderLabActivity_nativeSavedAttemptMs(
+        mut env: JNIEnv<'_>,
+        _: JClass<'_>,
+        directory: JString<'_>,
+        peer: JString<'_>,
+        local: JString<'_>,
+    ) -> jni::sys::jlong {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let directory: String = env.get_string(&directory).ok()?.into();
+            let peer: String = env.get_string(&peer).ok()?.into();
+            let local: String = env.get_string(&local).ok()?.into();
+            microcore::lan_order::saved_attempt_ms(Path::new(&directory), &peer, &local)
+                .ok()
+                .flatten()
+        }))
+        .ok()
+        .flatten()
+        .unwrap_or(0)
+    }
+
+    #[allow(unsafe_code)]
+    #[no_mangle]
     pub extern "system" fn Java_org_microcore_genesis_lab_MainActivity_nativeSavedLabOrder(
         mut env: JNIEnv<'_>,
         _: JClass<'_>,
