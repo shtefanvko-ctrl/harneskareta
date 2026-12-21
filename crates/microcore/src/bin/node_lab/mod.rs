@@ -130,13 +130,13 @@ async fn execute(args: &[&str]) -> Result<()> {
                 old.to_string(),
                 local.to_string(),
             );
-            let route = tokio::task::spawn_blocking(move || {
+            let (route, status) = tokio::task::spawn_blocking(move || {
                 microcore::lan_order::recover_ack_route(Path::new(&state), &master, &old, &local)
                     .map_err(err)
             })
             .await
             .map_err(err)??;
-            println!("ORDER ROUTE {route} ACCEPTED");
+            println!("ORDER ROUTE {route} {}", status.to_ascii_uppercase());
         }
         [mode @ ("lab-order-master" | "lab-order-receipt"), state, address] => {
             microcore::lan_order::master_window(

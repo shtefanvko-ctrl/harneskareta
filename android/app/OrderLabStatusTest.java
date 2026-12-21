@@ -24,6 +24,10 @@ final class OrderLabStatusTest {
         check(OrderLabStatus.LOCAL.attemptCaption.startsWith("Попытка передачи была"));
         check(OrderLabStatus.DELIVERED.attemptCaption.startsWith("Linux подтвердил"));
         check(OrderLabStatus.ACCEPTED.attemptCaption.startsWith("Тестовый мастер принял"));
+        check(OrderLabStatus.read("declined") == OrderLabStatus.DECLINED);
+        check(OrderLabStatus.DECLINED.isDecision() && OrderLabStatus.DECLINED.showsAttempt());
+        check(!OrderLabStatus.DECLINED.canSend && !OrderLabStatus.DECLINED.canCheck);
+        check(OrderLabStatus.DECLINED.homeCaption().contains("отклонил"));
         System.out.println("OrderLabStatusTest passed");
     }
 
