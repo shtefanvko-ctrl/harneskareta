@@ -187,6 +187,31 @@ async fn send_to(
 }
 
 #[cfg(target_os = "linux")]
+pub async fn offer_window(state: &Path, address: &str, phone_id: &str) -> io::Result<()> {
+    use std::{io::Write, time::Duration};
+    let address = ipv4(address)?;
+    let phone = peer_id(phone_id)?;
+    let device = DeviceIdentity::load_or_create(state)?;
+    let (journal, lane) = trial_source(&device)?;
+    let mut reads = ReadPolicy::default();
+    reads.allow(phone, lane);
+    let mut node = SyncNode::bind(&device, address.into(), vec![phone], None).await?;
+    println!("READY {} {address}", node.id());
+    io::stdout().flush()?;
+    let _ = tokio::time::timeout(Duration::from_secs(300), async {
+        for _ in 0..64 {
+            if let Ok(sent) = node.serve_once(&journal, &reads).await {
+                println!("ACK {sent}");
+            }
+        }
+    })
+    .await;
+    node.close().await;
+    println!("WINDOW CLOSED");
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
 fn receiver_policy(phone: EndpointId) -> io::Result<(Lane, WritePolicy)> {
     let author = ed25519_dalek::VerifyingKey::from_bytes(phone.as_bytes()).map_err(failure)?;
     let lane = Lane {
@@ -258,20 +283,16 @@ mod tests {
         let mut reads = ReadPolicy::default();
         reads.allow(phone_id, lane);
         let path = root.path().join("incoming.sqlite");
-        let mut server = SyncNode::bind(
-            &source,
-            "127.0.0.1:0".parse().unwrap(),
-            vec![phone_id],
-            None,
-        )
-        .await
-        .unwrap();
-        let addr = match server.sockets()[0] {
-            std::net::SocketAddr::V4(addr) => addr,
-            _ => panic!("expected IPv4"),
-        };
-        let server_id = server.id();
+        let mut address = "127.0.0.1:0".parse().unwrap();
+        let server_id = EndpointId::from_bytes(source.public_key().as_bytes()).unwrap();
         for sent in [1, 0] {
+            let mut server = SyncNode::bind(&source, address, vec![phone_id], None)
+                .await
+                .unwrap();
+            address = server.sockets()[0];
+            let std::net::SocketAddr::V4(addr) = address else {
+                panic!("expected IPv4")
+            };
             let mut incoming = SqliteJournal::open(&path).unwrap();
             let (pushed, pulled) = tokio::join!(
                 server.serve_once(&journal, &reads),
@@ -279,9 +300,20 @@ mod tests {
             );
             assert_eq!(pushed.unwrap(), sent);
             assert_eq!(pulled.unwrap(), 1);
+            server.close().await;
+            if sent == 1 {
+                // The source is unavailable; cancel the test attempt early, then
+                // bind the restarted source to its previous address.
+                assert!(tokio::time::timeout(
+                    std::time::Duration::from_millis(100),
+                    pull_from(&phone, &mut incoming, server_id, addr),
+                )
+                .await
+                .is_err());
+            }
         }
-        server.close().await;
     }
+
     #[tokio::test]
     async fn android_sends_to_linux_and_retry_does_not_reinsert() {
         let root = tempfile::tempdir().unwrap();
