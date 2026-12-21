@@ -17,7 +17,6 @@ public final class OrderLabActivity extends Activity {
     static { System.loadLibrary("microcore_android"); }
     private static native String nativeOrder(String directory, int command);
     private TextView status, client, master;
-    private String persisted;
     private boolean lan;
     private String peer, route, local;
     private static native String nativeLanOrder(String directory, String peer, String route, String local, int command);
@@ -40,11 +39,9 @@ public final class OrderLabActivity extends Activity {
         pad(page, 18, 14);
         scroll.addView(page);
 
-        add(page, action("‹  Гермес", this::finish), 0);
-        TextView title = label(this, lan ? "Тестовая заявка · Linux" : "Тестовая заявка", 28, INK, true);
-        title.setAccessibilityHeading(true);
-        add(page, title, 16);
-        add(page, label(this, "Диагностика автомобиля", 17, INK, true), 8);
+        add(page, sectionHeader(this, "Тестовая заявка",
+            lan ? "Гермес · Сопряжённый Linux" : "Гермес · На этом телефоне", this::finish), 0);
+        add(page, label(this, "Учебный пример: диагностика автомобиля", 17, INK, true), 8);
         add(page, label(this, lan ? "Клиент здесь, тестовый мастер подтверждает в терминале Linux."
             : "Две тестовые роли на этом устройстве. Реальный заказ не создаётся.", 14, MUTED, false), 6);
         if (!lan) add(page, action("Проверить с Linux-узлом  ›", () -> startActivity(
@@ -52,10 +49,11 @@ public final class OrderLabActivity extends Activity {
         status = label(this, "", 16, INK, true);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(page, status, 18);
-        client = action("Клиент: отправить заявку", () -> action(1));
+        client = action("Клиент: отправить тестовую заявку", () -> action(1));
         master = action(lan ? "Проверить подтверждение" : "Мастер: принять заявку", () -> action(2));
         add(page, client, 14);
         add(page, master, 8);
+        add(page, action("Обновить статус из журнала", () -> action(0)), 8);
         scroll.setOnApplyWindowInsetsListener((v, insets) -> {
             v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                 insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
@@ -82,6 +80,7 @@ public final class OrderLabActivity extends Activity {
     }
 
     private void action(int command) {
+        if (lan && (local.isEmpty() || !ReconnectPlan.validPeer(peer, route))) return;
         client.setEnabled(false);
         master.setEnabled(false);
         status.setText("Проверяю журнал заявки…");
@@ -92,16 +91,17 @@ public final class OrderLabActivity extends Activity {
             String current = result != null ? result : run(path, 0);
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
-                persisted = current;
-                String label = "accepted".equals(persisted) ? "Мастер принял. Клиент получил подтверждение."
-                    : "waiting".equals(persisted) ? "Заявка ожидает подтверждения мастером."
-                    : "empty".equals(persisted) ? "Заявки пока нет." : "Журнал недоступен.";
-                status.setText(result == null ? label + (lan
-                    ? "\nLinux не подтвердил обмен. Проверь окно в терминале и повтори."
-                    : "\nОбмен не завершён. Можно повторить.") : label);
-                client.setEnabled("empty".equals(persisted) || "waiting".equals(persisted));
-                master.setEnabled("waiting".equals(persisted));
-                client.setText("waiting".equals(persisted) ? "Клиент: повторить передачу" : "Клиент: отправить заявку");
+                OrderLabStatus saved = OrderLabStatus.read(current);
+                String message = saved.caption;
+                if (result == null && saved != OrderLabStatus.ACCEPTED) {
+                    message += lan ? "\nНет подтверждения обмена от Linux. Проверь окно в терминале и повтори."
+                        : "\nОбмен не завершён. Можно повторить.";
+                }
+                status.setText(message);
+                client.setEnabled(saved.canSend);
+                master.setEnabled(saved.canCheck);
+                client.setText(saved == OrderLabStatus.WAITING
+                    ? "Клиент: повторить передачу" : "Клиент: отправить тестовую заявку");
             });
         });
     }
