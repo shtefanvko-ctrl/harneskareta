@@ -16,10 +16,11 @@ import java.util.concurrent.Executors;
 public final class MainActivity extends Activity {
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
     private static native String nativeStatus(String stateDirectory, boolean append);
-    private static native String nativePull(String stateDirectory, String peer, String address);
+    private static native String nativeExchange(String stateDirectory, String peer, String address, boolean sending);
     private TextView status;
     private TextView networkStatus;
     private Button pull;
+    private Button send;
     private EditText peer;
     private EditText address;
     private Button add;
@@ -56,8 +57,12 @@ public final class MainActivity extends Activity {
         networkStatus = new TextView(this);
         pull = new Button(this);
         pull.setText("Получить тестовое событие");
-        pull.setOnClickListener(view -> pullOnce());
+        pull.setOnClickListener(view -> exchange(false));
         column.addView(pull);
+        send = new Button(this);
+        send.setText("Отправить тестовое событие");
+        send.setOnClickListener(view -> exchange(true));
+        column.addView(send);
         column.addView(networkStatus);
 
         ScrollView scroll = new ScrollView(this);
@@ -79,7 +84,7 @@ public final class MainActivity extends Activity {
         return new File(getNoBackupFilesDir(), "genesis-lab").getAbsolutePath();
     }
 
-    private void pullOnce() {
+    private void exchange(boolean sending) {
         String id = peer.getText().toString().trim();
         String route = address.getText().toString().trim();
         if (!id.matches("[0-9a-fA-F]{64}") || route.isEmpty()) {
@@ -89,18 +94,22 @@ public final class MainActivity extends Activity {
         final String dir = stateDirectory();
         add.setEnabled(false);
         pull.setEnabled(false);
+        send.setEnabled(false);
         networkStatus.setText("Подключаюсь к тестовому узлу…");
         WORKER.execute(() -> {
-            final String result = nativePull(dir, id, route);
+            final String result = nativeExchange(dir, id, route, sending);
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) return;
                 if (result == null) {
                     networkStatus.setText("Обмен не подтверждён. Проверь Wi-Fi, адрес и допуск; можно повторить.");
                 } else {
-                    networkStatus.setText("В журнале событий от этого узла: " + result);
+                    networkStatus.setText(sending
+                        ? ("0".equals(result) ? "Уже было сохранено на Linux" : "Linux подтвердил запись: " + result)
+                        : "В журнале событий от этого узла: " + result);
                 }
                 add.setEnabled(true);
                 pull.setEnabled(true);
+                send.setEnabled(true);
             });
         });
     }
@@ -108,6 +117,7 @@ public final class MainActivity extends Activity {
     private void refresh(boolean append) {
         add.setEnabled(false);
         pull.setEnabled(false);
+        send.setEnabled(false);
         status.setText("Проверяю локальный журнал…");
         final String directory = stateDirectory();
         WORKER.execute(() -> {
@@ -129,6 +139,7 @@ public final class MainActivity extends Activity {
                     + "\n\nСохранено событий: " + fields[1]);
                 add.setEnabled(true);
                 pull.setEnabled(true);
+                send.setEnabled(true);
             });
         });
     }

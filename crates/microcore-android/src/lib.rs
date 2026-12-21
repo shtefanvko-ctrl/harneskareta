@@ -109,20 +109,27 @@ mod bridge {
 
     #[allow(unsafe_code)]
     #[no_mangle]
-    pub extern "system" fn Java_org_microcore_genesis_lab_MainActivity_nativePull(
+    pub extern "system" fn Java_org_microcore_genesis_lab_MainActivity_nativeExchange(
         mut env: JNIEnv<'_>,
         _: JClass<'_>,
         directory: JString<'_>,
         peer: JString<'_>,
         address: JString<'_>,
+        send: jboolean,
     ) -> jstring {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let directory: String = env.get_string(&directory).ok()?.into();
             let peer: String = env.get_string(&peer).ok()?.into();
             let address: String = env.get_string(&address).ok()?.into();
-            microcore::lan_trial::pull(Path::new(&directory), &peer, &address)
-                .ok()
-                .map(|count| count.to_string())
+            if send == JNI_TRUE {
+                microcore::lan_trial::send(Path::new(&directory), &peer, &address)
+                    .ok()
+                    .map(|count| count.to_string())
+            } else {
+                microcore::lan_trial::pull(Path::new(&directory), &peer, &address)
+                    .ok()
+                    .map(|count| count.to_string())
+            }
         }));
         match result {
             Ok(Some(status)) => env

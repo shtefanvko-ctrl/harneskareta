@@ -7,7 +7,6 @@ use crate::{
     sync::{Lane, SyncNode},
     transport::failure,
 };
-#[cfg(target_os = "linux")]
 use crate::{model::SchemaVersion, protocol::EntityEvent, sync::ReadPolicy};
 use iroh::{EndpointAddr, EndpointId};
 use std::{
@@ -101,7 +100,6 @@ async fn pull_from(
         .map_or(0, |(last, _)| u128::from(last) + 1))
 }
 
-#[cfg(target_os = "linux")]
 fn trial_source(device: &DeviceIdentity) -> io::Result<(SqliteJournal, Lane)> {
     let lane = Lane {
         author: device.public_key(),
@@ -148,6 +146,84 @@ pub async fn offer_once(state: &Path, address: &str, phone_id: &str) -> io::Resu
     println!(
         "ACK {}",
         sent.map_err(|e| io::Error::other(format!("lab serve: {e:?}")))?
+    );
+    Ok(())
+}
+
+/// Offer one fixed, signed lab event to the explicitly selected Linux receiver.
+pub fn send(state: &Path, peer: &str, address: &str) -> io::Result<usize> {
+    let peer = peer_id(peer)?;
+    let address = ipv4(address)?;
+    let device = DeviceIdentity::load_or_create(state)?;
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(send_to(&device, peer, address))
+}
+
+async fn send_to(
+    device: &DeviceIdentity,
+    peer: EndpointId,
+    address: SocketAddrV4,
+) -> io::Result<usize> {
+    let (journal, lane) = trial_source(device)?;
+    let mut reads = ReadPolicy::default();
+    reads.allow(peer, lane);
+    let mut node = SyncNode::bind_reverse(
+        device,
+        SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 0).into(),
+        peer,
+    )
+    .await?;
+    let result = node
+        .offer_outbound(
+            EndpointAddr::new(peer).with_ip_addr(address.into()),
+            &journal,
+            &reads,
+        )
+        .await;
+    node.close().await;
+    result.map_err(|e| io::Error::other(format!("lab send: {e:?}")))
+}
+
+#[cfg(target_os = "linux")]
+fn receiver_policy(phone: EndpointId) -> io::Result<(Lane, WritePolicy)> {
+    let author = ed25519_dalek::VerifyingKey::from_bytes(phone.as_bytes()).map_err(failure)?;
+    let lane = Lane {
+        author,
+        scope: entity_scope(subject()),
+    };
+    let mut writes = WritePolicy::default();
+    writes.allow(subject(), actor(), author, EventKind::Change);
+    Ok((lane, writes))
+}
+
+#[cfg(target_os = "linux")]
+pub async fn receive_once(state: &Path, address: &str, phone_id: &str) -> io::Result<()> {
+    use std::io::Write;
+    let address = ipv4(address)?;
+    let phone = peer_id(phone_id)?;
+    let device = DeviceIdentity::load_or_create(state)?;
+    let path = state.join("lan-trial-received.sqlite");
+    match std::fs::symlink_metadata(&path) {
+        Ok(meta) if !meta.is_file() => return Err(invalid("lab journal must be a regular file")),
+        Ok(_) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    let mut journal = SqliteJournal::open(path).map_err(failure)?;
+    let (lane, writes) = receiver_policy(phone)?;
+    let mut node = SyncNode::bind_reverse(&device, address.into(), phone).await?;
+    println!("READY {} {address}", node.id());
+    io::stdout().flush()?;
+    let result = node.receive_inbound(&mut journal, &writes, lane).await;
+    node.close().await;
+    println!(
+        "COMMITTED {}",
+        result
+            .map_err(|e| io::Error::other(format!("lab receive: {e:?}")))?
+            .committed
+            .len()
     );
     Ok(())
 }
@@ -205,5 +281,32 @@ mod tests {
             assert_eq!(pulled.unwrap(), 1);
         }
         server.close().await;
+    }
+    #[tokio::test]
+    async fn android_sends_to_linux_and_retry_does_not_reinsert() {
+        let root = tempfile::tempdir().unwrap();
+        let linux = DeviceIdentity::load_or_create(root.path().join("linux")).unwrap();
+        let phone = DeviceIdentity::load_or_create(root.path().join("phone")).unwrap();
+        let phone_id = EndpointId::from_bytes(phone.public_key().as_bytes()).unwrap();
+        let (lane, writes) = receiver_policy(phone_id).unwrap();
+        let path = root.path().join("received.sqlite");
+        let mut receiver = SyncNode::bind_reverse(&linux, "127.0.0.1:0".parse().unwrap(), phone_id)
+            .await
+            .unwrap();
+        let std::net::SocketAddr::V4(route) = receiver.sockets()[0] else {
+            panic!("expected IPv4")
+        };
+        let linux_id = receiver.id();
+        for expected in [1, 0] {
+            let mut journal = SqliteJournal::open(&path).unwrap();
+            let (sent, stored) = tokio::join!(
+                send_to(&phone, linux_id, route),
+                receiver.receive_inbound(&mut journal, &writes, lane)
+            );
+            assert_eq!(sent.unwrap(), expected);
+            assert_eq!(stored.unwrap().committed.len(), expected);
+            assert!(journal.head(&lane.author, &lane.scope).unwrap().is_some());
+        }
+        receiver.close().await;
     }
 }
