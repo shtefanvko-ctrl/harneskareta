@@ -1,0 +1,156 @@
+package org.microcore.genesis.lab;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.text.DateFormat;
+import java.util.Date;
+import static org.microcore.genesis.lab.HomeStyle.*;
+
+public final class CatalogActivity extends Activity {
+    private static final String[] SECTIONS = {CatalogSnapshot.SERVICES, CatalogSnapshot.MASTERS, CatalogSnapshot.STATIONS};
+    private static final String[] LABELS = {"Услуги", "Мастера", "Организации"};
+    private CatalogStore store;
+    private TextView status;
+    private TextView refresh;
+    private LinearLayout cards;
+    private final TextView[] tabs = new TextView[SECTIONS.length];
+    private int selected;
+    private CatalogSnapshot cached;
+    private boolean refreshing;
+    private boolean refreshFailed;
+    private ScrollView scroll;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        store = CatalogStore.get(this);
+        if (state != null) selected = Math.max(0, Math.min(SECTIONS.length - 1, state.getInt("catalog_tab")));
+        getWindow().setStatusBarColor(BACK);
+        getWindow().setNavigationBarColor(BACK);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setBackgroundColor(BACK);
+        pad(body, 18, 12);
+
+        add(body, action("‹  К площадкам", this::finish), 0);
+        TextView title = label(this, "Карета", 30, INK, true);
+        title.setAccessibilityHeading(true);
+        add(body, title, 10);
+        add(body, label(this, "kareta.kz · Публичный каталог", 14, MUTED, false), 2);
+        status = label(this, "Читаю сохранённый каталог…", 13, MUTED, false);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        add(body, status, 10);
+        refresh = action("Обновить каталог", () -> update(true));
+        add(body, refresh, 6);
+
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < tabs.length; i++) {
+            final int tab = i;
+            tabs[i] = action(LABELS[i], () -> {
+                selected = tab;
+                paint();
+                scroll.smoothScrollTo(0, 0);
+            });
+            tabs[i].setGravity(android.view.Gravity.CENTER);
+            LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, -2, 1);
+            if (i > 0) cell.leftMargin = dp(this, 4);
+            nav.addView(tabs[i], cell);
+        }
+        add(body, nav, 12);
+        scroll = new ScrollView(this);
+        cards = new LinearLayout(this);
+        cards.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(cards);
+        body.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        add(body, action("Открыть полный сайт Кареты", () ->
+            startActivity(new Intent(this, PlatformActivity.class).putExtra("domain", CatalogStore.KARETA))), 6);
+        body.setOnApplyWindowInsetsListener((view, insets) -> {
+            view.setPadding(dp(this, 18) + insets.getSystemWindowInsetLeft(),
+                dp(this, 12) + insets.getSystemWindowInsetTop(),
+                dp(this, 18) + insets.getSystemWindowInsetRight(),
+                dp(this, 12) + insets.getSystemWindowInsetBottom());
+            return insets.consumeSystemWindowInsets();
+        });
+        setContentView(body);
+        body.requestApplyInsets();
+        store.read(CatalogStore.KARETA, value -> {
+            if (isFinishing() || isDestroyed()) return;
+            cached = value;
+            update(false);
+        });
+        paint();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putInt("catalog_tab", selected);
+        super.onSaveInstanceState(state);
+    }
+
+    private TextView action(String name, Runnable callback) {
+        TextView view = label(this, name, 14, ACCENT, true);
+        pad(view, 8, 8);
+        view.setMinHeight(dp(this, 44));
+        view.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        view.setFocusable(true);
+        view.setOnClickListener(v -> callback.run());
+        surface(view, PAPER, 12, BORDER, true);
+        return view;
+    }
+
+    private void update(boolean force) {
+        if (refreshing) return;
+        refreshing = true;
+        refreshFailed = false;
+        paint();
+        store.refreshKareta(force, success -> {
+            if (isFinishing() || isDestroyed()) return;
+            refreshing = false;
+            refreshFailed = !success;
+            if (!success) { paint(); return; }
+            store.read(CatalogStore.KARETA, value -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (value != null) cached = value;
+                paint();
+            });
+        });
+    }
+
+    private void paint() {
+        for (int i = 0; i < tabs.length; i++) {
+            boolean active = i == selected;
+            tabs[i].setSelected(active);
+            surface(tabs[i], active ? TINT : PAPER, 12, active ? ACCENT : BORDER, true);
+        }
+        refresh.setEnabled(!refreshing);
+        refresh.setText(refreshing ? "Проверка обновлений…" : "Обновить каталог");
+        cards.removeAllViews();
+        if (cached == null) {
+            status.setText(refreshFailed ? "Нет сохранённого каталога. Подключись к интернету и обнови."
+                : "Первая загрузка каталога…");
+            return;
+        }
+        status.setText((refreshFailed ? "Сеть недоступна или каталог не ответил. " : "")
+            + "Снимок от " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                .format(new Date(cached.fetched)));
+        int shown = 0;
+        for (CatalogSnapshot.Card item : cached.cards) {
+            if (!SECTIONS[selected].equals(item.section)) continue;
+            shown++;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            pad(row, 14, 12);
+            surface(row, PAPER, 14, BORDER, false);
+            add(row, label(this, item.title, 16, INK, true), 0);
+            if (!item.detail.isEmpty()) add(row, label(this, item.detail, 14, MUTED, false), 3);
+            add(cards, row, 8);
+        }
+        if (shown == 0) add(cards, label(this, "В сохранённой подборке пока нет карточек.", 14, MUTED, false), 16);
+    }
+}

@@ -106,7 +106,7 @@ public final class MainActivity extends Activity {
         TextView catalogue = label(this, "Площадки", 23, INK, true);
         catalogue.setAccessibilityHeading(true);
         add(column, catalogue, 24);
-        add(column, label(this, "Публичные сайты и добавленные площадки", 14, MUTED, false), 2);
+        add(column, label(this, "Публичные каталоги и добавленные площадки", 14, MUTED, false), 2);
         platforms = new LinearLayout(this);
         platforms.setOrientation(LinearLayout.VERTICAL);
         add(column, platforms, 2);
@@ -168,6 +168,7 @@ public final class MainActivity extends Activity {
         setContentView(scroll);
         scroll.requestApplyInsets();
         refresh(false);
+        CatalogStore.get(this).refreshKareta(false, null);
     }
 
     private void expandDiagnostics(boolean expanded) {
@@ -243,10 +244,13 @@ public final class MainActivity extends Activity {
         lp.leftMargin = dp(this,12);
         button.addView(labels,lp);
         button.addView(new HomeStyle.Icon(this,"open",MUTED),new LinearLayout.LayoutParams(dp(this,26),dp(this,26)));
-        button.setContentDescription((index < 0 ? domain : SITE_NAMES[index]) + ", открыть сайт");
+        boolean nativeCatalog = CatalogStore.KARETA.equals(domain);
+        button.setContentDescription((index < 0 ? domain : SITE_NAMES[index])
+            + (nativeCatalog ? ", открыть каталог" : ", открыть сайт"));
         button.setFocusable(true);
-        button.setOnClickListener(view ->
-            startActivity(new Intent(this, PlatformActivity.class).putExtra("domain", domain)));
+        button.setOnClickListener(view -> startActivity(nativeCatalog
+            ? new Intent(this, CatalogActivity.class)
+            : new Intent(this, PlatformActivity.class).putExtra("domain", domain)));
         if (removable) button.setOnLongClickListener(view -> {
             new AlertDialog.Builder(this).setTitle("Убрать " + domain + "?")
                 .setNegativeButton("Отмена", null).setPositiveButton("Убрать", (dialog, which) -> {
