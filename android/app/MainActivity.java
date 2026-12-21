@@ -43,6 +43,9 @@ public final class MainActivity extends Activity {
     private LinearLayout platforms;
     private static final int SCAN = 40;
     private static final int CAMERA = 41;
+    private static final int PICK_CONTACT = 42;
+    private LinearLayout menuContent;
+    private AlertDialog menuDialog;
     private static final String[] OPEN_SITES = {"kareta.kz", "vseuslugi.kz", "electric.kz"};
     private Button trust;
     private Button forget;
@@ -75,14 +78,17 @@ public final class MainActivity extends Activity {
         column.setBackgroundColor(BACK);
 
         renderHermes(column);
+        menuContent = new LinearLayout(this);
+        menuContent.setOrientation(LinearLayout.VERTICAL);
+        pad(menuContent, 16, 12);
 
         TextView catalogue = label(this, "Площадки", 23, INK, true);
         catalogue.setAccessibilityHeading(true);
-        add(column, catalogue, 20);
-        add(column, label(this, "Каталоги и добавленные площадки", 14, MUTED, false), 3);
+        add(menuContent, catalogue, 0);
+        add(menuContent, label(this, "Каталоги и добавленные площадки", 14, MUTED, false), 3);
         platforms = new LinearLayout(this);
         platforms.setOrientation(LinearLayout.VERTICAL);
-        add(column, platforms, 4);
+        add(menuContent, platforms, 4);
         renderPlatforms();
 
         LinearLayout connectionCard = new LinearLayout(this);
@@ -95,19 +101,19 @@ public final class MainActivity extends Activity {
         add(connectionCard, connectionTitle, 8);
         autoStatus = label(this, "Для сопряжения отсканируй QR приглашения.", 13, MUTED, false);
         add(connectionCard, autoStatus, 3);
-        add(column, connectionCard, 14);
+        add(menuContent, connectionCard, 14);
 
         diagnosticToggle = label(this, "Диагностика  ▾", 15, ACCENT, true);
         pad(diagnosticToggle, 14, 14);
         surface(diagnosticToggle, PAPER, 14, BORDER, true);
         diagnosticToggle.setMinHeight(dp(this,48));
         diagnosticToggle.setOnClickListener(view -> expandDiagnostics(diagnostics.getVisibility() != View.VISIBLE));
-        add(column, diagnosticToggle, 20);
+        add(menuContent, diagnosticToggle, 12);
         diagnostics = new LinearLayout(this);
         diagnostics.setOrientation(LinearLayout.VERTICAL);
         pad(diagnostics, 14, 12);
         surface(diagnostics, PAPER, 14, BORDER, false);
-        add(column, diagnostics, 8);
+        add(menuContent, diagnostics, 8);
         diagnostics.setVisibility(View.GONE);
 
         status = new TextView(this);
@@ -154,6 +160,14 @@ public final class MainActivity extends Activity {
         scroll.requestApplyInsets();
         refresh(false);
         CatalogStore.get(this).refreshKareta(false, null);
+        if (!getPreferences(MODE_PRIVATE).getBoolean("access_explained", false)) {
+            AlertDialog explanation = new AlertDialog.Builder(this).setTitle("Доступы Гермеса")
+                .setMessage("Камеру Android предложит разрешить при сканировании QR. В «Контактах» ты выбираешь один номер. Геолокация для карты не нужна.")
+                .setPositiveButton("Понятно", null).create();
+            explanation.setOnDismissListener(dialog ->
+                getPreferences(MODE_PRIVATE).edit().putBoolean("access_explained", true).apply());
+            explanation.show();
+        }
     }
 
     private void renderHermes(LinearLayout column) {
@@ -173,6 +187,14 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams name = new LinearLayout.LayoutParams(0, -2, 1f);
         name.leftMargin = dp(this, 12);
         masthead.addView(wordmark, name);
+        LinearLayout burger = new LinearLayout(this);
+        burger.setGravity(Gravity.CENTER);
+        burger.setContentDescription("Меню: площадки и связь");
+        burger.setFocusable(true);
+        surface(burger, PAPER, 13, BORDER, true);
+        burger.addView(new HomeStyle.Icon(this, "menu", ACCENT), new LinearLayout.LayoutParams(dp(this, 28), dp(this, 28)));
+        burger.setOnClickListener(view -> openMenu());
+        masthead.addView(burger, new LinearLayout.LayoutParams(dp(this, 48), dp(this, 48)));
         add(column, masthead, 0);
 
         LinearLayout hero = new LinearLayout(this);
@@ -197,6 +219,13 @@ public final class MainActivity extends Activity {
         actions.addView(hermesAction("qr", "QR", true, this::startScan), tileParams(true));
         add(hero, actions, 10);
         add(column, hero, 15);
+        addMap(column);
+        LinearLayout community = new LinearLayout(this);
+        community.addView(hermesAction("chat", "Сообщества", false, () -> startActivity(
+            new Intent(this, PlatformActivity.class).putExtra("domain", CatalogStore.KARETA)
+                .putExtra("section", "community"))), tileParams(false));
+        community.addView(hermesAction("contact", "Контакты", false, this::chooseContact), tileParams(true));
+        add(column, community, 10);
 
         TextView heading = label(this, "Мой мир", 23, INK, true);
         heading.setAccessibilityHeading(true);
@@ -209,6 +238,79 @@ public final class MainActivity extends Activity {
         subjects.addView(hermesAction("chip", "Устройства", false,
             () -> startActivity(new Intent(this, PlatformActivity.class).putExtra("domain", OPEN_SITES[2]))), tileParams(true));
         add(column, subjects, 8);
+    }
+
+    private void addMap(LinearLayout column) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        pad(card, 11, 9);
+        surface(card, PAPER, 18, BORDER, false);
+        add(card, label(this, "Карта · Усть-Каменогорск", 17, INK, true), 0);
+        android.widget.ImageView preview = new android.widget.ImageView(this);
+        preview.setImageBitmap(CityMapActivity.bitmap(this));
+        preview.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        preview.setContentDescription("Увеличить карту Усть-Каменогорска");
+        preview.setFocusable(true);
+        preview.setOnClickListener(view -> openMap(false));
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, dp(this, 148));
+        size.topMargin = dp(this, 6);
+        card.addView(preview, size);
+        TextView attribution = label(this, "© OpenStreetMap contributors", 11, MUTED, false);
+        attribution.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        attribution.setMinHeight(dp(this, 44));
+        attribution.setOnClickListener(view -> CityMapActivity.source(this));
+        attribution.setFocusable(true);
+        add(card, attribution, 0);
+        LinearLayout actions = new LinearLayout(this);
+        actions.addView(hermesAction("pin", "Открыть карту", false, () -> openMap(false)), tileParams(false));
+        actions.addView(hermesAction("route", "Маршрут", false, () -> openMap(true)), tileParams(true));
+        add(card, actions, 0);
+        add(column, card, 12);
+    }
+
+    private void openMap(boolean route) {
+        startActivity(new Intent(this, CityMapActivity.class).putExtra("pick_destination", route));
+    }
+
+    private void openMenu() {
+        if (menuDialog != null && menuDialog.isShowing()) return;
+        ScrollView viewport = new ScrollView(this);
+        viewport.addView(menuContent);
+        menuDialog = new AlertDialog.Builder(this).setTitle("Меню Гермеса")
+            .setView(viewport).setPositiveButton("Готово", null).create();
+        menuDialog.setOnDismissListener(dialog -> {
+            viewport.removeView(menuContent);
+            menuDialog = null;
+        });
+        menuDialog.show();
+    }
+
+    private void chooseContact() {
+        Intent select = new Intent(Intent.ACTION_PICK);
+        select.setType(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE);
+        try { startActivityForResult(select, PICK_CONTACT); }
+        catch (android.content.ActivityNotFoundException ex) {
+            Toast.makeText(this, "Не найден системный выбор контактов.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void chosenContact(Intent data) {
+        android.net.Uri uri = data == null ? null : data.getData();
+        if (uri == null || !"content".equals(uri.getScheme())
+                || !android.provider.ContactsContract.AUTHORITY.equals(uri.getAuthority())) return;
+        String nameKey = android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME;
+        String numberKey = android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER;
+        try (android.database.Cursor row = getContentResolver().query(uri, new String[]{nameKey, numberKey}, null, null, null)) {
+            if (row == null || !row.moveToFirst()) return;
+            String name = row.getString(0);
+            String number = row.getString(1);
+            if (number == null || number.trim().isEmpty()) return;
+            new AlertDialog.Builder(this).setTitle(name == null || name.isEmpty() ? "Выбранный контакт" : name)
+                .setMessage(number + "\n\nКонтакт не сохранён в Гермесе и никуда не отправлен.")
+                .setPositiveButton("Закрыть", null).show();
+        } catch (RuntimeException failure) {
+            Toast.makeText(this, "Нет доступа к выбранному номеру.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private LinearLayout.LayoutParams tileParams(boolean gutter) {
@@ -331,9 +433,11 @@ public final class MainActivity extends Activity {
         button.setContentDescription((index < 0 ? domain : SITE_NAMES[index])
             + (nativeCatalog ? ", открыть каталог" : ", открыть сайт"));
         button.setFocusable(true);
-        button.setOnClickListener(view -> startActivity(nativeCatalog
-            ? new Intent(this, CatalogActivity.class)
-            : new Intent(this, PlatformActivity.class).putExtra("domain", domain)));
+        button.setOnClickListener(view -> {
+            if (menuDialog != null) menuDialog.dismiss();
+            startActivity(nativeCatalog ? new Intent(this, CatalogActivity.class)
+                : new Intent(this, PlatformActivity.class).putExtra("domain", domain));
+        });
         if (removable) button.setOnLongClickListener(view -> {
             new AlertDialog.Builder(this).setTitle("Убрать " + domain + "?")
                 .setNegativeButton("Отмена", null).setPositiveButton("Убрать", (dialog, which) -> {
@@ -362,6 +466,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == PICK_CONTACT) { if (result == RESULT_OK) chosenContact(data); return; }
         if (code != SCAN || result != RESULT_OK) return;
         QrInvite invite = QrInvite.parse(data == null ? null : data.getStringExtra("qr"));
         if (invite == null) {
