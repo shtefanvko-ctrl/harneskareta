@@ -2,6 +2,8 @@ package org.microcore.genesis.lab;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -16,7 +18,11 @@ public final class OrderLabActivity extends Activity {
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
     static { System.loadLibrary("microcore_android"); }
     private static native String nativeOrder(String directory, int command);
-    private TextView status, client, master;
+    private TextView status, client, master, refresh;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final OrderStatusRetry retries = new OrderStatusRetry();
+    private final Runnable pullAck = () -> action(OrderStatusRetry.PULL_ACK, true);
+    private boolean visible, busy;
     private boolean lan;
     private String peer, route, local;
     private static native String nativeLanOrder(String directory, String peer, String route, String local, int command);
@@ -53,7 +59,8 @@ public final class OrderLabActivity extends Activity {
         master = action(lan ? "Проверить подтверждение" : "Мастер: принять заявку", () -> action(2));
         add(page, client, 14);
         add(page, master, 8);
-        add(page, action("Обновить статус из журнала", () -> action(0)), 8);
+        refresh = action("Обновить статус из журнала", () -> action(0));
+        add(page, refresh, 8);
         scroll.setOnApplyWindowInsetsListener((v, insets) -> {
             v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                 insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
@@ -65,7 +72,28 @@ public final class OrderLabActivity extends Activity {
             status.setText("Сначала подтверди Linux-узел через QR в Карете.");
             client.setEnabled(false);
             master.setEnabled(false);
-        } else action(0);
+            refresh.setEnabled(false);
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        visible = true;
+        retries.reset();
+        action(0);
+    }
+
+    @Override protected void onPause() {
+        visible = false;
+        ui.removeCallbacks(pullAck);
+        super.onPause();
+    }
+
+    private boolean stillPaired() {
+        if (!lan || local.isEmpty() || !ReconnectPlan.validPeer(peer, route)) return false;
+        android.content.SharedPreferences trust = getSharedPreferences("lab-trust", MODE_PRIVATE);
+        return peer.equals(trust.getString("peer", "")) && route.equals(trust.getString("route", ""))
+            && local.equals(trust.getString("local", ""));
     }
 
     private TextView action(String caption, Runnable run) {
@@ -79,10 +107,16 @@ public final class OrderLabActivity extends Activity {
         return text;
     }
 
-    private void action(int command) {
-        if (lan && (local.isEmpty() || !ReconnectPlan.validPeer(peer, route))) return;
+    private void action(int command) { action(command, false); }
+
+    private void action(int command, boolean automatic) {
+        if (!visible || busy || (lan && !stillPaired())) return;
+        ui.removeCallbacks(pullAck);
+        if (!automatic) retries.reset();
+        busy = true;
         client.setEnabled(false);
         master.setEnabled(false);
+        refresh.setEnabled(false);
         status.setText("Проверяю журнал заявки…");
         String path = new File(getNoBackupFilesDir(), lan ? "genesis-lab" : "genesis-order-lab").getAbsolutePath();
         WORK.execute(() -> {
@@ -90,16 +124,24 @@ public final class OrderLabActivity extends Activity {
             // Recover the actual committed client status after a transport error.
             String current = result != null ? result : run(path, 0);
             runOnUiThread(() -> {
+                busy = false;
                 if (isFinishing() || isDestroyed()) return;
+                refresh.setEnabled(!lan || stillPaired());
                 OrderLabStatus saved = OrderLabStatus.read(current);
                 String message = saved.caption;
                 if (result == null && saved != OrderLabStatus.ACCEPTED) {
                     message += lan ? "\nНет подтверждения обмена от Linux. Проверь окно в терминале и повтори."
                         : "\nОбмен не завершён. Можно повторить.";
                 }
+                boolean canUse = !lan || stillPaired();
+                int delay = retries.takeDelay(visible, lan && canUse, saved);
+                if (delay >= 0) {
+                    message += "\nПроверю подтверждение ещё раз, пока открыт этот экран.";
+                    ui.postDelayed(pullAck, delay);
+                }
                 status.setText(message);
-                client.setEnabled(saved.canSend);
-                master.setEnabled(saved.canCheck);
+                client.setEnabled(canUse && saved.canSend);
+                master.setEnabled(canUse && saved.canCheck);
                 client.setText(saved == OrderLabStatus.WAITING
                     ? "Клиент: повторить передачу" : "Клиент: отправить тестовую заявку");
             });
