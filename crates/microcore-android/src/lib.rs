@@ -251,7 +251,7 @@ mod bridge {
             microcore::lan_order::recover_ack_route(Path::new(&directory), &peer, &old, &local).ok()
         }));
         match result {
-            Ok(Some(route)) => env
+            Ok(Some((route, _status))) => env
                 .new_string(route)
                 .map_or(ptr::null_mut(), JString::into_raw),
             _ => ptr::null_mut(),

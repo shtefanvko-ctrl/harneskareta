@@ -23,6 +23,30 @@ fn failure<E: std::fmt::Debug>(e: E) -> io::Error {
     io::Error::other(format!("{e:?}"))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Decision {
+    Accepted,
+    Declined,
+}
+
+impl Decision {
+    fn status(self) -> &'static str {
+        match self {
+            Self::Accepted => "accepted",
+            Self::Declined => "declined",
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn parse_operator_input(answer: &str) -> Option<Self> {
+        match answer.trim() {
+            "yes" => Some(Self::Accepted),
+            "decline" => Some(Self::Declined),
+            _ => None,
+        }
+    }
+}
+
 struct PairOrder {
     subject: EntityRef,
     client: EndpointId,
@@ -66,6 +90,21 @@ impl PairOrder {
                 b"lan-lab/v1:diagnostic".to_vec()
             },
         }
+    }
+
+    fn decision_payload(&self, request: [u8; 32], decision: Decision) -> EntityEvent {
+        let mut event = self.payload(Some(request));
+        if decision == Decision::Declined {
+            event.schema = SchemaVersion::new(2).unwrap();
+            event.body = b"lan-lab/v2:declined".to_vec();
+        }
+        event
+    }
+
+    fn classify_decision(&self, request: [u8; 32], event: &Event) -> Option<Decision> {
+        [Decision::Accepted, Decision::Declined]
+            .into_iter()
+            .find(|&decision| validate(event, &self.decision_payload(request, decision)))
     }
 
     fn lane(&self, accepted: bool) -> Result<Lane> {
@@ -134,12 +173,12 @@ impl PairOrder {
         let Some(request) = self.request(db)? else {
             return Ok("empty");
         };
-        let approval = OrderLab::first(db, self.lane(true)?)?;
-        match approval {
-            None => Ok("waiting"),
-            Some(e) if validate(&e, &self.payload(Some(request.id()))) => Ok("accepted"),
-            _ => Err(io::Error::other("invalid paired lab approval").into()),
-        }
+        let Some(event) = OrderLab::first(db, self.lane(true)?)? else {
+            return Ok("waiting");
+        };
+        self.classify_decision(request.id(), &event)
+            .map(Decision::status)
+            .ok_or_else(|| io::Error::other("invalid paired lab decision").into())
     }
 }
 
@@ -254,7 +293,7 @@ pub fn recover_ack_route(
     master: &str,
     old: &str,
     expected_local: &str,
-) -> Result<String> {
+) -> Result<(String, &'static str)> {
     let device = DeviceIdentity::load_or_create(state)?;
     let local = endpoint(&device)?;
     if local != peer_id(expected_local)? {
@@ -272,10 +311,11 @@ pub fn recover_ack_route(
         .build()?
         .block_on(async {
             let next = lab_discovery::resolve_for(ORDER_SERVICE, local, master, old).await?;
-            if client_action(&order, &device, &mut db, next.into(), 2).await? != "accepted" {
-                return Err(io::Error::other("acknowledgment not saved").into());
+            let status = client_action(&order, &device, &mut db, next.into(), 2).await?;
+            if !matches!(status, "accepted" | "declined") {
+                return Err(io::Error::other("decision not saved").into());
             }
-            Ok(next.to_string())
+            Ok((next.to_string(), status))
         })
 }
 
@@ -317,13 +357,19 @@ async fn client_action(
             if db.lab_prepared(&request.id())? {
                 return Err(io::Error::other("submit the prepared test request first").into());
             }
+            let request_id = request.id();
             let mut node = SyncNode::bind(device, bind, vec![order.master], None).await?;
             let result = node
-                .pull_once(
+                .pull_once_checked(
                     remote,
                     db,
-                    &order.writes(Some(request.id()))?,
+                    &order.writes(Some(request_id))?,
                     order.lane(true)?,
+                    |events| match events {
+                        [] => true, // already caught up or no decision yet
+                        [event] => order.classify_decision(request_id, event).is_some(),
+                        _ => false,
+                    },
                 )
                 .await;
             node.close().await;
@@ -378,17 +424,22 @@ pub async fn master_window(state: &Path, address: &str, receipt_only: bool) -> R
     let request = order
         .request(&db)?
         .ok_or_else(|| io::Error::other("request not saved"))?;
-    if order.status(&db)? != "accepted" {
-        println!("Тестовая заявка получена. Принять от имени тестового мастера? [yes/no]");
+    if order.status(&db)? == "waiting" {
+        println!("Тестовая заявка получена: yes — принять, decline — отклонить, Enter — оставить без решения.");
         io::stdout().flush()?;
         let mut answer = String::new();
         io::stdin().lock().take(16).read_line(&mut answer)?;
-        if answer.trim() != "yes" {
-            println!("Не подтверждено; заявка сохранена.");
+        let Some(decision) = Decision::parse_operator_input(&answer) else {
+            println!("Решение не выбрано; заявка сохранена.");
             return Ok(());
-        }
-        ensure_event(&device, &mut db, &order.payload(Some(request.id())))?;
+        };
+        ensure_event(
+            &device,
+            &mut db,
+            &order.decision_payload(request.id(), decision),
+        )?;
     }
+    println!("ORDER DECISION {}", order.status(&db)?);
     let mut node = SyncNode::bind(&device, bind, vec![client], None).await?;
     let mut reads = ReadPolicy::default();
     reads.allow(client, order.lane(true)?);
@@ -481,6 +532,66 @@ mod tests {
             "delivered"
         );
         assert_eq!(writer.replay().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn decline_requires_explicit_choice_and_the_exact_request() {
+        assert!(Decision::parse_operator_input("no").is_none());
+        assert!(Decision::parse_operator_input("").is_none());
+        assert!(Decision::parse_operator_input("decline extra").is_none());
+        assert!(Decision::parse_operator_input("decline") == Some(Decision::Declined));
+        let tmp = tempfile::tempdir().unwrap();
+        let state = tmp.path().join("phone");
+        let c = DeviceIdentity::load_or_create(&state).unwrap();
+        let m = DeviceIdentity::load_or_create(tmp.path().join("master")).unwrap();
+        let order = PairOrder::new(endpoint(&c).unwrap(), endpoint(&m).unwrap()).unwrap();
+        let mut phone = SqliteJournal::open(state.join(CLIENT_JOURNAL)).unwrap();
+        ensure_event(&c, &mut phone, &order.payload(None)).unwrap();
+        let request = order.request(&phone).unwrap().unwrap();
+        let decline = order.decision_payload(request.id(), Decision::Declined);
+        let mut master = SqliteJournal::open(tmp.path().join("decision.sqlite")).unwrap();
+        let mut unrelated = SqliteJournal::open(tmp.path().join("unrelated.sqlite")).unwrap();
+        ensure_event(&m, &mut master, &decline).unwrap();
+        ensure_event(&m, &mut master, &decline).unwrap();
+        assert!(ensure_event(&m, &mut master, &order.payload(Some(request.id()))).is_err());
+        ensure_event(
+            &m,
+            &mut unrelated,
+            &order.decision_payload([7; 32], Decision::Declined),
+        )
+        .unwrap();
+        assert_eq!(master.replay().unwrap().len(), 1);
+        let bind = "127.0.0.1:0".parse().unwrap();
+        let mut send = SyncNode::bind(&m, bind, vec![order.client], None)
+            .await
+            .unwrap();
+        let route = send.sockets().into_iter().find(|s| s.is_ipv4()).unwrap();
+        let mut reads = ReadPolicy::default();
+        reads.allow(order.client, order.lane(true).unwrap());
+        let (wrong, _) = tokio::join!(
+            client_action(&order, &c, &mut phone, route, 2),
+            send.serve_once(&unrelated, &reads)
+        );
+        assert!(wrong.is_err());
+        assert_eq!(order.client_status(&phone).unwrap(), "local");
+        assert_eq!(phone.replay().unwrap().len(), 1);
+        for n in [1, 0] {
+            let (got, sent) = tokio::join!(
+                client_action(&order, &c, &mut phone, route, 2),
+                send.serve_once(&master, &reads)
+            );
+            assert_eq!(got.unwrap(), "declined");
+            assert_eq!(sent.unwrap(), n);
+        }
+        drop(phone);
+        let hex = |id: EndpointId| -> String {
+            id.as_bytes().iter().map(|b| format!("{b:02x}")).collect()
+        };
+        assert_eq!(
+            saved_status(&state, &hex(order.master), &hex(order.client)).unwrap(),
+            "declined"
+        );
+        send.close().await;
     }
 
     #[tokio::test]

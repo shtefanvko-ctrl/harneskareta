@@ -9,6 +9,7 @@ enum OrderLabStatus {
         "Попытка передачи была. Linux ещё не подтвердил получение."),
     DELIVERED("Linux подтвердил получение. Решение мастера ещё не получено.", false, true),
     ACCEPTED("Тестовый мастер принял заявку. Подтверждение получено.", false, false),
+    DECLINED("Тестовый мастер отклонил заявку. Решение сохранено.", false, false),
     UNAVAILABLE("Статус тестовой заявки недоступен.", false, false);
 
     final String caption;
@@ -28,8 +29,10 @@ enum OrderLabStatus {
     }
 
     boolean showsAttempt() {
-        return this == LOCAL || this == DELIVERED || this == ACCEPTED;
+        return this == LOCAL || this == DELIVERED || isDecision();
     }
+
+    boolean isDecision() { return this == ACCEPTED || this == DECLINED; }
 
     String homeCaption() {
         switch (this) {
@@ -38,6 +41,7 @@ enum OrderLabStatus {
             case LOCAL: return "На телефоне · доставка не подтверждена";
             case DELIVERED: return "Доставлена на Linux · ждёт мастера";
             case ACCEPTED: return "Мастер подтвердил · сохранено на устройстве";
+            case DECLINED: return "Мастер отклонил · сохранено на устройстве";
             default: return null;
         }
     }
@@ -49,6 +53,7 @@ enum OrderLabStatus {
         if ("local".equals(status)) return LOCAL;
         if ("delivered".equals(status)) return DELIVERED;
         if ("accepted".equals(status)) return ACCEPTED;
+        if ("declined".equals(status)) return DECLINED;
         return UNAVAILABLE;
     }
 }

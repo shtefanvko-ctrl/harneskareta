@@ -128,7 +128,7 @@ impl SyncNode {
         lane: Lane,
     ) -> Result<PullResult, SyncError> {
         let conn = self.0.accept_authorized().await?;
-        Self::receive_page(conn, journal, writes, lane).await
+        Self::receive_page(conn, journal, writes, lane, |_| true).await
     }
 
     pub fn id(&self) -> EndpointId {
@@ -202,8 +202,21 @@ impl SyncNode {
         writes: &WritePolicy,
         lane: Lane,
     ) -> Result<PullResult, SyncError> {
+        self.pull_once_checked(route, journal, writes, lane, |_| true)
+            .await
+    }
+
+    /// Apply a local application-level check before persisting or acknowledging.
+    pub(crate) async fn pull_once_checked(
+        &mut self,
+        route: EndpointAddr,
+        journal: &mut SqliteJournal,
+        writes: &WritePolicy,
+        lane: Lane,
+        validate_events: impl FnOnce(&[Event]) -> bool,
+    ) -> Result<PullResult, SyncError> {
         let conn = self.0.connect_authorized(route, ALPN).await?;
-        Self::receive_page(conn, journal, writes, lane).await
+        Self::receive_page(conn, journal, writes, lane, validate_events).await
     }
 
     async fn receive_page(
@@ -211,6 +224,7 @@ impl SyncNode {
         journal: &mut SqliteJournal,
         writes: &WritePolicy,
         lane: Lane,
+        validate_events: impl FnOnce(&[Event]) -> bool,
     ) -> Result<PullResult, SyncError> {
         let local = journal.head(&lane.author, &lane.scope)?;
         let result = timeout(EXCHANGE_TIMEOUT, async {
@@ -228,6 +242,9 @@ impl SyncNode {
                 }
             };
             let more = validate_page(lane, local, head, &events)?;
+            if !validate_events(&events) {
+                return Err(SyncError::Forbidden);
+            }
             let committed = writes
                 .ingest_batch(journal, &events)
                 .map_err(SyncError::Ingest)?;

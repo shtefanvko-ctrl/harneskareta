@@ -56,7 +56,7 @@ public final class OrderLabActivity extends Activity {
         add(page, sectionHeader(this, "Тестовая заявка",
             lan ? "Карета · Сопряжённый Linux" : "Карета · На этом телефоне", this::finish), 0);
         add(page, label(this, "Учебный пример: диагностика автомобиля", 17, INK, true), 8);
-        add(page, label(this, lan ? "Клиент здесь, тестовый мастер подтверждает в терминале Linux."
+        add(page, label(this, lan ? "Клиент здесь, тестовый мастер отвечает в терминале Linux."
             : "Две тестовые роли на этом устройстве. Реальный заказ не создаётся.", 14, MUTED, false), 6);
         if (!lan) add(page, action("Проверить с Linux-узлом  ›", () -> startActivity(
             new android.content.Intent(this, OrderLabActivity.class).putExtra("lan", true))), 10);
@@ -152,7 +152,7 @@ public final class OrderLabActivity extends Activity {
             }
             final String next = found != null && !oldRoute.equals(found)
                 && ReconnectPlan.validPeer(peer, found) ? found : null;
-            final String result = next != null ? "accepted" : direct;
+            final String result = found != null ? run(path, 0) : direct;
             // Recover the actual committed client status after a transport error.
             String current = result != null ? result : run(path, 0);
             OrderLabStatus saved = OrderLabStatus.read(current);
@@ -178,7 +178,7 @@ public final class OrderLabActivity extends Activity {
                     String time = android.text.format.DateFormat.getTimeFormat(this).format(when);
                     message = saved.attemptCaption + "\nПоследняя попытка: " + date + ", " + time;
                 }
-                if (result == null && saved != OrderLabStatus.ACCEPTED) {
+                if (result == null && !saved.isDecision()) {
                     if (!lan) message += "\nОбмен не завершён. Можно повторить.";
                     else if (command == SAVE_LOCAL) message += "\nНе удалось сохранить учебную заявку.";
                     else if (command == DISCARD_LOCAL) message += "\nНе удалось удалить заявку. Удалять можно только неотправленные.";

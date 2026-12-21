@@ -89,10 +89,10 @@ printf 'PASS: isolated mDNS → same authenticated ID → new IP → no duplicat
 stop_server
 (umask 077; printf '%s' "$phone_id" > "$lab/server/lab-paired-peer")
 start_order() {
-    local address=$1 marker=$2 i
+    local address=$1 marker=$2 answer=${3-yes} i
     : > "$lab/server.log"
     ip netns exec "$server" "$bin" lab-order-master "$lab/server" "$address:9933" \
-        <<< yes > "$lab/server.log" 2>&1 &
+        <<< "$answer" > "$lab/server.log" 2>&1 &
     daemon=$!
     for ((i=0;i<80;i++)); do
         if grep -q "^ORDER $marker " "$lab/server.log"; then return 0; fi
@@ -143,3 +143,24 @@ start_order 10.231.87.5 READY
 wait "$daemon"; daemon=
 grep -Fx 'ORDER ACK 0' "$lab/server.log"
 printf 'PASS: synthetic order survives master IP change; durable acceptance, duplicate pull commits zero\n'
+
+# A different synthetic client starts with no decision. Enter isn't a refusal.
+decline_id="$("$bin" id "$lab/phone-decline")"
+(umask 077; printf '%s' "$decline_id" > "$lab/server/lab-paired-peer")
+start_order 10.231.87.5 RECEIVING ""
+[[ "$(timeout 20s ip netns exec "$phone" "$bin" lab-order-client "$lab/phone-decline" "$server_id" 10.231.87.5:9933 send)" == "ORDER STATUS delivered" ]]
+wait "$daemon"; daemon=
+grep -Fx 'Решение не выбрано; заявка сохранена.' "$lab/server.log"
+start_order 10.231.87.5 READY decline
+grep -Fx 'ORDER DECISION declined' "$lab/server.log"
+[[ "$(timeout 20s ip netns exec "$phone" "$bin" lab-order-client "$lab/phone-decline" "$server_id" 10.231.87.5:9933 check)" == "ORDER STATUS declined" ]]
+wait "$daemon"; daemon=
+grep -Fx 'ORDER ACK 1' "$lab/server.log"
+[[ "$("$bin" lab-order-client "$lab/phone-decline" "$server_id" 10.231.87.5:9933 status)" == "ORDER STATUS declined" ]]
+# Restart with a contradictory input: an existing decision is only re-served.
+start_order 10.231.87.5 READY yes
+grep -Fx 'ORDER DECISION declined' "$lab/server.log"
+[[ "$(timeout 20s ip netns exec "$phone" "$bin" lab-order-client "$lab/phone-decline" "$server_id" 10.231.87.5:9933 check)" == "ORDER STATUS declined" ]]
+wait "$daemon"; daemon=
+grep -Fx 'ORDER ACK 0' "$lab/server.log"
+echo 'PASS: explicit decline, read after restart, first decision preserved'
