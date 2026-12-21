@@ -187,7 +187,11 @@ impl SqliteJournal {
 
     /// Claim the existing request before attempting any network transfer.
     /// A stale Android send must not recreate a discarded event.
-    pub(crate) fn claim_lab_send(&mut self, id: &[u8; 32]) -> Result<bool, StorageError> {
+    pub(crate) fn claim_lab_send(
+        &mut self,
+        id: &[u8; 32],
+        attempted_at_ms: Option<i64>,
+    ) -> Result<bool, StorageError> {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -199,8 +203,40 @@ impl SqliteJournal {
         if exists && Self::has_prepared_table_in(&tx)? {
             tx.execute("DELETE FROM lab_prepared WHERE id = ?1", [id.as_slice()])?;
         }
+        if exists {
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS lab_send_attempt (
+                    id BLOB PRIMARY KEY CHECK(length(id) = 32) REFERENCES events(id),
+                    attempted_at_ms INTEGER CHECK(attempted_at_ms > 0)
+                 ) STRICT;",
+            )?;
+            tx.execute(
+                "INSERT INTO lab_send_attempt(id, attempted_at_ms) VALUES (?1, ?2)
+                 ON CONFLICT(id) DO UPDATE SET attempted_at_ms = excluded.attempted_at_ms",
+                params![id.as_slice(), attempted_at_ms],
+            )?;
+        }
         tx.commit()?;
         Ok(exists)
+    }
+
+    pub(crate) fn lab_attempt_ms(&self, id: &[u8; 32]) -> Result<Option<i64>, StorageError> {
+        let exists: bool = self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'lab_send_attempt')",
+            [], |row| row.get(0),
+        )?;
+        if !exists {
+            return Ok(None);
+        }
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT attempted_at_ms FROM lab_send_attempt WHERE id = ?1",
+                [id.as_slice()],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .optional()?
+            .flatten())
     }
 
     /// Delete only the unshared initial event of this dedicated lab scope.

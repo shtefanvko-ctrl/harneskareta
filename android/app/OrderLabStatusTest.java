@@ -19,6 +19,11 @@ final class OrderLabStatusTest {
         check(OrderLabStatus.read("delivered") != OrderLabStatus.ACCEPTED);
         check(OrderLabStatus.read("prepared").canSend && !OrderLabStatus.read("prepared").canCheck);
         check(OrderLabStatus.read("prepared").homeCaption().contains("только на телефоне"));
+        check(!OrderLabStatus.PREPARED.showsAttempt() && !OrderLabStatus.EMPTY.showsAttempt());
+        check(OrderLabStatus.LOCAL.showsAttempt() && OrderLabStatus.DELIVERED.showsAttempt());
+        check(OrderLabStatus.LOCAL.attemptCaption.startsWith("Попытка передачи была"));
+        check(OrderLabStatus.DELIVERED.attemptCaption.startsWith("Linux подтвердил"));
+        check(OrderLabStatus.ACCEPTED.attemptCaption.startsWith("Тестовый мастер принял"));
         System.out.println("OrderLabStatusTest passed");
     }
 
