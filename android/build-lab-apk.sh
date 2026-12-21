@@ -65,7 +65,7 @@ if [[ -e "$brand/kareta_logo_full.png" || -e "$brand/kareta_logo_icon.png" || ${
     mkdir -p "$work/brand-res/drawable-nodpi"
     cp "$brand/"kareta_logo_{full,icon}.png "$work/brand-res/drawable-nodpi/"
     "$tools/aapt2" compile --dir "$work/brand-res" -o "$work/brand.zip"
-    sed 's/<application android:label=/<application android:icon="@drawable\/kareta_logo_icon" android:label=/' "$manifest" > "$work/manifest.xml"
+    sed 's|<application android:label=|<application android:icon="@drawable/kareta_logo_icon" android:label=|' "$manifest" > "$work/manifest.xml"
     manifest="$work/manifest.xml"
     res=(-R "$work/brand.zip")
 fi
