@@ -5,6 +5,7 @@ import org.json.JSONObject;
 
 /** Local preview only. Never passed to a network or order transport. */
 final class ServiceDraft {
+    static final String SOURCE = "kareta.kz";
     final String id;
     final String title;
     final PartOfDay preferredTime;
@@ -48,11 +49,16 @@ final class ServiceDraft {
             ? null : valid(card.id, card.title);
     }
 
+    // The draft can only point to a saved service from its original source.
+    static CatalogSnapshot.Card linkedCard(String source, String id, CatalogSnapshot snapshot) {
+        return SOURCE.equals(source) && snapshot != null ? snapshot.find(CatalogSnapshot.SERVICES, id) : null;
+    }
+
     static ServiceDraft read(String raw) {
         if (raw == null || raw.isEmpty() || raw.length() > 4096) return null;
         try {
             JSONObject object = new JSONObject(raw);
-            if (object.getInt("version") != 1 || !"kareta.kz".equals(object.getString("source"))) return null;
+            if (object.getInt("version") != 1 || !SOURCE.equals(object.getString("source"))) return null;
             ServiceDraft draft = valid(object.getString("id"), object.getString("title"));
             return draft == null ? null : draft.withPreferredTime(PartOfDay.fromStored(object.opt("preferred_time")));
         } catch (JSONException malformed) {
@@ -62,7 +68,7 @@ final class ServiceDraft {
 
     String encode() {
         try {
-            JSONObject json = new JSONObject().put("version", 1).put("source", "kareta.kz")
+            JSONObject json = new JSONObject().put("version", 1).put("source", SOURCE)
                 .put("id", id).put("title", title);
             if (preferredTime != PartOfDay.NONE) json.put("preferred_time", preferredTime.code);
             return json.toString();

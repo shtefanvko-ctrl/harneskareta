@@ -88,6 +88,8 @@ public final class ServiceDraftActivity extends Activity {
                 add(stage, label(this, "Есть другой сохранённый черновик.", 14, MUTED, false), 8);
             }
         } else {
+            add(stage, button("Открыть карточку услуги  ›",
+                () -> startActivity(CatalogDetailActivity.forSavedDraft(this, selected))), 12);
             add(stage, button("Проверить связь с тестовым мастером  ›", this::confirmTest), 12);
             add(stage, label(this, "Для проверки используется отдельная учебная заявка. Черновик остаётся на телефоне.",
                 14, MUTED, false), 6);
