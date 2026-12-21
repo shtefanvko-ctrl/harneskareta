@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# For an isolated Linux CI runner: create only two private namespaces and a veth pair.
+set -euo pipefail
+[[ $# == 1 && -x "$1" && $EUID == 0 ]] || { echo 'Usage: root tools/ci-lan-recovery.sh /absolute/bin'; exit 2; }
+bin="$1"
+lab="$(mktemp -d)"
+phone="mc-phone-$$"
+server="mc-server-$$"
+phone_ns=false
+server_ns=false
+daemon=
+stop_server() {
+    if [[ -n "$daemon" ]]; then
+        kill "$daemon" 2>/dev/null || true
+        wait "$daemon" 2>/dev/null || true
+        daemon=
+    fi
+}
+cleanup() {
+    stop_server
+    if $phone_ns; then ip netns del "$phone" || true; fi
+    if $server_ns; then ip netns del "$server" || true; fi
+    rm -rf -- "$lab"
+}
+trap cleanup EXIT
+ip netns add "$phone"; phone_ns=true
+ip netns add "$server"; server_ns=true
+ip link add mclient netns "$phone" type veth peer name mserver netns "$server"
+for entry in "$phone mclient 10.231.87.3" "$server mserver 10.231.87.2"; do
+    read -r ns dev addr <<< "$entry"
+    ip -n "$ns" link set lo up
+    ip -n "$ns" link set "$dev" multicast on up
+    ip -n "$ns" addr add "$addr/24" dev "$dev"
+    ip -n "$ns" route add 224.0.0.0/4 dev "$dev"
+done
+phone_id="$(ip netns exec "$phone" "$bin" id "$lab/phone")"
+server_id="$(ip netns exec "$server" "$bin" id "$lab/server")"
+[[ "$phone_id" != "$server_id" ]]
+
+start_server() {
+    local address=$1 i
+    : > "$lab/server.log"
+    ip netns exec "$server" "$bin" lab-offer-lan-window "$lab/server" "$address:9933" "$phone_id" > "$lab/server.log" 2>&1 &
+    daemon=$!
+    for ((i=0;i<40;i++)); do
+        if grep -q "^READY .* $address:9933$" "$lab/server.log"; then return 0; fi
+        kill -0 "$daemon" 2>/dev/null || break
+        sleep .1
+    done
+    cat "$lab/server.log"
+    return 1
+}
+discover() {
+    local old=$1 now=$2 receipt
+    if ! receipt="$(timeout 20s ip netns exec "$phone" "$bin" lab-route-check "$lab/phone" "$server_id" "$old:9933")"; then
+        cat "$lab/server.log"
+        ip -n "$phone" maddress show dev mclient
+        return 1
+    fi
+    printf '%s\n' "$receipt"
+    [[ "$receipt" == "ROUTE $now:9933 STORED 1" ]]
+}
+expect_ack() {
+    local count=$1 i
+    for ((i=0;i<30;i++)); do
+        if grep -q "^ACK $count$" "$lab/server.log"; then return 0; fi
+        sleep .1
+    done
+    cat "$lab/server.log"
+    return 1
+}
+start_server 10.231.87.2
+discover 10.231.87.99 10.231.87.2
+expect_ack 1
+stop_server
+
+# Explicitly restore the fixture's multicast route after removing its primary address.
+ip -n "$server" addr del 10.231.87.2/24 dev mserver
+ip -n "$server" addr add 10.231.87.4/24 dev mserver
+ip -n "$server" route replace 224.0.0.0/4 dev mserver src 10.231.87.4
+ip -n "$server" -4 route get 224.0.0.251
+start_server 10.231.87.4
+discover 10.231.87.2 10.231.87.4
+expect_ack 0
+printf 'PASS: isolated mDNS → same authenticated ID → new IP → no duplicate\n'
