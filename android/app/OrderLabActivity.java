@@ -150,8 +150,9 @@ public final class OrderLabActivity extends Activity {
                 OrderLabStatus saved = OrderLabStatus.read(current);
                 String message = saved.caption;
                 if (result == null && saved != OrderLabStatus.ACCEPTED) {
-                    message += lan ? "\nНет подтверждения обмена от Linux. Проверь окно в терминале и повтори."
-                        : "\nОбмен не завершён. Можно повторить.";
+                    if (!lan) message += "\nОбмен не завершён. Можно повторить.";
+                    else if (command == 1) message += "\nНе удалось подтвердить доставку. Проверь окно приёма на Linux.";
+                    else if (command == 2) message += "\nНе удалось проверить решение мастера. Проверь окно ORDER READY на Linux.";
                 }
                 boolean canUse = !lan || stillPaired();
                 int delay = retries.takeDelay(visible, lan && canUse, saved);
@@ -162,7 +163,8 @@ public final class OrderLabActivity extends Activity {
                 status.setText(message);
                 client.setEnabled(canUse && saved.canSend);
                 master.setEnabled(canUse && saved.canCheck);
-                client.setText(saved == OrderLabStatus.WAITING
+                client.setVisibility(lan && !saved.canSend && saved.canCheck ? View.GONE : View.VISIBLE);
+                client.setText(saved == OrderLabStatus.WAITING || saved == OrderLabStatus.LOCAL
                     ? "Клиент: повторить передачу" : "Клиент: отправить тестовую заявку");
             });
         });

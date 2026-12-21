@@ -31,6 +31,23 @@ pub struct Lane {
     pub scope: [u8; 32],
 }
 
+/// Evidence from a completed authenticated exchange, not independently
+/// verifiable evidence about the remote host's storage.
+pub(crate) struct OfferedPage {
+    lane: Lane,
+    anchor: Option<Head>,
+    tail: Option<[u8; 32]>,
+    pub(crate) count: usize,
+}
+
+impl OfferedPage {
+    pub(crate) fn confirms(&self, lane: Lane, event_id: [u8; 32]) -> bool {
+        self.lane == lane
+            && (self.tail == Some(event_id)
+                || (self.count == 0 && self.anchor.is_some_and(|(_, id)| id == event_id)))
+    }
+}
+
 #[derive(Default)]
 pub struct ReadPolicy(HashSet<(EndpointId, Lane)>);
 
@@ -98,7 +115,7 @@ impl SyncNode {
         route: EndpointAddr,
         journal: &SqliteJournal,
         reads: &ReadPolicy,
-    ) -> Result<usize, SyncError> {
+    ) -> Result<OfferedPage, SyncError> {
         let conn = self.0.connect_authorized(route, REVERSE_LAB_ALPN).await?;
         Self::send_page(conn, journal, reads).await
     }
@@ -134,14 +151,14 @@ impl SyncNode {
         reads: &ReadPolicy,
     ) -> Result<usize, SyncError> {
         let conn = self.0.accept_authorized().await?;
-        Self::send_page(conn, journal, reads).await
+        Ok(Self::send_page(conn, journal, reads).await?.count)
     }
 
     async fn send_page(
         conn: Connection,
         journal: &SqliteJournal,
         reads: &ReadPolicy,
-    ) -> Result<usize, SyncError> {
+    ) -> Result<OfferedPage, SyncError> {
         let result = timeout(EXCHANGE_TIMEOUT, async {
             let (mut send, mut recv) = conn.accept_bi().await.map_err(failure)?;
             let mut request = [0; REQUEST_LEN];
@@ -162,7 +179,12 @@ impl SyncNode {
             if ack != acknowledgement(&events) {
                 return Err(SyncError::InvalidAck);
             }
-            Ok(events.len())
+            Ok(OfferedPage {
+                lane,
+                anchor: after,
+                tail: events.last().map(Event::id),
+                count: events.len(),
+            })
         })
         .await
         .map_err(io::Error::from)?;

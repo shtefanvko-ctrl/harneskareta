@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# From a checkout: bash tools/linux-lab-pair.sh [--orders] [PRIVATE_IPV4:PORT]
+# From a checkout: bash tools/linux-lab-pair.sh [--orders|--order-receipt] [PRIVATE_IPV4:PORT]
 set -euo pipefail
 umask 077
 export PATH="$HOME/.cargo/bin:$PATH"
 mode=lab-pair-window
-if [[ ${1:-} == --orders ]]; then mode=lab-order-master; shift; fi
+case ${1:-} in
+    --orders) mode=lab-order-master; shift ;;
+    --order-receipt) mode=lab-order-receipt; shift ;;
+esac
 commands=(cargo)
 if [[ $mode == lab-pair-window ]]; then commands+=(qrencode); fi
 for cmd in "${commands[@]}"; do

@@ -103,13 +103,27 @@ start_order() {
     return 1
 }
 start_order 10.231.87.4 RECEIVING
-[[ "$(timeout 20s ip netns exec "$phone" "$bin" lab-order-client "$lab/phone" "$server_id" 10.231.87.4:9933 send)" == "ORDER STATUS waiting" ]]
+[[ "$(timeout 20s ip netns exec "$phone" "$bin" lab-order-client "$lab/phone" "$server_id" 10.231.87.4:9933 send)" == "ORDER STATUS delivered" ]]
 for ((i=0;i<80;i++)); do
     if grep -q '^ORDER READY ' "$lab/server.log"; then break; fi
     sleep .1
 done
 grep '^ORDER READY ' "$lab/server.log"
 stop_server
+
+# A separate operator-selected window acknowledges the same saved request,
+# without accepting it on behalf of the master or appending another request.
+: > "$lab/server.log"
+ip netns exec "$server" "$bin" lab-order-receipt "$lab/server" "10.231.87.4:9933" > "$lab/server.log" 2>&1 &
+daemon=$!
+for ((i=0;i<80;i++)); do
+    if grep -q '^ORDER RECEIVING ' "$lab/server.log"; then break; fi
+    sleep .1
+done
+grep '^ORDER RECEIVING ' "$lab/server.log"
+[[ "$(timeout 20s ip netns exec "$phone" "$bin" lab-order-client "$lab/phone" "$server_id" 10.231.87.4:9933 send)" == "ORDER STATUS delivered" ]]
+wait "$daemon"; daemon=
+grep -Fx 'ORDER DELIVERY ALREADY SAVED' "$lab/server.log"
 
 ip -n "$server" addr del 10.231.87.4/24 dev mserver
 ip -n "$server" addr add 10.231.87.5/24 dev mserver
@@ -119,7 +133,7 @@ if timeout 20s ip netns exec "$phone" "$bin" lab-order-recover "$lab/phone" "$se
     echo 'unexpected success using another local identity'
     exit 1
 fi
-[[ "$("$bin" lab-order-client "$lab/phone" "$server_id" 10.231.87.4:9933 status)" == "ORDER STATUS waiting" ]]
+[[ "$("$bin" lab-order-client "$lab/phone" "$server_id" 10.231.87.4:9933 status)" == "ORDER STATUS delivered" ]]
 [[ "$(timeout 20s ip netns exec "$phone" "$bin" lab-order-recover "$lab/phone" "$server_id" 10.231.87.4:9933 "$phone_id")" == "ORDER ROUTE 10.231.87.5:9933 ACCEPTED" ]]
 wait "$daemon"; daemon=
 grep -Fx 'ORDER ACK 1' "$lab/server.log"

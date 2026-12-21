@@ -99,6 +99,23 @@ impl PairOrder {
         Ok(event)
     }
 
+    fn client_status(&self, db: &SqliteJournal) -> Result<&'static str> {
+        match self.status(db)? {
+            "waiting" => {
+                let id = self
+                    .request(db)?
+                    .ok_or_else(|| io::Error::other("request missing"))?
+                    .id();
+                Ok(if db.lab_delivery(&id)? {
+                    "delivered"
+                } else {
+                    "local"
+                })
+            }
+            state => Ok(state),
+        }
+    }
+
     fn status(&self, db: &SqliteJournal) -> Result<&'static str> {
         let Some(request) = self.request(db)? else {
             return Ok("empty");
@@ -130,7 +147,7 @@ pub fn saved_status(state: &Path, master: &str, expected_local: &str) -> Result<
     if !path.try_exists()? {
         return Ok("empty");
     }
-    order.status(&SqliteJournal::open_read_only(&path)?)
+    order.client_status(&SqliteJournal::open_read_only(&path)?)
 }
 
 pub fn client(
@@ -201,10 +218,18 @@ async fn client_action(
             ensure_event(device, db, &order.payload(None))?;
             let mut node = SyncNode::bind_reverse(device, bind, order.master).await?;
             let mut reads = ReadPolicy::default();
-            reads.allow(order.master, order.lane(false)?);
+            let lane = order.lane(false)?;
+            let request_id = order
+                .request(db)?
+                .ok_or_else(|| io::Error::other("request missing"))?
+                .id();
+            reads.allow(order.master, lane);
             let result = node.offer_outbound(remote, db, &reads).await;
             node.close().await;
-            result.map_err(failure)?;
+            if !result.map_err(failure)?.confirms(lane, request_id) {
+                return Err(io::Error::other("no delivery receipt for this request").into());
+            }
+            db.save_lab_delivery(&request_id)?;
         }
         2 => {
             let request = order
@@ -224,11 +249,11 @@ async fn client_action(
         }
         _ => return Err(io::Error::other("invalid order command").into()),
     }
-    order.status(db)
+    order.client_status(db)
 }
 
 #[cfg(target_os = "linux")]
-pub async fn master_window(state: &Path, address: &str) -> Result<()> {
+pub async fn master_window(state: &Path, address: &str, receipt_only: bool) -> Result<()> {
     use std::io::{BufRead, Read, Write};
     let address = ipv4(address)?;
     let bind = address.into();
@@ -237,17 +262,36 @@ pub async fn master_window(state: &Path, address: &str) -> Result<()> {
         .ok_or_else(|| io::Error::other("pair the test phone first"))?;
     let order = PairOrder::new(client, endpoint(&device)?)?;
     let mut db = SqliteJournal::open(state.join("lan-order-master.sqlite"))?;
-    if order.request(&db)?.is_none() {
+    let existing = order.request(&db)?;
+    if receipt_only && existing.is_none() {
+        return Err(io::Error::other(
+            "no saved request to confirm; use --orders for first delivery",
+        )
+        .into());
+    }
+    if existing.is_none() || receipt_only {
         let mut node = SyncNode::bind_reverse(&device, bind, client).await?;
         println!("ORDER RECEIVING {address} (180 seconds)");
         io::stdout().flush()?;
+        let writes = if receipt_only {
+            WritePolicy::default()
+        } else {
+            order.writes(None)?
+        };
         let result = tokio::time::timeout(
             Duration::from_secs(180),
-            node.receive_inbound(&mut db, &order.writes(None)?, order.lane(false)?),
+            node.receive_inbound(&mut db, &writes, order.lane(false)?),
         )
         .await;
         node.close().await;
-        result?.map_err(failure)?;
+        let pulled = result?.map_err(failure)?;
+        if receipt_only {
+            if !pulled.committed.is_empty() {
+                return Err(io::Error::other("unexpected new event in receipt-only mode").into());
+            }
+            println!("ORDER DELIVERY ALREADY SAVED");
+            return Ok(());
+        }
     }
     let request = order
         .request(&db)?
@@ -327,15 +371,42 @@ mod tests {
             client_action(&order, &c, &mut phone, route, 1),
             receive.receive_inbound(&mut master, &write, order.lane(false).unwrap()),
         );
-        assert_eq!(sent.unwrap(), "waiting");
+        assert_eq!(sent.unwrap(), "delivered");
         assert_eq!(got.unwrap().committed.len(), 1);
         receive.close().await;
+        assert_eq!(
+            saved_status(&state, &master_id, &client_id).unwrap(),
+            "delivered"
+        );
+        let local = order.request(&phone).unwrap().unwrap();
+        drop(phone);
+        rusqlite::Connection::open(&db_c)
+            .unwrap()
+            .execute("DELETE FROM lab_delivery", [])
+            .unwrap();
+        let mut phone = SqliteJournal::open(&db_c).unwrap();
+        assert_eq!(
+            saved_status(&state, &master_id, &client_id).unwrap(),
+            "local"
+        );
+        let mut retry = SyncNode::bind_reverse(&m, bind, order.client)
+            .await
+            .unwrap();
+        let retry_route = retry.sockets().into_iter().find(|s| s.is_ipv4()).unwrap();
+        let (sent, got) = tokio::join!(
+            client_action(&order, &c, &mut phone, retry_route, 1),
+            retry.receive_inbound(&mut master, &write, order.lane(false).unwrap()),
+        );
+        assert_eq!(sent.unwrap(), "delivered");
+        assert!(got.unwrap().committed.is_empty());
+        assert_eq!(order.request(&phone).unwrap().unwrap().id(), local.id());
+        retry.close().await;
         let request = order.request(&master).unwrap().unwrap();
         let accepted = order.payload(Some(request.id()));
         ensure_event(&m, &mut master, &accepted).unwrap();
         assert_eq!(
             saved_status(&state, &master_id, &client_id).unwrap(),
-            "waiting"
+            "delivered"
         );
 
         for count in [1, 0] {

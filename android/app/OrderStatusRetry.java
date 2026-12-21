@@ -9,7 +9,7 @@ final class OrderStatusRetry {
     void reset() { index = 0; }
 
     int takeDelay(boolean visible, boolean pairedLan, OrderLabStatus saved) {
-        if (!visible || !pairedLan || saved != OrderLabStatus.WAITING || index >= DELAYS_MS.length) return -1;
+        if (!visible || !pairedLan || !saved.canCheck || index >= DELAYS_MS.length) return -1;
         return DELAYS_MS[index++];
     }
 }
