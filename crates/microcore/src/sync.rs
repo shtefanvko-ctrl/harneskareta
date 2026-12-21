@@ -7,11 +7,15 @@ use crate::{
     Event, MAX_PAYLOAD,
 };
 use ed25519_dalek::{Signature, VerifyingKey};
-use iroh::{endpoint::ConnectionError, EndpointAddr, EndpointId};
+use iroh::{
+    endpoint::{Connection, ConnectionError},
+    EndpointAddr, EndpointId,
+};
 use std::{collections::HashSet, io, net::SocketAddr};
 use tokio::time::timeout;
 
 const ALPN: &[u8] = b"microcore/sync/1";
+const REVERSE_LAB_ALPN: &[u8] = b"microcore/lab-reverse/1";
 const REQUEST_LEN: usize = 32 + 32 + 1 + 8 + 32;
 const ACK_LEN: usize = 1 + 32;
 const EVENT_FIXED_LEN: usize = 32 + 32 + 8 + 32 + 64 + 4;
@@ -79,6 +83,37 @@ impl SyncNode {
         ))
     }
 
+    pub(crate) async fn bind_reverse(
+        device: &DeviceIdentity,
+        address: SocketAddr,
+        peer: EndpointId,
+    ) -> io::Result<Self> {
+        Ok(Self(
+            ProbeNode::bind_for(device, address, vec![peer], None, REVERSE_LAB_ALPN).await?,
+        ))
+    }
+
+    pub(crate) async fn offer_outbound(
+        &mut self,
+        route: EndpointAddr,
+        journal: &SqliteJournal,
+        reads: &ReadPolicy,
+    ) -> Result<usize, SyncError> {
+        let conn = self.0.connect_authorized(route, REVERSE_LAB_ALPN).await?;
+        Self::send_page(conn, journal, reads).await
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) async fn receive_inbound(
+        &mut self,
+        journal: &mut SqliteJournal,
+        writes: &WritePolicy,
+        lane: Lane,
+    ) -> Result<PullResult, SyncError> {
+        let conn = self.0.accept_authorized().await?;
+        Self::receive_page(conn, journal, writes, lane).await
+    }
+
     pub fn id(&self) -> EndpointId {
         self.0.id()
     }
@@ -99,6 +134,14 @@ impl SyncNode {
         reads: &ReadPolicy,
     ) -> Result<usize, SyncError> {
         let conn = self.0.accept_authorized().await?;
+        Self::send_page(conn, journal, reads).await
+    }
+
+    async fn send_page(
+        conn: Connection,
+        journal: &SqliteJournal,
+        reads: &ReadPolicy,
+    ) -> Result<usize, SyncError> {
         let result = timeout(EXCHANGE_TIMEOUT, async {
             let (mut send, mut recv) = conn.accept_bi().await.map_err(failure)?;
             let mut request = [0; REQUEST_LEN];
@@ -137,8 +180,17 @@ impl SyncNode {
         writes: &WritePolicy,
         lane: Lane,
     ) -> Result<PullResult, SyncError> {
-        let local = journal.head(&lane.author, &lane.scope)?;
         let conn = self.0.connect_authorized(route, ALPN).await?;
+        Self::receive_page(conn, journal, writes, lane).await
+    }
+
+    async fn receive_page(
+        conn: Connection,
+        journal: &mut SqliteJournal,
+        writes: &WritePolicy,
+        lane: Lane,
+    ) -> Result<PullResult, SyncError> {
+        let local = journal.head(&lane.author, &lane.scope)?;
         let result = timeout(EXCHANGE_TIMEOUT, async {
             let (mut send, mut recv) = conn.open_bi().await.map_err(failure)?;
             send.write_all(&pack_request(lane, local))
