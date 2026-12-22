@@ -16,5 +16,14 @@ final class ReconnectPlanTest {
             if (ReconnectPlan.validPeer(id, bad)) throw new AssertionError(bad);
         }
         if (ReconnectPlan.validPeer("not a key", "192.168.1.5:9933")) throw new AssertionError("bad ID");
+        String local = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        if (!ReconnectPlan.validEvidence(id, local, id, local, "192.168.1.5:9933", 123))
+            throw new AssertionError("persisted evidence");
+        if (ReconnectPlan.validEvidence(id, local, local, local, "192.168.1.5:9933", 123)
+                || ReconnectPlan.validEvidence(id, local, id, id, "192.168.1.5:9933", 123)
+                || ReconnectPlan.validEvidence(id, local, id, local, "192.168.1.5:9933", 0)
+                || ReconnectPlan.validEvidence(id, local, id, local, "bad", 123)
+                || ReconnectPlan.validEvidence(null, local, id, local, "192.168.1.5:9933", 123))
+            throw new AssertionError("unrelated or invalid evidence");
     }
 }

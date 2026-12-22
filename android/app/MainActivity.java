@@ -54,7 +54,8 @@ public final class MainActivity extends Activity {
     private Button trust;
     private Button forget;
     private TextView autoStatus;
-    private TextView connectionTitle;
+    private TextView connectionTitle, probeEvidence;
+    private Button checkConnection;
     private LinearLayout diagnostics;
     private TextView diagnosticToggle;
     private static final String[] SITE_NAMES = {"Карета", "ВсеУслуги", "Electric"};
@@ -106,6 +107,19 @@ public final class MainActivity extends Activity {
         add(connectionCard, connectionTitle, 8);
         autoStatus = label(this, "Для сопряжения отсканируй QR приглашения.", 13, MUTED, false);
         add(connectionCard, autoStatus, 3);
+        probeEvidence = label(this, "", 13, MUTED, false);
+        probeEvidence.setVisibility(View.GONE);
+        add(connectionCard, probeEvidence, 6);
+        checkConnection = new Button(this);
+        checkConnection.setText("Проверить тестовую связь");
+        checkConnection.setEnabled(false);
+        checkConnection.setOnClickListener(v -> {
+            if (visible && !busy && trustedId != null && currentLabPair(trustedId, localId)) {
+                handler.removeCallbacks(reconnect);
+                autoPull();
+            }
+        });
+        add(connectionCard, checkConnection, 6);
         add(menuContent, connectionCard, 14);
 
         diagnosticToggle = label(this, "Диагностика  ▾", 15, ACCENT, true);
@@ -385,6 +399,30 @@ public final class MainActivity extends Activity {
         connectionTitle.setText(title);
         connectionTitle.setTextColor(color);
         autoStatus.setText(detail);
+        renderProbeEvidence();
+    }
+
+    private void renderProbeEvidence() {
+        if (probeEvidence == null) return;
+        if (trustedId == null || localId == null) {
+            probeEvidence.setVisibility(View.GONE);
+            return;
+        }
+        SharedPreferences prefs = trustPrefs();
+        String recordedRoute = prefs.getString("probe_route", "");
+        long when = prefs.getLong("probe_time", 0L);
+        if (ReconnectPlan.validEvidence(trustedId, localId, prefs.getString("probe_peer", ""),
+                prefs.getString("probe_local", ""), recordedRoute, when)) {
+            java.util.Date date = new java.util.Date(when);
+            probeEvidence.setText("Последний подтверждённый тестовый обмен: "
+                + android.text.format.DateFormat.getMediumDateFormat(this).format(date)
+                + ", " + android.text.format.DateFormat.getTimeFormat(this).format(date)
+                + "\nАдрес на тот момент: " + recordedRoute
+                + "\nЭто история проверки, не непрерывное соединение.");
+        } else {
+            probeEvidence.setText("Подтверждённый тестовый обмен пока не записан.");
+        }
+        probeEvidence.setVisibility(View.VISIBLE);
     }
 
     private EditText field(String hint, int length) {
@@ -685,6 +723,7 @@ public final class MainActivity extends Activity {
         send.setEnabled(enabled);
         trust.setEnabled(enabled);
         forget.setEnabled(trustedId != null);
+        checkConnection.setEnabled(enabled && trustedId != null);
     }
 
     private void exchange(boolean sending) {
@@ -747,9 +786,18 @@ public final class MainActivity extends Activity {
                         trustedRoute = found[0];
                         address.setText(trustedRoute);
                     }
-                    if (result == null) connection("Связь не подтверждена", WARNING,
-                        "Повторю в локальной сети. На Linux должно быть открыто тестовое окно.");
-                    else connection("Узел на связи", GOOD, moved ? "Подтверждён новый адрес: " + found[0] : route);
+                    if (result == null) connection("Тестовый обмен не подтверждён", WARNING,
+                        "Проверь обычное тестовое окно Linux (не режим --orders). Это не доказательство отключения устройства.");
+                    else {
+                        String checkedRoute = moved ? found[0] : route;
+                        if (id.equals(trustedId) && localId != null && currentLabPair(id, localId)) {
+                            trustPrefs().edit().putString("probe_peer", id)
+                                .putString("probe_local", localId).putString("probe_route", checkedRoute)
+                                .putLong("probe_time", System.currentTimeMillis()).apply();
+                        }
+                        connection("Тестовый обмен подтверждён", GOOD,
+                            moved ? "Подтверждён новый адрес: " + checkedRoute : checkedRoute);
+                    }
                     networkStatus.setText(result == null ? "Автоматический обмен не подтверждён."
                         : "В журнале событий от этого узла: " + result);
                     schedule(retry.after(result != null));
