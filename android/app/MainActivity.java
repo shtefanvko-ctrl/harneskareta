@@ -34,7 +34,7 @@ public final class MainActivity extends Activity {
     private static native String nativeExchange(String stateDirectory, String peer, String address, boolean sending);
     private static native String nativeRecover(String directory, String peer, String oldRoute);
     private static native boolean nativePair(String stateDirectory, String peer, String address, String invitation);
-    private static native String nativeSavedLabOrder(String directory, String peer, String local);
+    static native String nativeSavedLabOrder(String directory, String peer, String local);
     private LinearLayout labReceipt;
     private TextView labReceiptStatus;
     private long labReceiptRead;
@@ -247,6 +247,8 @@ public final class MainActivity extends Activity {
         subjects.addView(hermesAction("chip", "Устройства", false,
             () -> startActivity(new Intent(this, PlatformActivity.class).putExtra("domain", OPEN_SITES[2]))), tileParams(true));
         add(column, subjects, 8);
+        add(column, hermesAction("tools", "Мой черновик · на телефоне", false,
+            () -> startActivity(new Intent(this, ServiceDraftActivity.class))), 10);
         labReceipt = new LinearLayout(this);
         labReceipt.setOrientation(LinearLayout.VERTICAL);
         pad(labReceipt, 12, 9);
@@ -263,10 +265,8 @@ public final class MainActivity extends Activity {
             new Intent(this, PlatformActivity.class).putExtra("domain", CatalogStore.KARETA)
                 .putExtra("section", "community"))), tileParams(false));
         community.addView(hermesAction("contact", "Контакты", false, this::chooseContact), tileParams(true));
-        add(column, hermesAction("tools", "Мой черновик", false,
-            () -> startActivity(new Intent(this, ServiceDraftActivity.class))), 10);
         add(column, community, 10);
-        add(column, hermesAction("route", "Тестовая заявка", false,
+        add(column, hermesAction("route", "Учебный пример на телефоне", false,
             () -> startActivity(new Intent(this, OrderLabActivity.class))), 10);
 
     }

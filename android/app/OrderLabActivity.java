@@ -58,6 +58,8 @@ public final class OrderLabActivity extends Activity {
         add(page, label(this, "Учебный пример: диагностика автомобиля", 17, INK, true), 8);
         add(page, label(this, lan ? "Клиент здесь, тестовый мастер отвечает в терминале Linux."
             : "Две тестовые роли на этом устройстве. Реальный заказ не создаётся.", 14, MUTED, false), 6);
+        if (lan) add(page, label(this, "Статус читается с телефона. Для обмена с Linux нажми «Передать» или «Проверить подтверждение».",
+            13, MUTED, false), 6);
         if (!lan) add(page, action("Проверить с Linux-узлом  ›", () -> startActivity(
             new android.content.Intent(this, OrderLabActivity.class).putExtra("lan", true))), 10);
         status = label(this, "", 16, INK, true);
@@ -98,6 +100,7 @@ public final class OrderLabActivity extends Activity {
 
     @Override protected void onPause() {
         visible = false;
+        retries.reset();
         ui.removeCallbacks(pullAck);
         super.onPause();
     }
@@ -135,7 +138,7 @@ public final class OrderLabActivity extends Activity {
     private void action(int command, boolean automatic) {
         if (!visible || busy || (lan && !stillPaired())) return;
         ui.removeCallbacks(pullAck);
-        if (!automatic) retries.reset();
+        if (!automatic) retries.userAction(command);
         busy = true;
         client.setEnabled(false);
         master.setEnabled(false);
@@ -228,6 +231,8 @@ public final class OrderLabActivity extends Activity {
     }
 
     private String run(String path, int command) {
-        return lan ? nativeLanOrder(path, peer, route, local, command) : nativeOrder(path, command);
+        if (!lan) return nativeOrder(path, command);
+        if (command == 0) return MainActivity.nativeSavedLabOrder(path, peer, local);
+        return nativeLanOrder(path, peer, route, local, command);
     }
 }
