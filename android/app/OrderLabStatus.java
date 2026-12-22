@@ -11,6 +11,7 @@ enum OrderLabStatus {
     ACCEPTED("Тестовый мастер принял заявку. Подтверждение получено.", false, false),
     DECLINED("Тестовый мастер отклонил заявку. Решение сохранено.", false, false),
     MASTER_LOCAL_ACCEPTED("Решение сохранено у тестового мастера. Клиент ещё не получил его.", false, false),
+    MASTER_LOCAL_DECLINED("Отказ сохранён у тестового мастера. Клиент ещё не получил его.", false, false),
     UNAVAILABLE("Статус тестовой заявки недоступен.", false, false);
 
     final String caption;
@@ -47,14 +48,18 @@ enum OrderLabStatus {
         }
     }
 
-    boolean localMasterCanRespond() { return this == WAITING || this == MASTER_LOCAL_ACCEPTED; }
+    boolean localMasterCanAccept() { return this == WAITING || this == MASTER_LOCAL_ACCEPTED; }
+
+    boolean localMasterCanDecline() { return this == WAITING || this == MASTER_LOCAL_DECLINED; }
 
     String localMasterCaption() {
         switch (this) {
             case EMPTY: return "В журнале мастера пока нет входящей заявки.";
             case WAITING: return "Входящая учебная заявка: диагностика автомобиля.";
             case ACCEPTED: return "Заявка принята. Клиент получил подтверждение.";
-            case MASTER_LOCAL_ACCEPTED: return caption;
+            case DECLINED: return "Заявка отклонена. Клиент получил отказ.";
+            case MASTER_LOCAL_ACCEPTED:
+            case MASTER_LOCAL_DECLINED: return caption;
             default: return "Не удалось прочитать журнал тестового мастера.";
         }
     }
@@ -68,6 +73,7 @@ enum OrderLabStatus {
         if ("accepted".equals(status)) return ACCEPTED;
         if ("declined".equals(status)) return DECLINED;
         if ("master_local_accepted".equals(status)) return MASTER_LOCAL_ACCEPTED;
+        if ("master_local_declined".equals(status)) return MASTER_LOCAL_DECLINED;
         return UNAVAILABLE;
     }
 }

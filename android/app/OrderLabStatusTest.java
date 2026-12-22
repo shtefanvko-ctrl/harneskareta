@@ -29,13 +29,20 @@ final class OrderLabStatusTest {
         check(!OrderLabStatus.DECLINED.canSend && !OrderLabStatus.DECLINED.canCheck);
         check(OrderLabStatus.DECLINED.homeCaption().contains("отклонил"));
         check(OrderLabStatus.EMPTY.localMasterCaption().contains("нет входящей"));
-        check(OrderLabStatus.WAITING.localMasterCanRespond());
-        check(!OrderLabStatus.UNAVAILABLE.localMasterCanRespond());
-        check(!OrderLabStatus.ACCEPTED.localMasterCanRespond());
-        check(!OrderLabStatus.LOCAL.localMasterCanRespond());
+        check(OrderLabStatus.WAITING.localMasterCanAccept());
+        check(!OrderLabStatus.UNAVAILABLE.localMasterCanAccept());
+        check(!OrderLabStatus.ACCEPTED.localMasterCanAccept());
+        check(!OrderLabStatus.LOCAL.localMasterCanAccept());
         OrderLabStatus masterOnly = OrderLabStatus.read("master_local_accepted");
-        check(masterOnly == OrderLabStatus.MASTER_LOCAL_ACCEPTED && masterOnly.localMasterCanRespond());
+        check(masterOnly == OrderLabStatus.MASTER_LOCAL_ACCEPTED && masterOnly.localMasterCanAccept());
         check(masterOnly.homeCaption() == null && masterOnly.localMasterCaption().contains("ещё не получил"));
+        check(OrderLabStatus.WAITING.localMasterCanDecline());
+        check(!masterOnly.localMasterCanDecline());
+        OrderLabStatus localRefusal = OrderLabStatus.read("master_local_declined");
+        check(localRefusal.localMasterCanDecline() && !localRefusal.localMasterCanAccept());
+        check(localRefusal.homeCaption() == null && !localRefusal.isDecision());
+        check(!OrderLabStatus.DECLINED.localMasterCanDecline());
+        check(OrderLabStatus.DECLINED.localMasterCaption().contains("Клиент получил отказ"));
         System.out.println("OrderLabStatusTest passed");
     }
 

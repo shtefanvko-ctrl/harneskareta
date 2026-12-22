@@ -18,17 +18,19 @@ public final class OrderLabActivity extends Activity {
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
     static { System.loadLibrary("microcore_android"); }
     private static native String nativeOrder(String directory, int command);
-    private TextView status, client, master, refresh, discard, roleHeading, roleSwitch;
+    private TextView status, client, master, refresh, discard, roleHeading, roleSwitch, decline;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final OrderStatusRetry retries = new OrderStatusRetry();
     private final Runnable pullAck = () -> action(OrderStatusRetry.PULL_ACK, true);
     private static final int SAVE_LOCAL = 3;
     private static final int DISCARD_LOCAL = 4;
     private static final int READ_LOCAL_MASTER = 5;
+    private static final int DECLINE_LOCAL = 6;
     private int clientCommand;
     private volatile boolean visible;
     private boolean busy;
     private boolean lan, localMaster;
+    private OrderLabStatus savedLocalMaster = OrderLabStatus.UNAVAILABLE;
     private String peer, route, local;
     private static native String nativeLanOrder(String directory, String peer, String route, String local, int command);
 
@@ -78,6 +80,10 @@ public final class OrderLabActivity extends Activity {
         master = action(lan ? "Проверить подтверждение" : "Мастер: принять заявку", () -> action(2));
         add(page, client, 14);
         add(page, master, 8);
+        if (!lan) {
+            decline = action("Отклонить учебную заявку", this::declineOrRetry);
+            add(page, decline, 8);
+        }
         refresh = action("Обновить статус из журнала", () -> action(0));
         add(page, refresh, 8);
         if (!lan) {
@@ -113,6 +119,7 @@ public final class OrderLabActivity extends Activity {
         roleSwitch.setText(localMaster ? "Перейти к клиенту  ›" : "Перейти к тестовому мастеру  ›");
         client.setVisibility(localMaster ? View.GONE : View.VISIBLE);
         master.setVisibility(localMaster ? View.VISIBLE : View.GONE);
+        decline.setVisibility(View.GONE);
     }
 
     private void switchLocalRole() {
@@ -154,6 +161,20 @@ public final class OrderLabActivity extends Activity {
         return text;
     }
 
+    private void declineOrRetry() {
+        if (lan || !localMaster || busy || !visible) return;
+        if (savedLocalMaster == OrderLabStatus.MASTER_LOCAL_DECLINED) {
+            action(DECLINE_LOCAL);
+        } else if (savedLocalMaster == OrderLabStatus.WAITING) {
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("Отклонить учебную заявку?")
+                .setMessage("Отказ сохранится в учебном журнале. Заменить его принятием уже нельзя.")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Отклонить", (dialog, which) -> action(DECLINE_LOCAL))
+                .show();
+        }
+    }
+
     private void confirmDiscard() {
         if (!visible || busy || !stillPaired()) return;
         new android.app.AlertDialog.Builder(this)
@@ -168,7 +189,11 @@ public final class OrderLabActivity extends Activity {
 
     private void action(int command, boolean automatic) {
         if (!visible || busy || (lan && !stillPaired())) return;
-        if (!lan && command != 0 && command != (localMaster ? 2 : 1)) return;
+        if (!lan && command != 0) {
+            if (localMaster ? (command != 2 || !savedLocalMaster.localMasterCanAccept())
+                    && (command != DECLINE_LOCAL || !savedLocalMaster.localMasterCanDecline())
+                : command != 1) return;
+        }
         final boolean masterView = localMaster;
         ui.removeCallbacks(pullAck);
         if (!automatic) retries.userAction(command);
@@ -178,6 +203,7 @@ public final class OrderLabActivity extends Activity {
         refresh.setEnabled(false);
         discard.setEnabled(false);
         if (roleSwitch != null) roleSwitch.setEnabled(false);
+        if (decline != null) decline.setEnabled(false);
         status.setText("Проверяю журнал заявки…");
         String path = new File(getNoBackupFilesDir(), lan ? "genesis-lab" : "genesis-order-lab").getAbsolutePath();
         final String oldRoute = route;
@@ -235,7 +261,14 @@ public final class OrderLabActivity extends Activity {
                 status.setText(message);
                 if (!lan) {
                     client.setEnabled(!masterView && saved.canSend);
-                    master.setEnabled(masterView && saved.localMasterCanRespond());
+                    savedLocalMaster = masterView ? saved : OrderLabStatus.UNAVAILABLE;
+                    master.setEnabled(masterView && saved.localMasterCanAccept());
+                    master.setVisibility(masterView && saved.localMasterCanAccept() ? View.VISIBLE : View.GONE);
+                    boolean canDecline = masterView && saved.localMasterCanDecline();
+                    decline.setEnabled(canDecline);
+                    decline.setVisibility(canDecline ? View.VISIBLE : View.GONE);
+                    decline.setText(saved == OrderLabStatus.MASTER_LOCAL_DECLINED
+                        ? "Повторить передачу отказа" : "Отклонить учебную заявку");
                     client.setText(saved == OrderLabStatus.WAITING
                         ? "Повторить учебную передачу" : "Отправить учебную заявку");
                     master.setText(saved == OrderLabStatus.MASTER_LOCAL_ACCEPTED
