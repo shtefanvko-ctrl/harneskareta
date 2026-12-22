@@ -210,6 +210,21 @@ pub fn saved_attempt_ms(state: &Path, master: &str, expected_local: &str) -> Res
     )
 }
 
+/// Local evidence from the same trusted pair; a signed decision does not
+/// imply that a separate delivery receipt was persisted.
+pub fn saved_transfer(state: &Path, master: &str, expected_local: &str) -> Result<String> {
+    with_saved_pair(state, master, expected_local, "empty|0|0".into(), |order, db| {
+        let status = order.client_status(db)?;
+        let Some(request) = order.request(db)? else {
+            return Ok("empty|0|0".into());
+        };
+        let id = request.id();
+        let attempt = db.lab_attempt_ms(&id)?.unwrap_or(0);
+        let receipt = if db.lab_delivery(&id)? { 1 } else { 0 };
+        Ok(format!("{status}|{attempt}|{receipt}"))
+    })
+}
+
 fn with_saved_pair<T>(
     state: &Path,
     master: &str,
@@ -532,6 +547,9 @@ mod tests {
             "delivered"
         );
         assert_eq!(writer.replay().unwrap().len(), 2);
+        assert_eq!(saved_transfer(&state, &peer_id, &local_id).unwrap(), "delivered|3000|1");
+        assert_eq!(saved_transfer(&state, &other_id, &local_id).unwrap(), "prepared|0|0");
+        assert!(saved_transfer(&state, &peer_id, &other_id).is_err());
     }
 
     #[tokio::test]
@@ -725,5 +743,16 @@ mod tests {
         );
         assert!(saved_status(&state, &master_id, &other_id).is_err());
         assert_eq!(std::fs::read(&db_c).unwrap(), before);
+        let details = saved_transfer(&state, &master_id, &client_id).unwrap();
+        assert!(details.starts_with("accepted|"));
+        assert!(details.ends_with("|1"));
+        rusqlite::Connection::open(&db_c)
+            .unwrap()
+            .execute("DELETE FROM lab_delivery", [])
+            .unwrap();
+        assert_eq!(
+            saved_transfer(&state, &master_id, &client_id).unwrap(),
+            format!("{}|0", details.rsplit_once('|').unwrap().0)
+        );
     }
 }
