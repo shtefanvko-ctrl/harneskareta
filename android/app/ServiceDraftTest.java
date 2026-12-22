@@ -20,6 +20,12 @@ final class ServiceDraftTest {
         ServiceDraft other = ServiceDraft.fromCard(new CatalogSnapshot.Card(
             CatalogSnapshot.SERVICES, "service-13", "Другая услуга", ""));
         check(other.retainPreferenceFrom(morning).preferredTime == ServiceDraft.PartOfDay.NONE);
+        check(!draft.replaces(null));
+        check(!draft.replaces(morning));
+        check(other.replaces(morning));
+        ServiceDraft stillSaved = ServiceDraft.read(morning.encode());
+        check(stillSaved != null && stillSaved.id.equals(draft.id)
+            && stillSaved.preferredTime == ServiceDraft.PartOfDay.MORNING);
         check(ServiceDraft.read(morning.encode().replace("morning", "future-choice")).preferredTime
             == ServiceDraft.PartOfDay.NONE);
         check(ServiceDraft.read(morning.withPreferredTime(ServiceDraft.PartOfDay.NONE).encode()).preferredTime
