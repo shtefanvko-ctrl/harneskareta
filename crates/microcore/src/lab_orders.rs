@@ -12,6 +12,36 @@ use std::{io, path::Path};
 
 const REQUEST: &[u8] = b"lab-order/v1:synthetic-diagnostic";
 const ACCEPT: &[u8] = b"lab-order/v1:accepted";
+const DECLINE: &[u8] = b"lab-order/v1:declined";
+
+#[derive(Clone, Copy)]
+enum Decision {
+    Accept,
+    Decline,
+}
+
+impl Decision {
+    fn status(self) -> &'static str {
+        match self {
+            Self::Accept => "accepted",
+            Self::Decline => "declined",
+        }
+    }
+
+    fn pending_status(self) -> &'static str {
+        match self {
+            Self::Accept => "master_local_accepted",
+            Self::Decline => "master_local_declined",
+        }
+    }
+
+    fn payload(self) -> &'static [u8] {
+        match self {
+            Self::Accept => ACCEPT,
+            Self::Decline => DECLINE,
+        }
+    }
+}
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub(crate) fn validate(event: &Event, expected: &EntityEvent) -> bool {
@@ -45,8 +75,8 @@ impl OrderLab {
         })
     }
 
-    fn event(&self, acceptance: Option<[u8; 32]>) -> EntityEvent {
-        let master = acceptance.is_some();
+    fn event(&self, outcome: Option<([u8; 32], Decision)>) -> EntityEvent {
+        let master = outcome.is_some();
         EntityEvent {
             subject: self.subject,
             actor: EntityId::from_bytes([if master { 0xb4 } else { 0xb3 }; 32]).unwrap(),
@@ -56,8 +86,10 @@ impl OrderLab {
                 EventKind::Change
             },
             schema: SchemaVersion::new(1).unwrap(),
-            causes: acceptance.into_iter().collect(),
-            body: if master { ACCEPT } else { REQUEST }.to_vec(),
+            causes: outcome.map(|(id, _)| id).into_iter().collect(),
+            body: outcome
+                .map_or(REQUEST, |(_, decision)| decision.payload())
+                .to_vec(),
         }
     }
 
@@ -80,6 +112,13 @@ impl OrderLab {
         Ok(page.into_iter().next())
     }
 
+    fn read_decision(&self, event: &Event, request: [u8; 32]) -> Result<Decision> {
+        [Decision::Accept, Decision::Decline]
+            .into_iter()
+            .find(|decision| validate(event, &self.event(Some((request, *decision)))))
+            .ok_or_else(|| io::Error::other("invalid master decision").into())
+    }
+
     fn status(&self) -> Result<&'static str> {
         let Some(request) = Self::first(&self.client_db, self.lane(false))? else {
             return Ok("empty");
@@ -87,11 +126,8 @@ impl OrderLab {
         if !validate(&request, &self.event(None)) {
             return Err(io::Error::other("invalid client order").into());
         }
-        if let Some(accepted) = Self::first(&self.client_db, self.lane(true))? {
-            if validate(&accepted, &self.event(Some(request.id()))) {
-                return Ok("accepted");
-            }
-            return Err(io::Error::other("invalid master acceptance").into());
+        if let Some(decision) = Self::first(&self.client_db, self.lane(true))? {
+            return Ok(self.read_decision(&decision, request.id())?.status());
         }
         Ok("waiting")
     }
@@ -103,16 +139,17 @@ impl OrderLab {
         if !validate(&request, &self.event(None)) {
             return Err(io::Error::other("invalid order in master journal").into());
         }
-        let Some(accepted) = Self::first(&self.master_db, self.lane(true))? else {
+        let Some(event) = Self::first(&self.master_db, self.lane(true))? else {
             return Ok("waiting");
         };
-        if !validate(&accepted, &self.event(Some(request.id()))) {
-            return Err(io::Error::other("invalid acceptance in master journal").into());
-        }
-        if self.status()? == "accepted" {
-            Ok("accepted")
+        let decision = self.read_decision(&event, request.id())?;
+        let at_client = self.status()?;
+        if at_client == decision.status() {
+            Ok(at_client)
+        } else if at_client == "waiting" || at_client == "empty" {
+            Ok(decision.pending_status())
         } else {
-            Ok("master_local_accepted")
+            Err(io::Error::other("client and master decisions disagree").into())
         }
     }
 
@@ -129,11 +166,11 @@ impl OrderLab {
         .await
     }
 
-    async fn accept(&mut self) -> Result<()> {
+    async fn decide(&mut self, decision: Decision) -> Result<()> {
         let request = Self::first(&self.master_db, self.lane(false))?
             .filter(|event| validate(event, &self.event(None)))
             .ok_or_else(|| io::Error::other("no authorized client order to accept"))?;
-        let approved = self.event(Some(request.id()));
+        let approved = self.event(Some((request.id(), decision)));
         ensure_event(&self.master, &mut self.master_db, &approved)?;
         exchange(
             &self.master,
@@ -234,7 +271,8 @@ pub fn run(root: &Path, command: i32) -> Result<&'static str> {
         .block_on(async {
             match command {
                 1 => lab.submit().await?,
-                2 => lab.accept().await?,
+                2 => lab.decide(Decision::Accept).await?,
+                6 => lab.decide(Decision::Decline).await?,
                 _ => return Err(io::Error::other("unknown test order action").into()),
             }
             lab.status()
@@ -244,6 +282,37 @@ pub fn run(root: &Path, command: i32) -> Result<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn decline_is_only_visible_after_delivery_and_cannot_be_replaced() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert!(run(tmp.path(), 6).is_err());
+        assert_eq!(run(tmp.path(), 1).unwrap(), "waiting");
+        {
+            let mut lab = OrderLab::open(tmp.path()).unwrap();
+            let incoming = OrderLab::first(&lab.master_db, lab.lane(false))
+                .unwrap()
+                .unwrap();
+            let declined = lab.event(Some((incoming.id(), Decision::Decline)));
+            ensure_event(&lab.master, &mut lab.master_db, &declined).unwrap();
+        }
+        assert_eq!(run(tmp.path(), 5).unwrap(), "master_local_declined");
+        assert_eq!(run(tmp.path(), 0).unwrap(), "waiting");
+        assert!(run(tmp.path(), 2).is_err());
+        assert_eq!(run(tmp.path(), 6).unwrap(), "declined");
+        assert_eq!(run(tmp.path(), 6).unwrap(), "declined");
+        assert!(run(tmp.path(), 2).is_err());
+        assert_eq!(run(tmp.path(), 0).unwrap(), "declined");
+        assert_eq!(run(tmp.path(), 5).unwrap(), "declined");
+        let lab = OrderLab::open(tmp.path()).unwrap();
+        let master = OrderLab::first(&lab.master_db, lab.lane(true))
+            .unwrap()
+            .unwrap();
+        let client = OrderLab::first(&lab.client_db, lab.lane(true))
+            .unwrap()
+            .unwrap();
+        assert_eq!(master.id(), client.id());
+    }
+
     #[test]
     fn separate_nodes_replicate_order_and_acceptance_with_restart_and_no_duplicates() {
         let tmp = tempfile::tempdir().unwrap();
@@ -265,13 +334,15 @@ mod tests {
             let incoming = OrderLab::first(&lab.master_db, lab.lane(false))
                 .unwrap()
                 .unwrap();
-            let accepted = lab.event(Some(incoming.id()));
+            let accepted = lab.event(Some((incoming.id(), Decision::Accept)));
             ensure_event(&lab.master, &mut lab.master_db, &accepted).unwrap();
         }
         assert_eq!(run(tmp.path(), 5).unwrap(), "master_local_accepted");
+        assert!(run(tmp.path(), 6).is_err());
         assert_eq!(run(tmp.path(), 0).unwrap(), "waiting");
         assert_eq!(run(tmp.path(), 2).unwrap(), "accepted");
         assert_eq!(run(tmp.path(), 5).unwrap(), "accepted");
+        assert!(run(tmp.path(), 6).is_err());
         assert_eq!(run(tmp.path(), 2).unwrap(), "accepted");
         assert_eq!(run(tmp.path(), 0).unwrap(), "accepted");
         let lab = OrderLab::open(tmp.path()).unwrap();
@@ -282,16 +353,26 @@ mod tests {
         let approval = OrderLab::first(&lab.client_db, lab.lane(true))
             .unwrap()
             .unwrap();
-        assert!(!validate(&approval, &lab.event(Some([0; 32]))));
-        assert!(validate(&approval, &lab.event(Some(request.id()))));
+        assert!(!validate(
+            &approval,
+            &lab.event(Some(([0; 32], Decision::Accept)))
+        ));
+        assert!(validate(
+            &approval,
+            &lab.event(Some((request.id(), Decision::Accept)))
+        ));
         let other = DeviceIdentity::load_or_create(&tmp.path().join("outsider")).unwrap();
         let outsider = other
-            .sign_entity(&lab.event(Some(request.id())), 0, [0; 32])
+            .sign_entity(
+                &lab.event(Some((request.id(), Decision::Accept))),
+                0,
+                [0; 32],
+            )
             .unwrap();
         let mut policy = WritePolicy::default();
         policy.allow(
             lab.subject,
-            lab.event(Some(request.id())).actor,
+            lab.event(Some((request.id(), Decision::Accept))).actor,
             lab.master.public_key(),
             EventKind::Link,
         );
