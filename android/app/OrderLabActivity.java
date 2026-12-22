@@ -34,6 +34,8 @@ public final class OrderLabActivity extends Activity {
     private String peer, route, local;
     private static native String nativeLanOrder(String directory, String peer, String route, String local, int command);
 
+    private static native String nativeSavedTransfer(String directory, String peer, String local);
+
     private static native long nativeSavedAttemptMs(String directory, String peer, String local);
 
     private static native String nativeRecoverAckRoute(String directory, String peer, String oldRoute, String local);
@@ -86,6 +88,7 @@ public final class OrderLabActivity extends Activity {
         }
         refresh = action("Обновить статус из журнала", () -> action(0));
         add(page, refresh, 8);
+        if (lan) add(page, action("Подробности передачи  ›", this::showTransferDetails), 8);
         if (!lan) {
             roleSwitch = action("", this::switchLocalRole);
             add(page, roleSwitch, 8);
@@ -183,6 +186,35 @@ public final class OrderLabActivity extends Activity {
             .setNegativeButton("Оставить", null)
             .setPositiveButton("Удалить", (dialog, which) -> action(DISCARD_LOCAL))
             .show();
+    }
+
+    private void showTransferDetails() {
+        if (!visible || busy || !stillPaired()) return;
+        retries.reset();
+        ui.removeCallbacks(pullAck);
+        busy = true;
+        String path = new File(getNoBackupFilesDir(), "genesis-lab").getAbsolutePath();
+        WORK.execute(() -> {
+            String raw = stillPaired() ? nativeSavedTransfer(path, peer, local) : null;
+            OrderLabStatus.TransferDetails data = OrderLabStatus.TransferDetails.parse(raw);
+            runOnUiThread(() -> {
+                busy = false;
+                if (!visible || isFinishing() || isDestroyed() || !stillPaired()) return;
+                String message = "Локальные сведения недоступны.";
+                if (data != null) {
+                    String attempt = "Время попытки не сохранено.";
+                    if (data.attemptMs > 0) {
+                        java.util.Date when = new java.util.Date(data.attemptMs);
+                        attempt = android.text.format.DateFormat.getMediumDateFormat(this).format(when)
+                            + ", " + android.text.format.DateFormat.getTimeFormat(this).format(when);
+                    }
+                    message = data.status.caption + "\n\nПоследняя попытка: " + attempt
+                        + "\n" + data.receiptCaption() + "\n" + data.decisionCaption();
+                }
+                new android.app.AlertDialog.Builder(this).setTitle("Подробности передачи")
+                    .setMessage(message).setPositiveButton("Закрыть", null).show();
+            });
+        });
     }
 
     private void action(int command) { action(command, false); }

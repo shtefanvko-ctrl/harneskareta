@@ -64,6 +64,43 @@ enum OrderLabStatus {
         }
     }
 
+    static final class TransferDetails {
+        final OrderLabStatus status;
+        final long attemptMs;
+        final boolean receipt;
+
+        private TransferDetails(OrderLabStatus status, long attemptMs, boolean receipt) {
+            this.status = status;
+            this.attemptMs = attemptMs;
+            this.receipt = receipt;
+        }
+
+        static TransferDetails parse(String value) {
+            if (value == null || value.length() > 80) return null;
+            String[] parts = value.split("\\|", -1);
+            if (parts.length != 3 || !parts[1].matches("[0-9]{1,19}")
+                    || !("0".equals(parts[2]) || "1".equals(parts[2]))) return null;
+            OrderLabStatus status = read(parts[0]);
+            if (status != EMPTY && status != PREPARED && status != LOCAL
+                    && status != DELIVERED && !status.isDecision()) return null;
+            try {
+                long attempt = Long.parseLong(parts[1]);
+                boolean receipt = "1".equals(parts[2]);
+                if ((status == EMPTY || status == PREPARED) && (attempt != 0 || receipt)) return null;
+                if (status == LOCAL && receipt || status == DELIVERED && !receipt) return null;
+                return new TransferDetails(status, attempt, receipt);
+            } catch (NumberFormatException e) { return null; }
+        }
+
+        String receiptCaption() {
+            return receipt ? "Квитанция Linux сохранена." : "Отдельная квитанция Linux не сохранена.";
+        }
+
+        String decisionCaption() {
+            return status.isDecision() ? status.caption : "Решение мастера ещё не получено.";
+        }
+    }
+
     static OrderLabStatus read(String status) {
         if ("empty".equals(status)) return EMPTY;
         if ("waiting".equals(status)) return WAITING;

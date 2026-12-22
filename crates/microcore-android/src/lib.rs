@@ -212,6 +212,27 @@ mod bridge {
 
     #[allow(unsafe_code)]
     #[no_mangle]
+    pub extern "system" fn Java_org_microcore_genesis_lab_OrderLabActivity_nativeSavedTransfer(
+        mut env: JNIEnv<'_>,
+        _: JClass<'_>,
+        directory: JString<'_>,
+        peer: JString<'_>,
+        local: JString<'_>,
+    ) -> jstring {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let directory: String = env.get_string(&directory).ok()?.into();
+            let peer: String = env.get_string(&peer).ok()?.into();
+            let local: String = env.get_string(&local).ok()?.into();
+            microcore::lan_order::saved_transfer(Path::new(&directory), &peer, &local).ok()
+        }));
+        match result {
+            Ok(Some(value)) => env.new_string(value).map_or(ptr::null_mut(), JString::into_raw),
+            _ => ptr::null_mut(),
+        }
+    }
+
+    #[allow(unsafe_code)]
+    #[no_mangle]
     pub extern "system" fn Java_org_microcore_genesis_lab_MainActivity_nativeSavedLabOrder(
         mut env: JNIEnv<'_>,
         _: JClass<'_>,

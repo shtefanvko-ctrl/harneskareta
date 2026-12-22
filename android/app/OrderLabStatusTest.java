@@ -43,6 +43,17 @@ final class OrderLabStatusTest {
         check(localRefusal.homeCaption() == null && !localRefusal.isDecision());
         check(!OrderLabStatus.DECLINED.localMasterCanDecline());
         check(OrderLabStatus.DECLINED.localMasterCaption().contains("Клиент получил отказ"));
+        OrderLabStatus.TransferDetails details = OrderLabStatus.TransferDetails.parse("accepted|3000|0");
+        check(details != null && details.status == OrderLabStatus.ACCEPTED && !details.receipt);
+        check(details.attemptMs == 3000);
+        check(OrderLabStatus.TransferDetails.parse("delivered|3000|1").receipt);
+        check(OrderLabStatus.TransferDetails.parse("empty|0|0") != null);
+        check(OrderLabStatus.TransferDetails.parse("local|0|1") == null);
+        check(OrderLabStatus.TransferDetails.parse("delivered|3|0") == null);
+        check(OrderLabStatus.TransferDetails.parse("accepted|-1|0") == null);
+        check(OrderLabStatus.TransferDetails.parse("accepted|9223372036854775808|0") == null);
+        check(OrderLabStatus.TransferDetails.parse("accepted|3|0|extra") == null);
+        check(OrderLabStatus.TransferDetails.parse("unknown|0|0") == null);
         System.out.println("OrderLabStatusTest passed");
     }
 
