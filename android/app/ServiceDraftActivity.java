@@ -83,9 +83,12 @@ public final class ServiceDraftActivity extends Activity {
         add(panel, label(this, "Это предпочтение, а не запись. Время не бронируется.", 13, MUTED, false), 4);
         add(stage, panel, 14);
         if (candidate != null) {
-            add(stage, button("Сохранить на телефоне", () -> save(candidate)), 12);
-            if (existing != null && !existing.id.equals(candidate.id)) {
-                add(stage, label(this, "Есть другой сохранённый черновик.", 14, MUTED, false), 8);
+            boolean replacesExisting = selected.replaces(existing);
+            add(stage, button(replacesExisting ? "Заменить черновик…" : "Сохранить на телефоне",
+                () -> save(selected)), 12);
+            if (replacesExisting) {
+                add(stage, label(this, "Уже сохранён: «" + existing.title + "».", 14, MUTED, false), 8);
+                add(stage, button("Открыть сохранённый черновик  ›", this::openSavedDraft), 8);
             }
         } else {
             add(stage, button("Открыть карточку услуги  ›",
@@ -136,12 +139,27 @@ public final class ServiceDraftActivity extends Activity {
             .show();
     }
 
+    private void openSavedDraft() {
+        candidate = null;
+        render(null);
+    }
+
     private void save(ServiceDraft draft) {
-        ServiceDraft existing = stored();
-        if (existing != null && !existing.id.equals(draft.id)) {
+        String original = preferences.getString("draft", null);
+        ServiceDraft existing = ServiceDraft.read(original);
+        if (draft.replaces(existing)) {
             new AlertDialog.Builder(this).setTitle("Заменить сохранённый черновик?")
-                .setMessage(existing.title).setNegativeButton("Оставить", null)
-                .setPositiveButton("Заменить", (dialog, which) -> write(draft)).show();
+                .setMessage("Сейчас сохранён «" + existing.title + "». Если заменить его на «"
+                    + draft.title + "», прежнего черновика больше не будет.")
+                .setNeutralButton("Отмена", null)
+                .setNegativeButton("Оставить прежний", (dialog, which) -> openSavedDraft())
+                .setPositiveButton("Заменить", (dialog, which) -> {
+                    if (!java.util.Objects.equals(original, preferences.getString("draft", null))) {
+                        render("Сохранённый черновик изменился. Проверь его перед заменой.");
+                        return;
+                    }
+                    write(draft);
+                }).show();
         } else write(draft);
     }
 

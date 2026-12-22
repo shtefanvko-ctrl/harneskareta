@@ -40,6 +40,10 @@ final class ServiceDraft {
         return new ServiceDraft(id, title, java.util.Objects.requireNonNull(choice));
     }
 
+    boolean replaces(ServiceDraft previous) {
+        return previous != null && !id.equals(previous.id);
+    }
+
     ServiceDraft retainPreferenceFrom(ServiceDraft previous) {
         return previous != null && id.equals(previous.id) ? withPreferredTime(previous.preferredTime) : this;
     }
