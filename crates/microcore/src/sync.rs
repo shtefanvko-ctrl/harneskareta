@@ -518,7 +518,7 @@ mod tests {
             .ingest(&mut source, &a.sign_entity(&body, 0, [0; 32]).unwrap())
             .unwrap();
 
-        let client_without_ack = async {
+        let retry_after_restart = async {
             let connection = client
                 .0
                 .connect_authorized(route.clone(), ALPN)
@@ -534,9 +534,6 @@ mod tests {
                 [Delivery::Inserted]
             );
             connection.close(4u32.into(), b"offline before ACK");
-        };
-        let retry_after_restart = async {
-            client_without_ack.await;
             drop(dest);
             let mut dest = SqliteJournal::open(&path).unwrap();
             let received = client.pull_once(route, &mut dest, &writes, lane).await;
