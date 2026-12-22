@@ -96,6 +96,26 @@ impl OrderLab {
         Ok("waiting")
     }
 
+    fn master_status(&self) -> Result<&'static str> {
+        let Some(request) = Self::first(&self.master_db, self.lane(false))? else {
+            return Ok("empty");
+        };
+        if !validate(&request, &self.event(None)) {
+            return Err(io::Error::other("invalid order in master journal").into());
+        }
+        let Some(accepted) = Self::first(&self.master_db, self.lane(true))? else {
+            return Ok("waiting");
+        };
+        if !validate(&accepted, &self.event(Some(request.id()))) {
+            return Err(io::Error::other("invalid acceptance in master journal").into());
+        }
+        if self.status()? == "accepted" {
+            Ok("accepted")
+        } else {
+            Ok("master_local_accepted")
+        }
+    }
+
     async fn submit(&mut self) -> Result<()> {
         let request = self.event(None);
         ensure_event(&self.client, &mut self.client_db, &request)?;
@@ -198,11 +218,15 @@ async fn exchange(
     Ok(())
 }
 
-/// Returns only the client's persisted state. Both roles are synthetic and local.
+/// Returns the client's persisted state, or the master's for command 5.
+/// Both roles are synthetic and local.
 pub fn run(root: &Path, command: i32) -> Result<&'static str> {
     let mut lab = OrderLab::open(root)?;
     if command == 0 {
         return lab.status();
+    }
+    if command == 5 {
+        return lab.master_status();
     }
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -225,9 +249,29 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         assert_eq!(run(tmp.path(), 0).unwrap(), "empty");
         assert!(run(tmp.path(), 2).is_err());
+        assert_eq!(run(tmp.path(), 5).unwrap(), "empty");
+        {
+            let mut lab = OrderLab::open(tmp.path()).unwrap();
+            let request = lab.event(None);
+            ensure_event(&lab.client, &mut lab.client_db, &request).unwrap();
+        }
+        assert_eq!(run(tmp.path(), 0).unwrap(), "waiting");
+        assert_eq!(run(tmp.path(), 5).unwrap(), "empty");
         assert_eq!(run(tmp.path(), 1).unwrap(), "waiting");
         assert_eq!(run(tmp.path(), 1).unwrap(), "waiting");
+        assert_eq!(run(tmp.path(), 5).unwrap(), "waiting");
+        {
+            let mut lab = OrderLab::open(tmp.path()).unwrap();
+            let incoming = OrderLab::first(&lab.master_db, lab.lane(false))
+                .unwrap()
+                .unwrap();
+            let accepted = lab.event(Some(incoming.id()));
+            ensure_event(&lab.master, &mut lab.master_db, &accepted).unwrap();
+        }
+        assert_eq!(run(tmp.path(), 5).unwrap(), "master_local_accepted");
+        assert_eq!(run(tmp.path(), 0).unwrap(), "waiting");
         assert_eq!(run(tmp.path(), 2).unwrap(), "accepted");
+        assert_eq!(run(tmp.path(), 5).unwrap(), "accepted");
         assert_eq!(run(tmp.path(), 2).unwrap(), "accepted");
         assert_eq!(run(tmp.path(), 0).unwrap(), "accepted");
         let lab = OrderLab::open(tmp.path()).unwrap();
