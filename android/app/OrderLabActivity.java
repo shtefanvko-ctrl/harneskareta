@@ -18,16 +18,17 @@ public final class OrderLabActivity extends Activity {
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
     static { System.loadLibrary("microcore_android"); }
     private static native String nativeOrder(String directory, int command);
-    private TextView status, client, master, refresh, discard;
+    private TextView status, client, master, refresh, discard, roleHeading, roleSwitch;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final OrderStatusRetry retries = new OrderStatusRetry();
     private final Runnable pullAck = () -> action(OrderStatusRetry.PULL_ACK, true);
     private static final int SAVE_LOCAL = 3;
     private static final int DISCARD_LOCAL = 4;
+    private static final int READ_LOCAL_MASTER = 5;
     private int clientCommand;
     private volatile boolean visible;
     private boolean busy;
-    private boolean lan;
+    private boolean lan, localMaster;
     private String peer, route, local;
     private static native String nativeLanOrder(String directory, String peer, String route, String local, int command);
 
@@ -38,6 +39,7 @@ public final class OrderLabActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         lan = getIntent().getBooleanExtra("lan", false);
+        localMaster = !lan && state != null && state.getBoolean("localMaster");
         android.content.SharedPreferences trust = getSharedPreferences("lab-trust", MODE_PRIVATE);
         peer = trust.getString("peer", "");
         route = trust.getString("route", "");
@@ -62,6 +64,11 @@ public final class OrderLabActivity extends Activity {
             13, MUTED, false), 6);
         if (!lan) add(page, action("Проверить с Linux-узлом  ›", () -> startActivity(
             new android.content.Intent(this, OrderLabActivity.class).putExtra("lan", true))), 10);
+        if (!lan) {
+            roleHeading = label(this, "", 20, INK, true);
+            roleHeading.setAccessibilityHeading(true);
+            add(page, roleHeading, 14);
+        }
         status = label(this, "", 16, INK, true);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(page, status, 18);
@@ -73,6 +80,11 @@ public final class OrderLabActivity extends Activity {
         add(page, master, 8);
         refresh = action("Обновить статус из журнала", () -> action(0));
         add(page, refresh, 8);
+        if (!lan) {
+            roleSwitch = action("", this::switchLocalRole);
+            add(page, roleSwitch, 8);
+            renderLocalRole();
+        }
         discard = action("Удалить неотправленную заявку", this::confirmDiscard);
         discard.setVisibility(View.GONE);
         add(page, discard, 8);
@@ -89,6 +101,25 @@ public final class OrderLabActivity extends Activity {
             master.setEnabled(false);
             refresh.setEnabled(false);
         }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean("localMaster", localMaster);
+        super.onSaveInstanceState(state);
+    }
+
+    private void renderLocalRole() {
+        roleHeading.setText(localMaster ? "Тестовый мастер" : "Клиент");
+        roleSwitch.setText(localMaster ? "Перейти к клиенту  ›" : "Перейти к тестовому мастеру  ›");
+        client.setVisibility(localMaster ? View.GONE : View.VISIBLE);
+        master.setVisibility(localMaster ? View.VISIBLE : View.GONE);
+    }
+
+    private void switchLocalRole() {
+        if (lan || busy || !visible) return;
+        localMaster = !localMaster;
+        renderLocalRole();
+        action(0);
     }
 
     @Override protected void onResume() {
@@ -137,6 +168,8 @@ public final class OrderLabActivity extends Activity {
 
     private void action(int command, boolean automatic) {
         if (!visible || busy || (lan && !stillPaired())) return;
+        if (!lan && command != 0 && command != (localMaster ? 2 : 1)) return;
+        final boolean masterView = localMaster;
         ui.removeCallbacks(pullAck);
         if (!automatic) retries.userAction(command);
         busy = true;
@@ -144,6 +177,7 @@ public final class OrderLabActivity extends Activity {
         master.setEnabled(false);
         refresh.setEnabled(false);
         discard.setEnabled(false);
+        if (roleSwitch != null) roleSwitch.setEnabled(false);
         status.setText("Проверяю журнал заявки…");
         String path = new File(getNoBackupFilesDir(), lan ? "genesis-lab" : "genesis-order-lab").getAbsolutePath();
         final String oldRoute = route;
@@ -157,7 +191,8 @@ public final class OrderLabActivity extends Activity {
                 && ReconnectPlan.validPeer(peer, found) ? found : null;
             final String result = found != null ? run(path, 0) : direct;
             // Recover the actual committed client status after a transport error.
-            String current = result != null ? result : run(path, 0);
+            String current = masterView ? (command == 0 ? direct : nativeOrder(path, READ_LOCAL_MASTER))
+                : result != null ? result : run(path, 0);
             OrderLabStatus saved = OrderLabStatus.read(current);
             long attemptMs = lan && stillPaired() && saved.showsAttempt()
                 ? nativeSavedAttemptMs(path, peer, local) : 0;
@@ -174,7 +209,8 @@ public final class OrderLabActivity extends Activity {
                     route = next;
                 }
                 refresh.setEnabled(!lan || stillPaired());
-                String message = saved.caption;
+                if (roleSwitch != null) roleSwitch.setEnabled(true);
+                String message = masterView ? saved.localMasterCaption() : saved.caption;
                 if (attemptMs > 0) {
                     java.util.Date when = new java.util.Date(attemptMs);
                     String date = android.text.format.DateFormat.getMediumDateFormat(this).format(when);
@@ -182,7 +218,7 @@ public final class OrderLabActivity extends Activity {
                     message = saved.attemptCaption + "\nПоследняя попытка: " + date + ", " + time;
                 }
                 if (result == null && !saved.isDecision()) {
-                    if (!lan) message += "\nОбмен не завершён. Можно повторить.";
+                    if (!lan && command != 0) message += "\nОбмен не завершён. Можно повторить.";
                     else if (command == SAVE_LOCAL) message += "\nНе удалось сохранить учебную заявку.";
                     else if (command == DISCARD_LOCAL) message += "\nНе удалось удалить заявку. Удалять можно только неотправленные.";
                     else if (command == 1) message += "\nНе удалось подтвердить доставку. Проверь окно приёма на Linux.";
@@ -197,7 +233,16 @@ public final class OrderLabActivity extends Activity {
                     ui.postDelayed(pullAck, delay);
                 }
                 status.setText(message);
-                boolean canDiscard = lan && canUse && saved == OrderLabStatus.PREPARED;
+                if (!lan) {
+                    client.setEnabled(!masterView && saved.canSend);
+                    master.setEnabled(masterView && saved.localMasterCanRespond());
+                    client.setText(saved == OrderLabStatus.WAITING
+                        ? "Повторить учебную передачу" : "Отправить учебную заявку");
+                    master.setText(saved == OrderLabStatus.MASTER_LOCAL_ACCEPTED
+                        ? "Повторить передачу решения" : "Принять учебную заявку");
+                    return;
+                }
+                boolean canDiscard = canUse && saved == OrderLabStatus.PREPARED;
                 discard.setVisibility(canDiscard ? View.VISIBLE : View.GONE);
                 discard.setEnabled(canDiscard);
                 client.setEnabled(canUse && saved.canSend);
@@ -231,7 +276,7 @@ public final class OrderLabActivity extends Activity {
     }
 
     private String run(String path, int command) {
-        if (!lan) return nativeOrder(path, command);
+        if (!lan) return nativeOrder(path, command == 0 && localMaster ? READ_LOCAL_MASTER : command);
         if (command == 0) return MainActivity.nativeSavedLabOrder(path, peer, local);
         return nativeLanOrder(path, peer, route, local, command);
     }

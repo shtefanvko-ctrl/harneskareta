@@ -28,6 +28,14 @@ final class OrderLabStatusTest {
         check(OrderLabStatus.DECLINED.isDecision() && OrderLabStatus.DECLINED.showsAttempt());
         check(!OrderLabStatus.DECLINED.canSend && !OrderLabStatus.DECLINED.canCheck);
         check(OrderLabStatus.DECLINED.homeCaption().contains("отклонил"));
+        check(OrderLabStatus.EMPTY.localMasterCaption().contains("нет входящей"));
+        check(OrderLabStatus.WAITING.localMasterCanRespond());
+        check(!OrderLabStatus.UNAVAILABLE.localMasterCanRespond());
+        check(!OrderLabStatus.ACCEPTED.localMasterCanRespond());
+        check(!OrderLabStatus.LOCAL.localMasterCanRespond());
+        OrderLabStatus masterOnly = OrderLabStatus.read("master_local_accepted");
+        check(masterOnly == OrderLabStatus.MASTER_LOCAL_ACCEPTED && masterOnly.localMasterCanRespond());
+        check(masterOnly.homeCaption() == null && masterOnly.localMasterCaption().contains("ещё не получил"));
         System.out.println("OrderLabStatusTest passed");
     }
 

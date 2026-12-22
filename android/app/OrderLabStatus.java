@@ -10,6 +10,7 @@ enum OrderLabStatus {
     DELIVERED("Linux подтвердил получение. Решение мастера ещё не получено.", false, true),
     ACCEPTED("Тестовый мастер принял заявку. Подтверждение получено.", false, false),
     DECLINED("Тестовый мастер отклонил заявку. Решение сохранено.", false, false),
+    MASTER_LOCAL_ACCEPTED("Решение сохранено у тестового мастера. Клиент ещё не получил его.", false, false),
     UNAVAILABLE("Статус тестовой заявки недоступен.", false, false);
 
     final String caption;
@@ -46,6 +47,18 @@ enum OrderLabStatus {
         }
     }
 
+    boolean localMasterCanRespond() { return this == WAITING || this == MASTER_LOCAL_ACCEPTED; }
+
+    String localMasterCaption() {
+        switch (this) {
+            case EMPTY: return "В журнале мастера пока нет входящей заявки.";
+            case WAITING: return "Входящая учебная заявка: диагностика автомобиля.";
+            case ACCEPTED: return "Заявка принята. Клиент получил подтверждение.";
+            case MASTER_LOCAL_ACCEPTED: return caption;
+            default: return "Не удалось прочитать журнал тестового мастера.";
+        }
+    }
+
     static OrderLabStatus read(String status) {
         if ("empty".equals(status)) return EMPTY;
         if ("waiting".equals(status)) return WAITING;
@@ -54,6 +67,7 @@ enum OrderLabStatus {
         if ("delivered".equals(status)) return DELIVERED;
         if ("accepted".equals(status)) return ACCEPTED;
         if ("declined".equals(status)) return DECLINED;
+        if ("master_local_accepted".equals(status)) return MASTER_LOCAL_ACCEPTED;
         return UNAVAILABLE;
     }
 }
