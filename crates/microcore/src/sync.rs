@@ -154,6 +154,38 @@ impl SyncNode {
         Ok(Self::send_page(conn, journal, reads).await?.count)
     }
 
+    /// Keep the already authorized, read-only decision window available after an
+    /// interrupted exchange. Each attempt is a new authenticated connection;
+    /// total time and attempt count stay bounded. Never retry a journal error.
+    #[cfg(any(target_os = "linux", test))]
+    pub(crate) async fn serve_until_ack(
+        &mut self,
+        journal: &SqliteJournal,
+        reads: &ReadPolicy,
+        window: std::time::Duration,
+    ) -> Result<usize, SyncError> {
+        timeout(window, async {
+            for attempt in 0..16 {
+                match self.serve_once(journal, reads).await {
+                    Ok(count) => return Ok(count),
+                    Err(
+                        SyncError::Io(_)
+                        | SyncError::InvalidAck
+                        | SyncError::Malformed
+                        | SyncError::Forbidden,
+                    ) if attempt < 15 => {
+                        // Reject unsuccessful connections without changing policy or data.
+                        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+            Err(io::Error::other("decision retry budget exhausted").into())
+        })
+        .await
+        .map_err(io::Error::from)?
+    }
+
     async fn send_page(
         conn: Connection,
         journal: &SqliteJournal,
@@ -486,7 +518,7 @@ mod tests {
             .ingest(&mut source, &a.sign_entity(&body, 0, [0; 32]).unwrap())
             .unwrap();
 
-        let client_without_ack = async {
+        let retry_after_restart = async {
             let connection = client
                 .0
                 .connect_authorized(route.clone(), ALPN)
@@ -502,18 +534,19 @@ mod tests {
                 [Delivery::Inserted]
             );
             connection.close(4u32.into(), b"offline before ACK");
+            drop(dest);
+            let mut dest = SqliteJournal::open(&path).unwrap();
+            let received = client.pull_once(route, &mut dest, &writes, lane).await;
+            assert!(received.unwrap().committed.is_empty());
+            assert_eq!(dest.replay().unwrap().len(), 1);
         };
-        let (sent, ()) = tokio::join!(server.serve_once(&source, &reads), client_without_ack);
-        assert!(sent.is_err());
-        drop(dest);
-        let mut dest = SqliteJournal::open(&path).unwrap();
-        let (sent, received) = tokio::join!(
-            server.serve_once(&source, &reads),
-            client.pull_once(route, &mut dest, &writes, lane),
+        // One listening window recovers a lost ACK without restarting Linux,
+        // serving the already committed event as an empty acknowledged page.
+        let (sent, ()) = tokio::join!(
+            server.serve_until_ack(&source, &reads, std::time::Duration::from_secs(45)),
+            retry_after_restart,
         );
         assert_eq!(sent.unwrap(), 0);
-        assert!(received.unwrap().committed.is_empty());
-        assert_eq!(dest.replay().unwrap().len(), 1);
         client.close().await;
         server.close().await;
     }
