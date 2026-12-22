@@ -469,9 +469,9 @@ pub async fn master_window(state: &Path, address: &str, receipt_only: bool) -> R
     };
     println!("ORDER READY {address} (180 seconds)");
     io::stdout().flush()?;
-    let result = tokio::time::timeout(Duration::from_secs(180), node.serve_once(&db, &reads)).await;
+    let result = node.serve_until_ack(&db, &reads, Duration::from_secs(180)).await;
     node.close().await;
-    let count = result?.map_err(failure)?;
+    let count = result.map_err(failure)?;
     println!("ORDER ACK {count}");
     Ok(())
 }
