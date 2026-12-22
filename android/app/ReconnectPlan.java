@@ -16,6 +16,14 @@ final class ReconnectPlan {
 
     void reset() { failures = 0; }
 
+    /** A successful test pull is historical evidence, not a live session. */
+    static boolean validEvidence(String peer, String local, String recordedPeer, String recordedLocal,
+                                 String recordedRoute, long timeMs) {
+        return peer != null && local != null && local.matches("[0-9a-fA-F]{64}")
+            && peer.equals(recordedPeer) && local.equals(recordedLocal)
+            && recordedRoute != null && validPeer(peer, recordedRoute) && timeMs > 0;
+    }
+
     static boolean validPeer(String id, String address) {
         if (!id.matches("[0-9a-fA-F]{64}")) return false;
         if (!address.matches("(0|[1-9][0-9]{0,2})(\\.(0|[1-9][0-9]{0,2})){3}:[1-9][0-9]{0,4}")) {
