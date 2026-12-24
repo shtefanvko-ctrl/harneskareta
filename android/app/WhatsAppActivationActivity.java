@@ -1,0 +1,152 @@
+package org.microcore.genesis.lab;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import static org.microcore.genesis.lab.HomeStyle.*;
+
+/** Native activation pilot. Live access remains disabled until server capability v1 exists.
+ * No SMS reading, no WhatsApp access, no network send on opening this screen.
+ */
+public final class WhatsAppActivationActivity extends Activity {
+    private final WhatsAppActivationState flow=new WhatsAppActivationState();
+    private final WhatsAppActivationHttp api=new WhatsAppActivationHttp();
+    private final ExecutorService io=Executors.newSingleThreadExecutor();
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private WhatsAppSessionStore sessions;
+    private TextView status,timer;
+    private EditText phone,code;
+    private Button check,request,verify,cancel;
+    private boolean busy,dead,uncertain;
+    private String pendingPhone="";
+    private WhatsAppActivationState.Ticket pending;
+    private int sequence;
+    private long now(){return SystemClock.elapsedRealtime();}
+    private final Runnable tick=new Runnable(){public void run(){if(dead)return;refresh();handler.postDelayed(this,1000);}};
+    @Override public void onCreate(Bundle b){
+        super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        ScrollView scroll=new ScrollView(this);LinearLayout body=new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);body.setBackgroundColor(BACK);pad(body,16,12);scroll.addView(body);
+        TextView title=label(this,"Активация аккаунта",23,INK,true);title.setAccessibilityHeading(true);add(body,title,8);
+        add(body,label(this,"Код поступит в WhatsApp только после вашего запроса. Переписку приложение не читает. Гермес использует тот же аккаунт после подтверждения сервера.",14,MUTED,false),8);
+        status=label(this,"Сначала проверьте доступность сервера KARETA.",14,INK,false);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);add(body,status,8);
+        check=button(body,"Проверить доступность сервера",this::checkCapabilities);
+        add(body,label(this,"Телефон с кодом страны",14,INK,true),12);
+        phone=new EditText(this);phone.setHint("+7");phone.setInputType(InputType.TYPE_CLASS_PHONE);phone.setSaveEnabled(false);phone.setId(View.generateViewId());phone.setFilters(new InputFilter[]{new InputFilter.LengthFilter(25)});add(body,phone,3);
+        request=button(body,"Получить код через WhatsApp",this::request);
+        add(body,label(this,"Код подтверждения",14,INK,true),12);
+        code=new EditText(this);code.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD);code.setSaveEnabled(false);code.setId(View.generateViewId());code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(8)});code.setHint("Введите код");add(body,code,3);
+        timer=label(this,"",13,MUTED,false);add(body,timer,4);
+        verify=button(body,"Подтвердить код",this::verify);
+        cancel=button(body,"Отменить текущий запрос",this::cancelRequest);
+        button(body,"Назад",this::finish);
+        setContentView(scroll);sessions=new WhatsAppSessionStore(this);
+        io.execute(()->{try{
+            WhatsAppActivationContract.Session last=sessions.readLastVerified(System.currentTimeMillis());
+            if(last!=null)runOnUiThread(()->{if(!dead&&sequence==0)status.setText("Последний подтверждённый аккаунт: "+last.masked+". Текущий доступ проверяет сервер.");});
+        }catch(Exception ignored){}});
+        handler.post(tick);
+    }
+    private Button button(LinearLayout body,String text,Runnable action){Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setMinHeight(dp(this,48));b.setOnClickListener(v->action.run());add(body,b,5);return b;}
+    private boolean current(int stamp){return !dead&&!isFinishing()&&sequence==stamp;}
+    private void refresh(){
+        WhatsAppActivationState.Phase p=flow.phase(now());
+        if(p==WhatsAppActivationState.Phase.EXPIRED){code.setText("");timer.setText("Код просрочен. Запросите новый.");}
+        else if(p==WhatsAppActivationState.Phase.CODE||p==WhatsAppActivationState.Phase.VERIFYING)
+            timer.setText(flow.maskedPhone()+" · срок "+((flow.expiresIn(now())+999)/1000)+" с · повтор "+((flow.resendIn(now())+999)/1000)+" с");
+        else timer.setText("");
+        check.setEnabled(!busy&&!uncertain&&(p==WhatsAppActivationState.Phase.UNAVAILABLE||p==WhatsAppActivationState.Phase.READY||p==WhatsAppActivationState.Phase.EXPIRED));
+        phone.setEnabled(!busy&&!uncertain&&(p==WhatsAppActivationState.Phase.READY||p==WhatsAppActivationState.Phase.EXPIRED));
+        request.setEnabled(!busy&&(uncertain||flow.canRequest(now())));
+        request.setText(uncertain?"Повторить тот же запрос":p==WhatsAppActivationState.Phase.CODE?"Запросить новый код":"Получить код через WhatsApp");
+        code.setEnabled(!busy&&p==WhatsAppActivationState.Phase.CODE);
+        verify.setEnabled(!busy&&p==WhatsAppActivationState.Phase.CODE);
+        cancel.setEnabled(p!=WhatsAppActivationState.Phase.VERIFIED&&(busy||uncertain||p==WhatsAppActivationState.Phase.CODE||p==WhatsAppActivationState.Phase.EXPIRED));
+    }
+    private void checkCapabilities(){
+        if(busy||uncertain)return;
+        int stamp=++sequence;busy=true;flow.capabilities(0,false,false,0);
+        status.setText("Проверяю доступность…");refresh();
+        io.execute(()->{
+            WhatsAppActivationContract.Capabilities cap=null;
+            try{cap=api.capabilities();}catch(Exception ignored){}
+            final WhatsAppActivationContract.Capabilities result=cap;
+            runOnUiThread(()->{if(!current(stamp))return;busy=false;
+                if(result!=null&&result.enabled){flow.capabilities(1,true,true,result.codeLength);code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(result.codeLength)});status.setText("Сервер поддерживает ручное подтверждение. Введите свой номер.");}
+                else{flow.capabilities(0,false,false,0);status.setText("Сервер активации недоступен или не поддерживает согласованный режим. Локальные функции работают.");}refresh();
+            });
+        });
+    }
+    private void request(){
+        if(busy)return;
+        if(!uncertain){
+            String normalized=WhatsAppActivationState.normalizePhone(phone.getText().toString());
+            if(normalized.isEmpty()){status.setText("Проверьте номер с международным кодом.");return;}
+            pending=flow.request(normalized,now());
+            if(pending==null)return;
+            pendingPhone=normalized;code.setText("");
+        }
+        final WhatsAppActivationState.Ticket ticket=pending;final String to=pendingPhone;
+        if(ticket==null||to.isEmpty())return;
+        final int stamp=++sequence;busy=true;uncertain=false;
+        status.setText("Отправляю явный запрос кода…");refresh();
+        io.execute(()->{
+            WhatsAppActivationContract.Challenge response=null;
+            try{response=api.request(to,ticket);}catch(Exception ignored){}
+            final WhatsAppActivationContract.Challenge result=response;
+            runOnUiThread(()->{if(!current(stamp))return;busy=false;
+                if(result!=null&&flow.accepted(ticket,result.id,result.masked,result.ttl,result.resend,now())){
+                    pending=null;pendingPhone="";status.setText("Запрос принят сервером. Доставка подтверждается только появлением сообщения.");
+                }else if(result==null){uncertain=true;status.setText("Нет подтверждения запроса. Можно повторить тот же запрос без создания нового ключа.");}
+                else{pending=null;pendingPhone="";status.setText("Сервер вернул недопустимый ответ. Вход не подтверждён.");}
+                refresh();
+            });
+        });
+    }
+    private void verify(){
+        if(busy)return;
+        final String otp=code.getText().toString();
+        if(!flow.beginVerify(otp,now())){status.setText("Проверьте длину и срок кода.");return;}
+        final WhatsAppActivationState.Ticket ticket=flow.currentTicket();
+        final String challenge=flow.challenge();final int stamp=++sequence;
+        busy=true;code.setText("");status.setText("Проверяю код на сервере…");refresh();
+        io.execute(()->{
+            WhatsAppActivationContract.Session response=null;
+            try{response=api.verify(challenge,otp,ticket);}catch(Exception ignored){}
+            final WhatsAppActivationContract.Session result=response;
+            runOnUiThread(()->{if(!current(stamp))return;busy=false;
+                if(result!=null&&flow.verifiedByServer(ticket,challenge,now())){
+                    // No role grants here; only server verification and encrypted last session.
+                    busy=true;status.setText("Номер подтверждён сервером. Защищаю сессию…");
+                    // Keystore and file work never blocks the Android main thread.
+                    io.execute(()->{
+                        boolean stored=false;
+                        try{sessions.save(result,System.currentTimeMillis());stored=true;}catch(Exception ignored){}
+                        final boolean saved=stored;
+                        runOnUiThread(()->{if(!current(stamp))return;busy=false;
+                            status.setText(saved?"Номер подтверждён. Сессия сохранена защищённо. Доступ к функциям проверяется сервером.":"Номер подтверждён сервером, но сессию сохранить не удалось.");
+                            refresh();
+                        });
+                    });
+                }else{flow.verificationRejected(ticket,now());status.setText("Подтверждение не получено. Проверьте код или запросите новый после истечения срока.");}
+                refresh();
+            });
+        });
+    }
+    private void cancelRequest(){
+        if(flow.phase(now())==WhatsAppActivationState.Phase.VERIFIED)return;
+        ++sequence;busy=false;uncertain=false;pending=null;pendingPhone="";flow.cancel();code.setText("");
+        status.setText("Запрос отменён на телефоне. Уже отправленный код может поступить; он не активирует аккаунт сам.");refresh();
+    }
+    @Override protected void onDestroy(){dead=true;++sequence;handler.removeCallbacks(tick);pending=null;pendingPhone="";flow.cancel();if(code!=null)code.setText("");io.shutdownNow();super.onDestroy();}
+}
