@@ -7,6 +7,7 @@ public final class NationalRegistryQueryTest {
   if(!NationalRegistryQuery.where(true,4).endsWith("city=''"))throw new AssertionError("unknown city");
   if(!Arrays.equals(NationalRegistryQuery.args(false,4,"001"),new String[]{"%001%","SKPP"}))throw new AssertionError("source filter");
   if(NationalRegistryQuery.page(1000,41)!=1||NationalRegistryQuery.page(10,0)!=0)throw new AssertionError("paging");
+  if(!Arrays.equals(NationalRegistryQuery.argsExtra(2,"Ремонт"),new String[]{"%ремонт%","KARETA_CANDIDATE"}))throw new AssertionError("archive extra");
   System.out.println("national registry query PASS");
  }
 }
