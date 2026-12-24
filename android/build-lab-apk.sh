@@ -94,6 +94,16 @@ if [[ -n ${MICROCORE_PROPERTY_ICON_DIR:-} ]]; then
     "$tools/aapt2" compile --dir "$work/property-res" -o "$work/property.zip"
     res+=(-R "$work/property.zip")
 fi
+# Optional private community design examples, never included in public default builds.
+if [[ -n ${MICROCORE_COMMUNITY_PREVIEW_DIR:-} ]]; then
+    mkdir -p "$work/community-res/drawable-nodpi"
+    for name in community_starter_preview community_wires_preview; do
+        test -s "$MICROCORE_COMMUNITY_PREVIEW_DIR/$name.jpg"
+        cp "$MICROCORE_COMMUNITY_PREVIEW_DIR/$name.jpg" "$work/community-res/drawable-nodpi/$name.jpg"
+    done
+    "$tools/aapt2" compile --dir "$work/community-res" -o "$work/community.zip"
+    res+=(-R "$work/community.zip")
+fi
 "$tools/aapt2" link -I "$android" --manifest "$manifest" -o "$work/raw.apk" "${res[@]}"
 (cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt assets/osk-overview.png)
 "$tools/zipalign" -f -P 16 4 "$work/raw.apk" "$work/aligned.apk"
