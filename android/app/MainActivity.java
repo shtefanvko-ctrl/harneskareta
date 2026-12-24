@@ -324,7 +324,7 @@ public final class MainActivity extends Activity {
         shortcuts.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams chatSize=new LinearLayout.LayoutParams(dp(this,48),dp(this,48));
         chatSize.leftMargin=dp(this,metrics.heroGap);
-        shortcuts.addView(heroShortcut("chat","Чаты",()->new AlertDialog.Builder(this).setTitle("Чаты Гермеса").setMessage("Живой диалог пока не подключён. Поиск по каталогу доступен в общей строке Гермеса.").setNeutralButton("Поиск",(d,w)->openUnifiedSearch()).setPositiveButton("Закрыть",null).show()),chatSize);
+        shortcuts.addView(heroShortcut("chat","Чаты",()->new AlertDialog.Builder(this).setTitle("Чаты Гермеса").setMessage("Живой диалог пока не подключён. Поиск по каталогу доступен в общей строке Гермеса.").setNeutralButton("Поиск",(d,w)->openUnifiedSearch()).setNegativeButton("Активировать аккаунт",(d,w)->openAccountActivation()).setPositiveButton("Закрыть",null).show()),chatSize);
         LinearLayout.LayoutParams qrSize=new LinearLayout.LayoutParams(dp(this,48),dp(this,48));
         qrSize.leftMargin=dp(this,metrics.heroGap);
         shortcuts.addView(heroShortcut("qr","Сканировать QR",this::startScan),qrSize);
@@ -435,10 +435,12 @@ public final class MainActivity extends Activity {
     }
 
     private void localProfile() {showTab(ACCOUNT_TAB);}
+    private void openAccountActivation(){startActivity(new Intent(this,WhatsAppActivationActivity.class));}
     private View accountContent(){
         ScrollView scroll=new ScrollView(this);LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);pad(body,16,8);scroll.addView(body);
         TextView title=label(this,"Мой аккаунт",20,INK,true);title.setAccessibilityHeading(true);add(body,title,4);
-        add(body,label(this,"Локальный профиль. Вход в KARETA будет доступен после подключения сервера.",13,MUTED,false),8);
+        add(body,label(this,"Локальный профиль. Активация через WhatsApp требует доступного сервера KARETA.",13,MUTED,false),8);
+        add(body,homeLink("contact","Активировать аккаунт","Проверка сервера · подтверждение номера через WhatsApp",this::openAccountActivation),5);
         add(body,homeLink("contact","Контакты","Локальная адресная книга и согласие на сверку",this::chooseContact),5);
         add(body,homeLink("orders","Мои заявки","Черновики и подтверждённые состояния",()->startActivity(new Intent(this,ServiceDraftActivity.class))),5);
         add(body,homeLink("pin","Город","Выбор или автоопределение",this::showCityChoice),5);

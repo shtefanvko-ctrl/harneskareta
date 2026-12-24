@@ -102,3 +102,64 @@ if grep -q 'Process: org.microcore.genesis.lab' "$smoke/runtime.txt";then cat "$
 "$adb" pull /sdcard/kareta-ui.xml "$smoke/ui.xml" >/dev/null
 grep -Eiq 'карета|kareta|гермес|каталоги|мой мир|разрешен|первый запуск' "$smoke/ui.xml"
 echo 'Android UI-only x86 cold launch PASS; physical ARM device and JNI excluded.'
+
+# .83 user-facing account entry: dismiss optional first-access explanation,
+# tap through the actual UI (do not invoke a private Activity from adb).
+ui_dump(){
+  "$adb" shell uiautomator dump /sdcard/kareta-ui.xml >/dev/null
+  "$adb" pull /sdcard/kareta-ui.xml "$smoke/ui.xml" >/dev/null
+}
+tap_label(){
+  local coords
+  coords="$(python3 - "$smoke/ui.xml" "$1" <<'PY'
+import sys,re,xml.etree.ElementTree as E
+root=E.parse(sys.argv[1]).getroot(); label=sys.argv[2].casefold()
+for n in root.iter('node'):
+ if label not in [n.attrib.get('text','').casefold(),n.attrib.get('content-desc','').casefold()]:continue
+ m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n.attrib.get('bounds',''))
+ if not m:continue
+ a,b,c,d=map(int,m.groups())
+ if c>a and d>b:
+  print((a+c)//2,(b+d)//2);break
+else:sys.exit(1)
+PY
+)" || return 1
+  read -r x y <<< "$coords"
+  "$adb" shell input tap "$x" "$y"
+  sleep 1
+}
+ui_dump
+if tap_label 'Не сейчас';then ui_dump;fi
+tap_label 'Мой аккаунт'
+ui_dump
+tap_label 'Активировать аккаунт'
+sleep 3
+"$adb" shell dumpsys activity activities > "$smoke/auth-activity.txt"
+grep -E 'topResumedActivity|mResumedActivity' "$smoke/auth-activity.txt" | grep -F 'org.microcore.genesis.lab/.WhatsAppActivationActivity'
+ui_dump
+python3 - "$smoke/ui.xml" <<'PY'
+import sys,xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).getroot().iter('node'))
+def get(label):
+ for n in nodes:
+  if n.attrib.get('text','').casefold()==label.casefold():return n.attrib
+ raise AssertionError(label)
+assert get('Получить код через WhatsApp').get('enabled')=='false'
+assert get('Подтвердить код').get('enabled')=='false'
+assert get('Проверить доступность сервера').get('enabled')=='true'
+PY
+# No network and no OTP send; only a user-initiated public capability check.
+tap_label 'Проверить доступность сервера'
+for attempt in $(seq 1 10);do
+  sleep 2
+  ui_dump
+  if grep -Fq 'Сервер активации недоступен' "$smoke/ui.xml";then break;fi
+done
+grep -Fq 'Сервер активации недоступен' "$smoke/ui.xml"
+"$adb" shell input keyevent 4
+sleep 2
+"$adb" shell dumpsys activity activities > "$smoke/returned.txt"
+grep -E 'topResumedActivity|mResumedActivity' "$smoke/returned.txt" | grep -F 'org.microcore.genesis.lab/.MainActivity'
+"$adb" logcat -d -s AndroidRuntime:E > "$smoke/runtime.txt"
+if grep -q 'Process: org.microcore.genesis.lab' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
+echo 'Account activation offline UI PASS; no OTP sent, no real server verification.'
