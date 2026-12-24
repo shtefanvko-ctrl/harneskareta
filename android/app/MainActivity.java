@@ -47,6 +47,8 @@ public final class MainActivity extends Activity {
     private boolean shopsVisible;
     private MasterPane organizationPane;
     private CatalogPane catalogPane;
+    private ArchivePane archivePane;
+    private boolean archiveReturnCatalog,archiveReturnMaster,archiveReturnOrganization;
     private ShellMetrics metrics;
     private CityMapPane mapPane;
     private ContactsPane contactsPane;
@@ -243,6 +245,7 @@ public final class MainActivity extends Activity {
             if(savedInstanceState.getString("world_category")!=null)openWorld(savedInstanceState.getString("world_category"),savedInstanceState.getString("world_object"));
             else if(savedInstanceState.getBoolean("shops_open"))openShops();
             if(savedInstanceState.getBundle("catalog_pane")!=null)showCatalogPane("",-1,savedInstanceState.getBundle("catalog_pane"));
+            if(savedInstanceState.getBundle("archive_pane")!=null)openArchive(ArchiveCatalog.SERVICES,savedInstanceState.getBundle("archive_pane"));
         }
         refresh(false);
         CatalogStore.get(this).refreshKareta(false, null);
@@ -266,7 +269,7 @@ public final class MainActivity extends Activity {
             final int tab=i;
             navTabs[i]=mapShortcut(MainTabModel.icon(i),MainTabModel.name(i),()->{
                 if(tab==MAP_TAB){routeRequested=true;if(mapPane!=null)mapPane.setRoute(true);}
-                if(tab==MASTERS_TAB&&currentTab==MASTERS_TAB&&catalogPane==null&&masterPane!=null&&masterPane.back())return;
+                if(tab==MASTERS_TAB&&currentTab==MASTERS_TAB&&catalogPane==null&&archivePane==null&&masterPane!=null&&masterPane.back())return;
                 showTab(tab);
             });
             bar.addView(navTabs[i],tileParams(false));
@@ -384,9 +387,10 @@ public final class MainActivity extends Activity {
 
     private void showTab(int tab){
         if(sectionHost==null||!MainTabModel.valid(tab))return;
-        boolean overlay=worldPane!=null||shopsVisible||organizationPane!=null||catalogPane!=null;
+        boolean overlay=worldPane!=null||shopsVisible||organizationPane!=null||catalogPane!=null||archivePane!=null;
         if(currentTab==tab&&!overlay)return;
         worldPane=null;shopsVisible=false;
+        if(archivePane!=null){archivePane.close();archivePane=null;}
         if(organizationPane!=null){organizationPane.close();organizationPane=null;}
         if(catalogPane!=null){catalogPane.close();catalogPane=null;}
         if(currentTab==HOME_TAB&&!overlay)homeScroll=sectionScroll.getScrollY();
@@ -404,7 +408,7 @@ public final class MainActivity extends Activity {
             final int y=tab==HOME_TAB?homeScroll:communityScroll;
             sectionScroll.post(()->{if(currentTab==tab)sectionScroll.scrollTo(0,y);});
         }else if(tab==MASTERS_TAB){
-            if(masterPane==null){masterPane=new MasterPane(this,masterSavedState);content=masterPane.create();masterSavedState=null;}
+            if(masterPane==null){masterPane=new MasterPane(this,masterSavedState,false,()->openArchive(ArchiveCatalog.WORKSHOPS,null));content=masterPane.create();masterSavedState=null;}
             else content=masterPane.view();
         }else if(tab==MAP_TAB){
             if(mapPane==null){mapPane=new CityMapPane(this);content=mapPane.create(routeRequested,mapSavedState);mapSavedState=null;}
@@ -428,23 +432,32 @@ public final class MainActivity extends Activity {
     private void openOrganizations(){
         if(organizationPane!=null)return;
         if(currentTab==COMMUNITY_TAB)communityScroll=sectionScroll.getScrollY();
-        organizationPane=new MasterPane(this,null,true);
+        organizationPane=new MasterPane(this,null,true,()->openArchive(ArchiveCatalog.WORKSHOPS,null));
         sectionHost.removeAllViews();sectionHost.addView(organizationPane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));
     }
-    private void openShops(){
-        if(worldPane==null&&!shopsVisible){
+    private void openShops(){openArchive(ArchiveCatalog.STORES,null);}
+    private void openArchive(String kind,Bundle state){
+        if(archivePane!=null){archivePane.close();}
+        else if(worldPane==null&&!shopsVisible&&organizationPane==null&&catalogPane==null&&archivePane==null){
             if(currentTab==HOME_TAB)homeScroll=sectionScroll.getScrollY();
             if(currentTab==COMMUNITY_TAB)communityScroll=sectionScroll.getScrollY();
         }
-        worldPane=null;shopsVisible=true;
-        LinearLayout pane=new LinearLayout(this);pane.setOrientation(LinearLayout.VERTICAL);pad(pane,metrics.outer,8);
-        add(pane,sectionHeader(this,"Магазины","Каталог KARETA.KZ",()->showTab(currentTab)),0);
-        TextView empty=label(this,"Подтверждённый каталог магазинов пока недоступен.",14,MUTED,false);
-        pad(empty,14,16);surface(empty,PAPER,16,BORDER,false);add(pane,empty,10);
-        sectionHost.removeAllViews();sectionHost.addView(pane,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        worldPane=null;shopsVisible=false;
+        archiveReturnCatalog=catalogPane!=null;
+        archiveReturnOrganization=organizationPane!=null;
+        archiveReturnMaster=currentTab==MASTERS_TAB&&masterPane!=null&&!archiveReturnCatalog&&!archiveReturnOrganization;
+        archivePane=new ArchivePane(this,kind,state,this::closeArchive);
+        sectionHost.removeAllViews();sectionHost.addView(archivePane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));
+    }
+    private void closeArchive(){
+        if(archivePane==null)return;
+        View prior=archiveReturnCatalog&&catalogPane!=null?catalogPane.view():archiveReturnOrganization&&organizationPane!=null?organizationPane.view():archiveReturnMaster&&masterPane!=null?masterPane.view():null;
+        if(prior==null){showTab(currentTab);return;}
+        archivePane.close();archivePane=null;sectionHost.removeAllViews();sectionHost.addView(prior,new android.widget.FrameLayout.LayoutParams(-1,-1));
     }
 
     @Override public void onBackPressed(){
+        if(archivePane!=null){if(!archivePane.back())closeArchive();return;}
         if(catalogPane!=null){if(!catalogPane.back())showTab(currentTab);return;}
         if(worldPane!=null){if(!worldPane.back())showTab(currentTab);return;}
         if(shopsVisible){showTab(currentTab);return;}
@@ -459,9 +472,10 @@ public final class MainActivity extends Activity {
         if(worldPane!=null){state.putString("world_category",worldPane.category);state.putString("world_object",worldPane.selected);}
         state.putBoolean("shops_open",shopsVisible);
         if(catalogPane!=null)state.putBundle("catalog_pane",catalogPane.saveState());
+        if(archivePane!=null)state.putBundle("archive_pane",archivePane.saveState());
         state.putInt("community_filter",communityFilter);
-        state.putInt("home_scroll",currentTab==HOME_TAB&&worldPane==null&&!shopsVisible&&catalogPane==null?sectionScroll.getScrollY():homeScroll);
-        state.putInt("community_scroll",currentTab==COMMUNITY_TAB&&catalogPane==null&&organizationPane==null&&!shopsVisible?sectionScroll.getScrollY():communityScroll);
+        state.putInt("home_scroll",currentTab==HOME_TAB&&worldPane==null&&!shopsVisible&&catalogPane==null&&archivePane==null?sectionScroll.getScrollY():homeScroll);
+        state.putInt("community_scroll",currentTab==COMMUNITY_TAB&&catalogPane==null&&organizationPane==null&&!shopsVisible&&archivePane==null?sectionScroll.getScrollY():communityScroll);
         state.putBoolean("route_mode",routeRequested);
         if(masterPane!=null)state.putBundle("master_state",masterPane.saveState());
         else if(masterSavedState!=null)state.putBundle("master_state",masterSavedState);
@@ -475,6 +489,7 @@ public final class MainActivity extends Activity {
         if(masterPane!=null){masterPane.close();masterPane=null;}
         if(organizationPane!=null){organizationPane.close();organizationPane=null;}
         if(catalogPane!=null){catalogPane.close();catalogPane=null;}
+        if(archivePane!=null){archivePane.close();archivePane=null;}
         super.onDestroy();
     }
 
@@ -832,15 +847,16 @@ public final class MainActivity extends Activity {
     }
 
     private void showCatalogPane(String query,int section,Bundle state){
-        if(worldPane==null&&!shopsVisible&&organizationPane==null&&catalogPane==null){
+        if(worldPane==null&&!shopsVisible&&organizationPane==null&&catalogPane==null&&archivePane==null){
             if(currentTab==HOME_TAB)homeScroll=sectionScroll.getScrollY();
             if(currentTab==COMMUNITY_TAB)communityScroll=sectionScroll.getScrollY();
         }
         if(catalogPane!=null)catalogPane.close();
+        if(archivePane!=null){archivePane.close();archivePane=null;}
         worldPane=null;shopsVisible=false;
         if(organizationPane!=null){organizationPane.close();organizationPane=null;}
         if(currentTab==CONTACTS_TAB&&contactsPane!=null){contactsPane.close();contactsPane=null;}
-        catalogPane=new CatalogPane(this,query,section,state,()->showTab(currentTab));
+        catalogPane=new CatalogPane(this,query,section,state,()->showTab(currentTab),()->{Bundle a=new Bundle();a.putString("kind",ArchiveCatalog.SERVICES);a.putString("query",catalogPane.currentQuery());openArchive(ArchiveCatalog.SERVICES,a);});
         sectionHost.removeAllViews();sectionHost.addView(catalogPane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));
     }
 

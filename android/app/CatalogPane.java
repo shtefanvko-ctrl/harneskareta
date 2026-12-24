@@ -24,7 +24,7 @@ import static org.microcore.genesis.lab.HomeStyle.*;
 /** Search and selected card inside a single native content frame. */
 final class CatalogPane {
     private final Activity host;
-    private final Runnable exit;
+    private final Runnable exit,archiveAction;
     private final Bundle state;
     private final String initialQuery;
     private final int initialSection;
@@ -32,9 +32,11 @@ final class CatalogPane {
     private LinearLayout body;
     private boolean closed, detailOpen;
     private String detailSection, detailId;
-    CatalogPane(Activity host,String query,int section,Bundle state,Runnable exit){
-        this.host=host;this.initialQuery=query;this.initialSection=section;this.state=state;this.exit=exit;
+    CatalogPane(Activity host,String query,int section,Bundle state,Runnable exit,Runnable archiveAction){
+        this.host=host;this.initialQuery=query;this.initialSection=section;this.state=state;this.exit=exit;this.archiveAction=archiveAction;
     }
+    View view(){return frame;}
+    String currentQuery(){return query;}
     void close(){closed=true;}
     boolean back(){
         if(!detailOpen)return false;
@@ -140,6 +142,7 @@ final class CatalogPane {
         updateSize.leftMargin = dp(host, 8);
         snapshot.addView(refresh, updateSize);
         add(body, snapshot, 8);
+        add(body,action("Офлайн-справочник услуг",archiveAction),4);
         scroll = new ScrollView(host);
         cards = new LinearLayout(host);
         cards.setOrientation(LinearLayout.VERTICAL);
