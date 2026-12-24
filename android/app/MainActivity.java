@@ -215,6 +215,7 @@ public final class MainActivity extends Activity {
         diagnostics.addView(forget);
         add(diagnostics, hermesAction("route", "Учебный пример на телефоне", false,
             () -> startActivity(new Intent(this, OrderLabActivity.class))), 8);
+        renderLabReceipt(diagnostics);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
@@ -469,6 +470,10 @@ public final class MainActivity extends Activity {
         addReferencePromotions(column);
         add(column, homeLink("orders", "Мои заявки", "Черновик и состояние обмена",
             () -> startActivity(new Intent(this, ServiceDraftActivity.class))), 12);
+    }
+
+    /** Build only after onCreate has constructed the diagnostics parent. */
+    private void renderLabReceipt(LinearLayout parent) {
         labReceipt = new LinearLayout(this);
         labReceipt.setOrientation(LinearLayout.VERTICAL);
         pad(labReceipt, 12, 9);
@@ -478,8 +483,7 @@ public final class MainActivity extends Activity {
         labReceiptStatus = label(this, "", 13, MUTED, false);
         add(labReceipt, labReceiptStatus, 4);
         labReceipt.setVisibility(View.GONE);
-        add(diagnostics, labReceipt, 8);
-
+        add(parent, labReceipt, 8);
     }
 
     private void selectNav(){

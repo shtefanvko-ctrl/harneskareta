@@ -2,6 +2,7 @@
 # Builds only the private, synthetic-data lab APK, not a production release.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+python3 android/check-main-startup.py
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 : "${sdk:?Set ANDROID_HOME to an Android SDK with platform 35 and build-tools 35.0.0}"
 ndk=${ANDROID_NDK_HOME:-"$sdk/ndk/29.0.14206865"}
