@@ -28,7 +28,9 @@ public final class ObdActivity extends Activity {
  private final AtomicBoolean cancel=new AtomicBoolean(false);
  private BluetoothDevice device;
  private TextView selected,status,result,history;
- private Button select,start,stop,save;
+ private Button select,start,liveButton,stop,save;
+ private Spinner liveChannels;private ObdTelemetryView liveGraph;private ObdLive currentLive;
+ private java.util.List<ObdTelemetry.Channel> liveChoices=new java.util.ArrayList<>();private ObdTelemetry.Channel shownChannel;
  private String carId,carName;
  private ObdScan.Report report;private boolean running,destroyed,saved;
  @Override public void onCreate(Bundle state){
@@ -44,6 +46,13 @@ public final class ObdActivity extends Activity {
   selected=label(this,"Адаптер не выбран",14,INK,true);add(content,selected,10);
   select=new Button(this);select.setText("Выбрать адаптер");select.setOnClickListener(v->choose());add(content,select,6);
   start=new Button(this);start.setText("Начать проверку");start.setEnabled(false);start.setOnClickListener(v->scan());add(content,start,6);
+  liveButton=new Button(this);liveButton.setText("Живые графики · до 2 минут");liveButton.setEnabled(false);liveButton.setOnClickListener(v->startLive());add(content,liveButton,3);
+  liveChannels=new Spinner(this);liveChannels.setVisibility(View.GONE);add(content,liveChannels,4);
+  liveGraph=new ObdTelemetryView(this);liveGraph.setVisibility(View.GONE);content.addView(liveGraph,new LinearLayout.LayoutParams(-1,dp(this,220)));
+  liveChannels.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+   public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){if(pos>=0&&pos<liveChoices.size()&&currentLive!=null){shownChannel=liveChoices.get(pos);liveGraph.show(shownChannel,currentLive.telemetry.snapshot(shownChannel));}}
+   public void onNothingSelected(android.widget.AdapterView<?> p){}
+  });
   stop=new Button(this);stop.setText("Отменить");stop.setEnabled(false);stop.setOnClickListener(v->cancelNow());add(content,stop,3);
   status=label(this,"Выберите сопряжённый адаптер",14,INK,true);add(content,status,12);
   result=label(this,"",14,INK,false);result.setTextIsSelectable(true);pad(result,12,12);surface(result,PAPER,14,BORDER,false);add(content,result,6);
@@ -68,7 +77,7 @@ public final class ObdActivity extends Activity {
    if(list.isEmpty()){status.setText("Сначала сопрягите ELM327 в системных настройках Bluetooth");return;}
    list.sort(Comparator.comparing(ObdActivity::adapterLabel));
    String[] labels=new String[list.size()];for(int i=0;i<labels.length;i++)labels[i]=adapterLabel(list.get(i));
-   new AlertDialog.Builder(this).setTitle("Выберите именно ELM327").setItems(labels,(dialog,which)->{device=list.get(which);selected.setText("Адаптер: "+labels[which]);start.setEnabled(true);status.setText("Готово к проверке");}).setNegativeButton("Отмена",null).show();
+   new AlertDialog.Builder(this).setTitle("Выберите именно ELM327").setItems(labels,(dialog,which)->{device=list.get(which);selected.setText("Адаптер: "+labels[which]);start.setEnabled(true);liveButton.setEnabled(true);status.setText("Готово к проверке");}).setNegativeButton("Отмена",null).show();
   }catch(SecurityException e){status.setText("Нет разрешения Bluetooth");}
  }
  private static String adapterLabel(BluetoothDevice d){String n=d.getName();return (n==null?"Без названия":n)+" · "+d.getAddress();}
@@ -76,10 +85,17 @@ public final class ObdActivity extends Activity {
  private void scan(){
   if(running||device==null||!permitted()||validCar()==null)return;
   final BluetoothDevice target=device;running=true;cancel.set(false);saved=false;report=null;
-  select.setEnabled(false);start.setEnabled(false);stop.setEnabled(true);save.setEnabled(false);result.setText("");
+  select.setEnabled(false);start.setEnabled(false);liveButton.setEnabled(false);stop.setEnabled(true);save.setEnabled(false);result.setText("");liveChannels.setVisibility(View.GONE);liveGraph.setVisibility(View.GONE);
   status.setText("Соединяюсь, адаптер подбирает протокол…");
   IO.execute(()->{
-   ObdScan.Report r=ObdScan.run(()->{
+   ObdScan.Report r=ObdScan.run(()->openLink(target),cancel::get);
+   runOnUiThread(()->{if(destroyed||isFinishing())return;running=false;stop.setEnabled(false);select.setEnabled(true);start.setEnabled(permitted()&&device!=null);liveButton.setEnabled(permitted()&&device!=null);report=r;
+    status.setText(r.status==ObdPilot.Kind.OK?"Связь с ЭБУ подтверждена":r.status==ObdPilot.Kind.CANCELLED?"Проверка отменена":"Проверку подтвердить не удалось");
+    result.setText(r.details);save.setEnabled(r.status==ObdPilot.Kind.OK);
+   });
+  });
+ }
+ private ObdScan.Link openLink(BluetoothDevice target)throws IOException{
     if(cancel.get())throw new IOException("cancel");
     if(ACTIVE.get()!=null)throw new IOException("Previous connection not released");
     ElmBluetooth bt=new ElmBluetooth(target);
@@ -90,11 +106,30 @@ public final class ObdActivity extends Activity {
      public String read(ElmWire.Cmd c)throws IOException{return bt.read(c);}
      public void close()throws IOException{bt.close();ACTIVE.compareAndSet(bt,null);owned.compareAndSet(bt,null);}
     };
-   },cancel::get);
-   runOnUiThread(()->{if(destroyed||isFinishing())return;running=false;stop.setEnabled(false);select.setEnabled(true);start.setEnabled(permitted()&&device!=null);report=r;
-    status.setText(r.status==ObdPilot.Kind.OK?"Связь с ЭБУ подтверждена":r.status==ObdPilot.Kind.CANCELLED?"Проверка отменена":"Проверку подтвердить не удалось");
-    result.setText(r.details);save.setEnabled(r.status==ObdPilot.Kind.OK);
+ }
+ private void startLive(){
+  if(running||device==null||!permitted()||validCar()==null)return;
+  new AlertDialog.Builder(this).setTitle("Живые параметры").setMessage("Только на стоянке. Измерение длится максимум две минуты, можно остановить раньше.").setNegativeButton("Отмена",null).setPositiveButton("Начать",(d,w)->runLive()).show();
+ }
+ private void runLive(){
+  if(running||device==null||!permitted()||validCar()==null)return;
+  final BluetoothDevice target=device;running=true;cancel.set(false);report=null;saved=false;
+  select.setEnabled(false);start.setEnabled(false);liveButton.setEnabled(false);stop.setEnabled(true);save.setEnabled(false);result.setText("");
+  status.setText("Подключаю адаптер и определяю поддерживаемые PID…");
+  liveChoices.clear();shownChannel=null;liveChannels.setVisibility(View.GONE);liveGraph.setVisibility(View.GONE);
+  final ObdLive live=new ObdLive();currentLive=live;
+  IO.execute(()->{
+   ObdLive.Outcome end=live.run(()->openLink(target),cancel::get,android.os.SystemClock::elapsedRealtime,Thread::sleep,new ObdLive.Observer(){
+    public void started(String protocol,java.util.Set<ObdTelemetry.Channel> supported){runOnUiThread(()->{
+     if(destroyed||isFinishing()||currentLive!=live||cancel.get())return;
+     liveChoices=new java.util.ArrayList<>(supported);String[] labels=new String[liveChoices.size()];for(int i=0;i<labels.length;i++)labels[i]=liveChoices.get(i).title+" · "+liveChoices.get(i).unit;
+     liveChannels.setAdapter(new ArrayAdapter<String>(ObdActivity.this,android.R.layout.simple_spinner_dropdown_item,labels));liveChannels.setVisibility(labels.length>0?View.VISIBLE:View.GONE);liveGraph.setVisibility(labels.length>0?View.VISIBLE:View.GONE);
+     if(!liveChoices.isEmpty()){shownChannel=liveChoices.get(0);liveGraph.show(shownChannel,live.telemetry.snapshot(shownChannel));}
+     status.setText("Протокол: "+protocol+" · доступно "+supported.size()+" из 5");result.setText("Отмечены только параметры, подтверждённые ЭБУ. Напряжение — PID 42 блока управления, не измерение непосредственно на АКБ.");
+    });}
+    public void sample(ObdTelemetry.Channel c,ObdTelemetry t){runOnUiThread(()->{if(!destroyed&&!isFinishing()&&!cancel.get()&&currentLive==live&&shownChannel==c)liveGraph.show(c,t.snapshot(c));});}
    });
+   runOnUiThread(()->{if(destroyed||isFinishing()||currentLive!=live)return;running=false;select.setEnabled(true);start.setEnabled(permitted()&&device!=null);liveButton.setEnabled(permitted()&&device!=null);stop.setEnabled(false);status.setText(end.message);});
   });
  }
  private void cancelNow(){cancel.set(true);if(status!=null)status.setText("Останавливаю соединение…");ElmBluetooth bt=owned.get();if(bt!=null)CLOSE_IO.execute(()->{try{bt.close();ACTIVE.compareAndSet(bt,null);owned.compareAndSet(bt,null);}catch(IOException ignored){}});}
