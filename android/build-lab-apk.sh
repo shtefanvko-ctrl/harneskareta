@@ -35,10 +35,11 @@ curl --fail --silent --show-error --location --retry 2 --max-time 60 \
     https://repo.maven.apache.org/maven2/org/json/json/20250517/json-20250517.jar -o "$json"
 printf '%s  %s\n' '3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796' "$json" | sha256sum --check
 mkdir -p "$work/tests" "$work/payload/assets"
-javac --release 8 -encoding UTF-8 -cp "$json" -d "$work/tests" android/app/CatalogSnapshot{,Test}.java android/app/ServiceDraft{,Test}.java
+javac --release 8 -encoding UTF-8 -cp "$json" -d "$work/tests" android/app/CatalogSnapshot{,Test}.java android/app/ServiceDraft{,Test}.java android/app/WorldRegistry{,Test}.java
 java -cp "$work/tests:$json" org.microcore.genesis.lab.CatalogSnapshotTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.ServiceDraftTest
-javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/CatalogRefreshState{,Test}.java android/app/ContactDiscoveryConsent{,Test}.java android/app/ContactDiscoveryBatch{,Test}.java android/app/ContactDiscoveryResult{,Test}.java android/app/ContactDiscoveryProgress{,Test}.java android/app/ContactDiscoveryDelta{,Test}.java android/app/ContactDiscoverySession{,Test}.java android/app/MainTabModel{,Test}.java
+java -cp "$work/tests:$json" org.microcore.genesis.lab.WorldRegistryTest
+javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/CatalogRefreshState{,Test}.java android/app/ContactDiscoveryConsent{,Test}.java android/app/ContactDiscoveryBatch{,Test}.java android/app/ContactDiscoveryResult{,Test}.java android/app/ContactDiscoveryProgress{,Test}.java android/app/ContactDiscoveryDelta{,Test}.java android/app/ContactDiscoverySession{,Test}.java android/app/MainTabModel{,Test}.java android/app/ShellMetrics{,Test}.java
 java -cp "$work/tests" org.microcore.genesis.lab.CatalogRefreshStateTest
 java -cp "$work/tests" org.microcore.genesis.lab.ContactDiscoveryConsentTest
 java -cp "$work/tests" org.microcore.genesis.lab.ContactDiscoveryBatchTest
@@ -47,6 +48,7 @@ java -cp "$work/tests" org.microcore.genesis.lab.ContactDiscoveryProgressTest
 java -cp "$work/tests" org.microcore.genesis.lab.ContactDiscoveryDeltaTest
 java -cp "$work/tests" org.microcore.genesis.lab.ContactDiscoverySessionTest
 java -cp "$work/tests" org.microcore.genesis.lab.MainTabModelTest
+java -cp "$work/tests" org.microcore.genesis.lab.ShellMetricsTest
 javac --release 8 -encoding UTF-8 -cp "$zxing" -d "$work/tests" \
     android/app/ReconnectPlan{,Test}.java android/app/QrInvite{,Test}.java android/app/PlatformPolicy{,Test}.java android/app/CityProjection{,Test}.java android/app/OrderLabStatus{,Test}.java android/app/OrderStatusRetry{,Test}.java
 java -cp "$work/tests" org.microcore.genesis.lab.ReconnectPlanTest
@@ -61,7 +63,7 @@ if grep -nE 'new[[:space:]]+WebView|\.loadUrl\(|ACTION_VIEW.*https?://' android/
     exit 1
 fi
 javac --release 8 -encoding UTF-8 -cp "$android:$zxing" -d "$work/classes" \
-    android/app/{MainActivity,HomeStyle,ScanActivity,ReconnectPlan,QrInvite,PlatformActivity,PlatformPolicy,CatalogActivity,CatalogDetailActivity,CatalogSnapshot,CatalogRefreshState,CatalogStore,CityProjection,CityMapActivity,ContactsActivity,MasterPane,MainTabModel,ContactDiscoveryConsent,ContactDiscoveryBatch,ContactDiscoveryResult,ContactDiscoveryProgress,ContactDiscoveryDelta,ContactDiscoverySession,ServiceDraft,ServiceDraftActivity,OrderLabActivity,OrderLabStatus,OrderStatusRetry}.java
+    android/app/{MainActivity,HomeStyle,WorldPane,WorldRegistry,ShellMetrics,ScanActivity,ReconnectPlan,QrInvite,PlatformActivity,PlatformPolicy,CatalogActivity,CatalogDetailActivity,CatalogSnapshot,CatalogRefreshState,CatalogStore,CityProjection,CityMapActivity,ContactsActivity,MasterPane,MainTabModel,ContactDiscoveryConsent,ContactDiscoveryBatch,ContactDiscoveryResult,ContactDiscoveryProgress,ContactDiscoveryDelta,ContactDiscoverySession,ServiceDraft,ServiceDraftActivity,OrderLabActivity,OrderLabStatus,OrderStatusRetry}.java
 mapfile -d '' classes < <(find "$work/classes" -type f -name '*.class' -print0)
 "$tools/d8" --min-api 28 --lib "$android" --output "$work/payload" "$zxing" "${classes[@]}"
 cp android/zxing-LICENSE.txt "$work/payload/assets/zxing-LICENSE.txt"
@@ -95,26 +97,6 @@ if [[ -n ${MICROCORE_REFERENCE_ART_DIR:-} ]]; then
     done
     "$tools/aapt2" compile --dir "$work/reference-res" -o "$work/reference.zip"
     res+=(-R "$work/reference.zip")
-fi
-# Owner-provided illustrative category icons, separate from promotional photographs.
-if [[ -n ${MICROCORE_PROPERTY_ICON_DIR:-} ]]; then
-    mkdir -p "$work/property-res/drawable-nodpi"
-    for name in reference_car_icon reference_home_icon reference_devices_icon; do
-        test -s "$MICROCORE_PROPERTY_ICON_DIR/$name.png" || { echo "Missing property illustration: $name" >&2; exit 1; }
-        cp "$MICROCORE_PROPERTY_ICON_DIR/$name.png" "$work/property-res/drawable-nodpi/$name.png"
-    done
-    "$tools/aapt2" compile --dir "$work/property-res" -o "$work/property.zip"
-    res+=(-R "$work/property.zip")
-fi
-# Optional private community design examples, never included in public default builds.
-if [[ -n ${MICROCORE_COMMUNITY_PREVIEW_DIR:-} ]]; then
-    mkdir -p "$work/community-res/drawable-nodpi"
-    for name in community_starter_preview community_wires_preview; do
-        test -s "$MICROCORE_COMMUNITY_PREVIEW_DIR/$name.jpg"
-        cp "$MICROCORE_COMMUNITY_PREVIEW_DIR/$name.jpg" "$work/community-res/drawable-nodpi/$name.jpg"
-    done
-    "$tools/aapt2" compile --dir "$work/community-res" -o "$work/community.zip"
-    res+=(-R "$work/community.zip")
 fi
 "$tools/aapt2" link -I "$android" --manifest "$manifest" -o "$work/raw.apk" "${res[@]}"
 (cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt assets/osk-overview.png)
