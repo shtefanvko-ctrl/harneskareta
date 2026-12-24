@@ -26,7 +26,7 @@ pub const SNAPSHOT_ENTRY_COUNT:usize=DATASET_IDS.len()+COMPANIONS.len();
 const SQLITE_HEADER: &[u8;16] = b"SQLite format 3\0";
 
 fn invalid(reason:&str)->io::Error{io::Error::new(io::ErrorKind::InvalidData,reason)}
-fn same_metadata(a:&Metadata,b:&Metadata)->bool{
+pub(crate) fn same_metadata(a:&Metadata,b:&Metadata)->bool{
     a.dev()==b.dev()&&a.ino()==b.ino()&&a.len()==b.len()&&
     a.mtime()==b.mtime()&&a.mtime_nsec()==b.mtime_nsec()&&
     a.ctime()==b.ctime()&&a.ctime_nsec()==b.ctime_nsec()
@@ -44,7 +44,7 @@ impl CatalogSource{
         }
         Ok(Self{root})
     }
-    fn open_dataset(&self,id:&str)->io::Result<File>{
+    pub(crate) fn open_dataset(&self,id:&str)->io::Result<File>{
         let (name,min,max)=if DATASET_IDS.contains(&id){
             (format!("{id}.sqlite"),100,MAX_FILE_BYTES)
         }else if let Some((_,name,max))=COMPANIONS.iter().find(|(known,_,_)|*known==id){

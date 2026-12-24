@@ -15,6 +15,8 @@ jobs:
         run: cargo test --workspace --locked
       - name: Build isolated LAN acceptance binary
         run: cargo build --locked --bin microcore-node
+      - name: Verify Linux catalog operator preflight
+        run: python3 docs/test-prepare-catalog-snapshot.py "$PWD/target/debug/microcore-node"
       - name: Confirm mDNS discovery after a real interface address change
         timeout-minutes: 2
         run: sudo -n bash tools/ci-lan-recovery.sh "$PWD/target/debug/microcore-node"
