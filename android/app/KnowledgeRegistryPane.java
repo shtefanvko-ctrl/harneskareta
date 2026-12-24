@@ -19,11 +19,12 @@ final class KnowledgeRegistryPane {
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
     private final Activity host;private final Runnable exit;private final Handler ui=new Handler(Looper.getMainLooper());
     private LinearLayout rows;private TextView state,prev,next,notice;private Spinner filter;
-    private String query="";private int page,generation,total,selected;private boolean repair=true,closed,updating;private Runnable pending;
+    private final RegistryQueryEpoch generation=new RegistryQueryEpoch();
+    private String query="";private int page,total,selected;private boolean repair=true,closed,updating;private Runnable pending;
     private final Map<String,File> checked=new HashMap<>();
     KnowledgeRegistryPane(Activity host,Bundle b,Runnable exit){this.host=host;this.exit=exit;if(b!=null){query=CatalogSnapshot.query(b.getString("query"));repair=b.getBoolean("repair",true);selected=Math.max(0,Math.min(repair?2:3,b.getInt("filter")));page=Math.max(0,b.getInt("page"));}}
     Bundle save(){Bundle b=new Bundle();b.putString("query",query);b.putBoolean("repair",repair);b.putInt("filter",selected);b.putInt("page",page);return b;}
-    void close(){closed=true;generation++;if(pending!=null)ui.removeCallbacks(pending);}
+    void close(){closed=true;generation.advance();if(pending!=null)ui.removeCallbacks(pending);}
     View create(){
         LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
         add(root,sectionHeader(host,"База знаний","Ремонт и профессии",exit),0);
@@ -35,7 +36,7 @@ final class KnowledgeRegistryPane {
         ScrollView scroll=new ScrollView(host);rows=new LinearLayout(host);rows.setOrientation(LinearLayout.VERTICAL);scroll.addView(rows);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout bar=new LinearLayout(host);prev=button("‹ Назад",()->{if(page>0){page--;load();}});next=button("Далее ›",()->{if((page+1)*PAGE<total){page++;load();}});bar.addView(prev,new LinearLayout.LayoutParams(0,-2,1));bar.addView(next,new LinearLayout.LayoutParams(0,-2,1));add(root,bar,4);
         filter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> p){}public void onItemSelected(AdapterView<?> p,View v,int pos,long id){if(updating||selected==pos)return;selected=pos;page=0;load();}});
-        input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){query=CatalogSnapshot.query(s.toString());page=0;generation++;if(pending!=null)ui.removeCallbacks(pending);pending=()->load();ui.postDelayed(pending,350);}public void afterTextChanged(Editable e){}});
+        input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){query=CatalogSnapshot.query(s.toString());page=0;generation.advance();if(pending!=null)ui.removeCallbacks(pending);pending=()->load();ui.postDelayed(pending,350);}public void afterTextChanged(Editable e){}});
         root.requestFocus();load();return root;
     }
     private void switchMode(boolean r){if(r==repair)return;repair=r;selected=0;page=0;setFilters();load();}
@@ -56,10 +57,11 @@ final class KnowledgeRegistryPane {
     }
     private static String join(String[] r,int... idx){StringBuilder b=new StringBuilder();for(int i:idx)if(!r[i].isEmpty()){if(b.length()>0)b.append(" · ");b.append(r[i]);}return b.toString();}
     private void load(){
-        if(closed)return;int ticket=++generation,requested=page,f=selected;String q=query;boolean r=repair;state.setText("Читаю справочник…");prev.setEnabled(false);next.setEnabled(false);
+        if(closed)return;int ticket=generation.advance(),requested=page,f=selected;String q=query;boolean r=repair;state.setText("Читаю справочник…");prev.setEnabled(false);next.setEnabled(false);
         IO.execute(()->{
+            if(!generation.isCurrent(ticket))return;
             ArrayList<String[]> found=new ArrayList<>();int count=0;String failure="";
-            try{File file=checkedFile(r);try(SQLiteDatabase db=SQLiteDatabase.openDatabase(file.getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY)){
+            try{File file=checkedFile(r);if(!generation.isCurrent(ticket))return;try(SQLiteDatabase db=SQLiteDatabase.openDatabase(file.getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY)){
                 String from,where,select,order;ArrayList<String> args=new ArrayList<>();String like=NationalRegistryQuery.like(q);
                 if(r){from="events e LEFT JOIN dimension c ON c.id=e.category LEFT JOIN dimension b ON b.id=e.brand LEFT JOIN dimension k ON k.id=e.country LEFT JOIN dimension p ON p.id=e.provider LEFT JOIN dimension s ON s.id=e.status LEFT JOIN dimension t ON t.id=e.barrier";
                     where=q.trim().isEmpty()?"1":"(c.search_text LIKE ? ESCAPE '\\' OR b.search_text LIKE ? ESCAPE '\\' OR k.search_text LIKE ? ESCAPE '\\' OR p.search_text LIKE ? ESCAPE '\\' OR s.search_text LIKE ? ESCAPE '\\')";
@@ -73,7 +75,7 @@ final class KnowledgeRegistryPane {
                 try(Cursor c=db.rawQuery("SELECT "+select+" FROM "+from+" WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?",args.toArray(new String[0]))){while(c.moveToNext()){String[] row=new String[8];for(int i=0;i<8;i++)row[i]=c.isNull(i)?"":c.getString(i);found.add(row);}}
             }}catch(Exception ex){failure="Справочник не установлен или не прошёл проверку.";}
             int n=count;String error=failure;
-            ui.post(()->{if(closed||ticket!=generation||host.isDestroyed())return;total=n;page=NationalRegistryQuery.page(requested,n);rows.removeAllViews();state.setText(error.isEmpty()?n+" записей · страница "+(page+1)+" / "+Math.max(1,(n+PAGE-1)/PAGE):error);
+            ui.post(()->{if(closed||!generation.isCurrent(ticket)||host.isDestroyed())return;total=n;page=NationalRegistryQuery.page(requested,n);rows.removeAllViews();state.setText(error.isEmpty()?n+" записей · страница "+(page+1)+" / "+Math.max(1,(n+PAGE-1)/PAGE):error);
                 for(String[] x:found){LinearLayout row=new LinearLayout(host);row.setOrientation(LinearLayout.VERTICAL);pad(row,12,9);surface(row,PAPER,15,BORDER,false);TextView title=label(host,x[0].isEmpty()?"Категория не указана":x[0],15,INK,true);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);add(row,title,0);
                     add(row,label(host,r?join(x,1,2,3,4):join(x,1,2),12,MUTED,false),3);row.setOnClickListener(v->{row.setOnClickListener(null);title.setMaxLines(Integer.MAX_VALUE);add(row,label(host,r?join(x,5,6,7)+"\nhttps://openrepair.org/open-data/downloads/":x[3]+"\nhttps://www.onetcenter.org/database.html",12,MUTED,false),5);});add(rows,row,6);}
                 if(found.isEmpty()&&error.isEmpty())add(rows,label(host,"Нет совпадений.",14,MUTED,false),10);

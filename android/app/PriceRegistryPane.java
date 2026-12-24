@@ -19,12 +19,13 @@ final class PriceRegistryPane {
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
     private final Activity host;private final Runnable exit;private final Handler ui=new Handler(Looper.getMainLooper());
     private LinearLayout rows;private TextView state,prev,next,notice;private CheckBox city;
-    private String query="";private int page,generation,total;private boolean cityOnly=true;private int mode;
+    private final RegistryQueryEpoch generation=new RegistryQueryEpoch();
+    private String query="";private int page,total;private boolean cityOnly=true;private int mode;
     private boolean closed;
     private Runnable pending;
     PriceRegistryPane(Activity host,Bundle b,Runnable exit){this.host=host;this.exit=exit;if(b!=null){query=CatalogSnapshot.query(b.getString("query"));page=Math.max(0,Math.min(1000,b.getInt("page")));cityOnly=b.getBoolean("cityOnly",true);mode=Math.max(0,Math.min(2,b.getInt("mode")));}}
     Bundle save(){Bundle b=new Bundle();b.putString("query",query);b.putInt("page",page);b.putBoolean("cityOnly",cityOnly);b.putInt("mode",mode);return b;}
-    void close(){closed=true;generation++;if(pending!=null)ui.removeCallbacks(pending);}
+    void close(){closed=true;generation.advance();if(pending!=null)ui.removeCallbacks(pending);}
     View create(){
         LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
         add(root,sectionHeader(host,"Цены","Независимые источники и даты",exit),0);
@@ -35,7 +36,7 @@ final class PriceRegistryPane {
         ScrollView scroll=new ScrollView(host);rows=new LinearLayout(host);rows.setOrientation(LinearLayout.VERTICAL);scroll.addView(rows);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout bar=new LinearLayout(host);bar.setGravity(Gravity.CENTER_VERTICAL);
         prev=button("‹ Назад",()->{if(page>0){page--;load();}});next=button("Далее ›",()->{if((page+1)*PAGE<total){page++;load();}});bar.addView(prev,new LinearLayout.LayoutParams(0,-2,1));bar.addView(next,new LinearLayout.LayoutParams(0,-2,1));add(root,bar,5);
-        input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){query=CatalogSnapshot.query(s.toString());page=0;generation++;if(pending!=null)ui.removeCallbacks(pending);pending=()->load();ui.postDelayed(pending,250);}public void afterTextChanged(Editable e){}});
+        input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){query=CatalogSnapshot.query(s.toString());page=0;generation.advance();if(pending!=null)ui.removeCallbacks(pending);pending=()->load();ui.postDelayed(pending,250);}public void afterTextChanged(Editable e){}});
         city.setOnCheckedChangeListener((v,checked)->{cityOnly=checked;page=0;load();});root.requestFocus();load();return root;
     }
     private String notice(){return mode==2?"Архивные и внешние цены Кареты. Дата, единица и условие сохранены; неизвестные даты не выдуманы.":mode==1?"Open Prices · © Open Food Facts contributors · ODbL. Исторические наблюдения, не актуальные ценники.":"Средние розничные цены и тарифы БНС за месяц, не предложение конкретного продавца или цена KARETA.";}
@@ -59,10 +60,11 @@ final class PriceRegistryPane {
         return file;
     }
     private void load(){
-        if(closed)return;int request=++generation,requestedPage=page;String q=query;boolean local=cityOnly;int selectedMode=mode;boolean obs=selectedMode==1;state.setText("Читаю реестр…");prev.setEnabled(false);next.setEnabled(false);
+        if(closed)return;int request=generation.advance(),requestedPage=page;String q=query;boolean local=cityOnly;int selectedMode=mode;boolean obs=selectedMode==1;state.setText("Читаю реестр…");prev.setEnabled(false);next.setEnabled(false);
         IO.execute(()->{
+            if(!generation.isCurrent(request))return;
             ArrayList<String[]> found=new ArrayList<>();int count=0;String failure="";
-            try{File f=checkedFile(selectedMode);try(SQLiteDatabase db=SQLiteDatabase.openDatabase(f.getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY)){
+            try{File f=checkedFile(selectedMode);if(!generation.isCurrent(request))return;try(SQLiteDatabase db=SQLiteDatabase.openDatabase(f.getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY)){
                 String where="search_text LIKE ? ESCAPE '\\'"+(local?" AND city=?":"");
                 String like=NationalRegistryQuery.like(q);String[] args=local?new String[]{like,"Усть-Каменогорск"}:new String[]{like};
                 try(Cursor c=db.rawQuery("SELECT COUNT(*) FROM prices WHERE "+where,args)){if(c.moveToFirst())count=c.getInt(0);}
@@ -71,7 +73,7 @@ final class PriceRegistryPane {
                 try(Cursor c=db.rawQuery("SELECT item,price_kzt,city,period,unit_note,publication_date,footnote,source_url FROM prices WHERE "+where+" ORDER BY period DESC,city,item LIMIT ? OFFSET ?",a)){while(c.moveToNext()){String[] x=new String[8];for(int i=0;i<x.length;i++)x[i]=c.getString(i);found.add(x);}}
             }}catch(Exception e){failure="База статистических цен не установлена или не прошла проверку.";}
             int n=count;String error=failure;
-            ui.post(()->{if(closed||request!=generation||host.isDestroyed())return;total=n;page=NationalRegistryQuery.page(requestedPage,n);rows.removeAllViews();state.setText(error.isEmpty()?n+" записей · страница "+(page+1)+" / "+Math.max(1,(n+PAGE-1)/PAGE)+" · "+(selectedMode==2?"архивные цены":obs?"Open Prices":"средние цены БНС"):error);
+            ui.post(()->{if(closed||!generation.isCurrent(request)||host.isDestroyed())return;total=n;page=NationalRegistryQuery.page(requestedPage,n);rows.removeAllViews();state.setText(error.isEmpty()?n+" записей · страница "+(page+1)+" / "+Math.max(1,(n+PAGE-1)/PAGE)+" · "+(selectedMode==2?"архивные цены":obs?"Open Prices":"средние цены БНС"):error);
                 for(String[] x:found){LinearLayout row=new LinearLayout(host);row.setOrientation(LinearLayout.VERTICAL);pad(row,12,9);surface(row,PAPER,15,BORDER,false);TextView title=label(host,x[0],15,INK,true);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);add(row,title,0);add(row,label(host,x[1]+(selectedMode==2?"":" ₸")+" · "+(x[2].isEmpty()?"Город не указан":x[2])+" · "+x[3],14,ACCENT,true),3);add(row,label(host,x[4],12,MUTED,false),3);row.setOnClickListener(v->{row.setOnClickListener(null);title.setMaxLines(Integer.MAX_VALUE);add(row,label(host,(selectedMode==2?"Источник: ":obs?"Магазин: ":"Публикация: ")+x[5]+"\n"+(obs?"Штрихкод: ":"")+x[6]+"\n"+x[7],12,MUTED,false),3);});add(rows,row,6);}
                 if(found.isEmpty()&&error.isEmpty())add(rows,label(host,"Нет совпадений.",14,MUTED,false),10);
                 prev.setEnabled(page>0);next.setEnabled((page+1)*PAGE<total);

@@ -19,10 +19,11 @@ final class NationalRegistryPane {
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
     private final Activity host;private final Runnable exit;private final Handler ui=new Handler(Looper.getMainLooper());
     private LinearLayout rows;private TextView state,prev,next,notice;private Spinner filters;
-    private String query="";private int page,generation,total,filter;private boolean geo=true,extra,closed;private Runnable pending;private boolean updating;
+    private final RegistryQueryEpoch generation=new RegistryQueryEpoch();
+    private String query="";private int page,total,filter;private boolean geo=true,extra,closed;private Runnable pending;private boolean updating;
     NationalRegistryPane(Activity host,Bundle b,Runnable exit){this.host=host;this.exit=exit;if(b!=null){query=CatalogSnapshot.query(b.getString("query"));geo=b.getBoolean("geo",true);extra=b.getBoolean("extra",false);filter=extra?Math.max(0,Math.min(3,b.getInt("filter"))):NationalRegistryQuery.filter(geo,b.getInt("filter"));page=Math.max(0,b.getInt("page"));}}
     Bundle save(){Bundle b=new Bundle();b.putString("query",query);b.putBoolean("geo",geo);b.putBoolean("extra",extra);b.putInt("filter",filter);b.putInt("page",page);return b;}
-    void close(){closed=true;generation++;if(pending!=null)ui.removeCallbacks(pending);}
+    void close(){closed=true;generation.advance();if(pending!=null)ui.removeCallbacks(pending);}
     View create(){
         LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
         add(root,sectionHeader(host,"Казахстан","Открытые национальные справочники",exit),0);
@@ -34,7 +35,7 @@ final class NationalRegistryPane {
         ScrollView scroll=new ScrollView(host);rows=new LinearLayout(host);rows.setOrientation(LinearLayout.VERTICAL);scroll.addView(rows);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout bar=new LinearLayout(host);prev=button("‹ Назад",()->{if(page>0){page--;load();}});next=button("Далее ›",()->{if((page+1)*PAGE<total){page++;load();}});bar.addView(prev,new LinearLayout.LayoutParams(0,-2,1));bar.addView(next,new LinearLayout.LayoutParams(0,-2,1));add(root,bar,4);
         filters.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> p){}public void onItemSelected(AdapterView<?> p,View v,int pos,long id){if(updating||filter==pos)return;filter=pos;page=0;load();}});
-        input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){query=CatalogSnapshot.query(s.toString());page=0;generation++;if(pending!=null)ui.removeCallbacks(pending);pending=()->load();ui.postDelayed(pending,250);}public void afterTextChanged(Editable e){}});
+        input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){query=CatalogSnapshot.query(s.toString());page=0;generation.advance();if(pending!=null)ui.removeCallbacks(pending);pending=()->load();ui.postDelayed(pending,250);}public void afterTextChanged(Editable e){}});
         root.requestFocus();load();return root;
     }
     private void switchMode(boolean g,boolean e){if(g==geo&&e==extra)return;geo=g;extra=e;filter=0;page=0;setFilters();load();}
@@ -55,10 +56,11 @@ final class NationalRegistryPane {
         return file;
     }
     private void load(){
-        if(closed)return;int request=++generation,requestedPage=page,f=filter;String q=query;boolean g=geo,e=extra;state.setText("Читаю данные…");prev.setEnabled(false);next.setEnabled(false);
+        if(closed)return;int request=generation.advance(),requestedPage=page,f=filter;String q=query;boolean g=geo,e=extra;state.setText("Читаю данные…");prev.setEnabled(false);next.setEnabled(false);
         IO.execute(()->{
+            if(!generation.isCurrent(request))return;
             ArrayList<String[]> found=new ArrayList<>();int count=0;String failure="";
-            try{File file=checkedFile(g,e);try(SQLiteDatabase db=SQLiteDatabase.openDatabase(file.getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY)){
+            try{File file=checkedFile(g,e);if(!generation.isCurrent(request))return;try(SQLiteDatabase db=SQLiteDatabase.openDatabase(file.getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY)){
                 String table=g?"places":"codes",where=e?NationalRegistryQuery.whereExtra(f):NationalRegistryQuery.where(g,f);String[] args=e?NationalRegistryQuery.argsExtra(f,q):NationalRegistryQuery.args(g,f,q);
                 try(Cursor c=db.rawQuery("SELECT COUNT(*) FROM "+table+" WHERE "+where,args)){if(c.moveToFirst())count=c.getInt(0);}
                 int offset=NationalRegistryQuery.page(requestedPage,count)*PAGE;
@@ -68,7 +70,7 @@ final class NationalRegistryPane {
                 try(Cursor c=db.rawQuery("SELECT "+select+" FROM "+table+" WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?",a)){while(c.moveToNext()){String[] row=new String[8];for(int i=0;i<8;i++)row[i]=c.isNull(i)?"":c.getString(i);found.add(row);}}
             }}catch(Exception failureCause){failure="Справочник не установлен или не прошёл проверку.";}
             int n=count;String error=failure;
-            ui.post(()->{if(closed||request!=generation||host.isDestroyed())return;total=n;page=NationalRegistryQuery.page(requestedPage,n);rows.removeAllViews();state.setText(error.isEmpty()?n+" записей · страница "+(page+1)+" / "+Math.max(1,(n+PAGE-1)/PAGE):error);
+            ui.post(()->{if(closed||!generation.isCurrent(request)||host.isDestroyed())return;total=n;page=NationalRegistryQuery.page(requestedPage,n);rows.removeAllViews();state.setText(error.isEmpty()?n+" записей · страница "+(page+1)+" / "+Math.max(1,(n+PAGE-1)/PAGE):error);
                 for(String[] x:found){LinearLayout row=new LinearLayout(host);row.setOrientation(LinearLayout.VERTICAL);pad(row,12,9);surface(row,PAPER,15,BORDER,false);String title=g?x[0]:!x[0].isEmpty()?x[0]:!x[1].isEmpty()?x[1]:x[2];TextView t=label(host,title,15,INK,true);t.setMaxLines(2);t.setEllipsize(android.text.TextUtils.TruncateAt.END);add(row,t,0);String meta=g?(x[1].equals("store")?"Магазин":x[1].equals("facility")?"Общественный объект":"Точка услуг")+" · "+x[2]+" · "+(x[3].isEmpty()?"Город не указан":x[3]):x[3]+" · "+x[4]+" · "+x[5];add(row,label(host,meta,12,MUTED,false),3);row.setOnClickListener(v->{row.setOnClickListener(null);t.setMaxLines(Integer.MAX_VALUE);if(g){add(row,label(host,x[4]+"\n"+x[5]+", "+x[6]+"\n"+x[7],12,MUTED,false),5);}else{add(row,label(host,x[1]+"\n"+x[2]+"\n"+x[6],12,MUTED,false),5);}});add(rows,row,6);}
                 if(found.isEmpty()&&error.isEmpty())add(rows,label(host,"Нет совпадений.",14,MUTED,false),10);
                 prev.setEnabled(page>0);next.setEnabled((page+1)*PAGE<total);
