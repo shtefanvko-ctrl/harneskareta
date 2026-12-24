@@ -39,11 +39,12 @@ final class ArchivePane {
     private TsbRegistryPane tsbPane;
     private HistoricalFuelPane historyPane;
     private TextView state,categoryButton,moreReference;
+    private UnifiedReferenceSection referenceSection;
     ArchivePane(Activity host,String kind,Bundle state,Runnable exit){this(host,kind,state,exit,null);}
     ArchivePane(Activity host,String kind,Bundle state,Runnable exit,java.util.function.Consumer<String> online){this.host=host;this.kind=valid(kind)?kind:ArchiveCatalog.SERVICES;this.restored=state;this.exit=exit;this.online=online;}
     private static boolean valid(String s){return Arrays.asList(KINDS).contains(s);}
     View view(){return frame;}
-    void close(){closed=true;if(historyPane!=null)historyPane.close();if(tsbPane!=null)tsbPane.close();if(rawPane!=null)rawPane.close();if(nationalPane!=null)nationalPane.close();if(pricePane!=null)pricePane.close();if(productPane!=null)productPane.close();if(knowledgePane!=null)knowledgePane.close();if(recallPane!=null)recallPane.close();if(epaPane!=null)epaPane.close();}
+    void close(){closed=true;if(referenceSection!=null)referenceSection.cancel();if(historyPane!=null)historyPane.close();if(tsbPane!=null)tsbPane.close();if(rawPane!=null)rawPane.close();if(nationalPane!=null)nationalPane.close();if(pricePane!=null)pricePane.close();if(productPane!=null)productPane.close();if(knowledgePane!=null)knowledgePane.close();if(recallPane!=null)recallPane.close();if(epaPane!=null)epaPane.close();}
     boolean back(){if(historyPane!=null){String last=historyPane.save().getString("query");historyPane.close();historyPane=null;restoreSearch(last);returnRoot();return true;}if(tsbPane!=null){if(tsbPane.back())return true;String last=tsbPane.save().getString("query");tsbPane.close();tsbPane=null;restoreSearch(last);returnRoot();return true;}if(epaPane!=null){String last=epaPane.save().getString("query");epaPane.close();epaPane=null;restoreSearch(last);returnRoot();return true;}if(recallPane!=null){String last=recallPane.save().getString("query");recallPane.close();recallPane=null;restoreSearch(last);returnRoot();return true;}if(knowledgePane!=null){String last=knowledgePane.save().getString("query");knowledgePane.close();knowledgePane=null;restoreSearch(last);returnRoot();return true;}if(productPane!=null){String last=productPane.save().getString("query");productPane.close();productPane=null;restoreSearch(last);returnRoot();return true;}if(pricePane!=null){String last=pricePane.save().getString("query");pricePane.close();pricePane=null;restoreSearch(last);returnRoot();return true;}if(nationalPane!=null){String last=nationalPane.save().getString("query");nationalPane.close();nationalPane=null;restoreSearch(last);returnRoot();return true;}if(rawPane!=null){String last=rawPane.save().getString("query");rawPane.close();rawPane=null;restoreSearch(last);returnRoot();return true;}if(selected!=null){selected=null;render();return true;}if(!directory&&directoryParent){showSources();return true;}if(unifiedReturn){unifiedReturn=false;unified=true;directory=false;directoryParent=false;selected=null;categoryId="";render();return true;}return false;}
     Bundle saveState(){Bundle b=new Bundle();b.putBoolean("directory",directory);b.putBoolean("unified",unified);b.putBoolean("unified_return",unifiedReturn);b.putBoolean("directory_parent",directoryParent);b.putBoolean("context_return",contextReturn);b.putString("category_id",categoryId);b.putString("kind",kind);b.putString("query",query);b.putString("selected",selected);b.putInt("limit",limit);b.putInt("scroll",scroll==null?0:scroll.getScrollY());if(rawPane!=null)b.putBundle("raw",rawPane.save());if(nationalPane!=null)b.putBundle("national",nationalPane.save());if(pricePane!=null)b.putBundle("prices",pricePane.save());if(productPane!=null)b.putBundle("products",productPane.save());if(knowledgePane!=null)b.putBundle("knowledge",knowledgePane.save());if(recallPane!=null)b.putBundle("recall",recallPane.save());if(epaPane!=null)b.putBundle("epa",epaPane.save());if(tsbPane!=null)b.putBundle("tsb",tsbPane.save());if(historyPane!=null)b.putBundle("historical_fuel",historyPane.save());return b;}
     View create(){
@@ -80,6 +81,7 @@ final class ArchivePane {
     }
     private void render(){
         if(closed||content==null)return;
+        if(referenceSection!=null)referenceSection.cancel();
         filters.removeAllViews();
         input.setVisibility(directory?View.GONE:View.VISIBLE);
         filters.setVisibility(directory?View.GONE:View.VISIBLE);
@@ -119,11 +121,13 @@ final class ArchivePane {
         content.removeAllViews();
         if(loading){state.setText("Читаю локальные справочники…");return;}
         if(!issue.isEmpty()){state.setText(issue);return;}
-        state.setText("Локальный архив · 6 групп, геоточки Усть-Каменогорска. Не текущие предложения.");
+        state.setText("Поиск по локальному архиву и расширенным справочникам. Не текущие предложения.");
         if(query.isEmpty()){add(content,label(host,"Введите название услуги, товара, мастерской или номер детали.",15,INK,false),8);return;}
         List<UnifiedCatalogSearch.Group> matches=UnifiedCatalogSearch.find(catalog,query);
-        if(matches.isEmpty()){add(content,label(host,"В локальном архиве нет точных совпадений. Другие справочники доступны отдельно.",14,MUTED,false),8);return;}
+        if(matches.isEmpty())add(content,label(host,"В локальном архиве нет точных совпадений.",14,MUTED,false),8);
+        String selectedCity=host.getPreferences(Activity.MODE_PRIVATE).getString("city_choice","");
         for(UnifiedCatalogSearch.Group group:matches){
+            if(!selectedCity.isEmpty()&&(ArchiveCatalog.STORES.equals(group.kind)||ArchiveCatalog.WORKSHOPS.equals(group.kind)))continue;
             TextView heading=label(host,group.title+" · "+group.total,16,INK,true);heading.setAccessibilityHeading(true);add(content,heading,6);
             for(ArchiveCatalog.Item item:group.preview){
                 LinearLayout row=new LinearLayout(host);row.setOrientation(LinearLayout.VERTICAL);pad(row,12,9);surface(row,PAPER,16,BORDER,true);row.setMinimumHeight(dp(host,48));
@@ -134,6 +138,12 @@ final class ArchivePane {
             }
             add(content,action("Все совпадения · "+group.total,()->openUnifiedGroup(group.kind,null)),6);
         }
+        if(referenceSection==null)referenceSection=new UnifiedReferenceSection(host);
+        add(content,referenceSection.create(query,this::openUnifiedSource),5);
+    }
+    private void openUnifiedSource(int route,Bundle state){
+        if(closed||!unified)return;if(referenceSection!=null)referenceSection.cancel();contextReturn=true;directoryParent=false;
+        if(route==7)showNational(state);else if(route==9)showProducts(state);else contextReturn=false;
     }
     private void openUnifiedGroup(String k,String id){
         unified=false;unifiedReturn=true;directory=false;directoryParent=false;contextReturn=false;categoryId="";kind=k;selected=id;limit=ArchiveCatalog.PAGE;render();scroll.scrollTo(0,0);
