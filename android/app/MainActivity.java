@@ -393,6 +393,7 @@ public final class MainActivity extends Activity {
     }
 
     private void renderHermes(LinearLayout column) {
+        add(column,homeLink("search","Каталоги","Услуги · мастера · товары · запчасти и другие",this::openCatalogDirectory),0);
         addReferencePromotions(column);
         addMap(column);
         TextView heading = label(this, "Мой мир", 19, INK, true);
@@ -491,6 +492,7 @@ public final class MainActivity extends Activity {
         organizationPane=new MasterPane(this,null,true,()->openArchive(ArchiveCatalog.WORKSHOPS,null));
         sectionHost.removeAllViews();sectionHost.addView(organizationPane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));
     }
+    private void openCatalogDirectory(){Bundle state=new Bundle();state.putBoolean("directory",true);openArchive(ArchiveCatalog.SERVICES,state);}
     private void openShops(){openArchive(ArchiveCatalog.STORES,null);}
     private void openArchive(String kind,Bundle state){
         if(archivePane!=null){archivePane.close();}
@@ -913,7 +915,7 @@ public final class MainActivity extends Activity {
         worldPane=null;shopsVisible=false;
         if(organizationPane!=null){organizationPane.close();organizationPane=null;}
         if(currentTab==CONTACTS_TAB&&contactsPane!=null){contactsPane.close();contactsPane=null;}
-        catalogPane=new CatalogPane(this,query,section,state,()->showTab(currentTab),()->{Bundle a=new Bundle();a.putString("kind",ArchiveCatalog.SERVICES);a.putString("query",catalogPane.currentQuery());openArchive(ArchiveCatalog.SERVICES,a);});
+        catalogPane=new CatalogPane(this,query,section,state,()->showTab(currentTab),()->{Bundle a=new Bundle();a.putString("kind",ArchiveCatalog.SERVICES);a.putString("query",catalogPane.currentQuery());a.putBoolean("directory",true);openArchive(ArchiveCatalog.SERVICES,a);});
         sectionHost.removeAllViews();sectionHost.addView(catalogPane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));
     }
 
