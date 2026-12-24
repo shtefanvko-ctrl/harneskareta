@@ -163,3 +163,58 @@ grep -E 'topResumedActivity|mResumedActivity' "$smoke/returned.txt" | grep -F 'o
 "$adb" logcat -d -s AndroidRuntime:E > "$smoke/runtime.txt"
 if grep -q 'Process: org.microcore.genesis.lab' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
 echo 'Account activation offline UI PASS; no OTP sent, no real server verification.'
+
+# .85 diagnosis offline entry: local fixture exists only in ephemeral emulator.
+# No Bluetooth pairing, no fabricated DTC in app data, no actual vehicle access.
+ui_dump
+tap_label 'Главная'
+ui_dump
+tap_label 'Мой гараж'
+ui_dump
+tap_label '+ Добавить автомобиль'
+ui_dump
+coords="$(python3 - "$smoke/ui.xml" <<'PY'
+import sys,re,xml.etree.ElementTree as E
+for n in E.parse(sys.argv[1]).getroot().iter('node'):
+ if n.attrib.get('class')!='android.widget.EditText' or n.attrib.get('enabled')!='true':continue
+ m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n.attrib.get('bounds',''))
+ if m:
+  a,b,c,d=map(int,m.groups())
+  if c>a and d>b:print((a+c)//2,(b+d)//2);break
+else:sys.exit(1)
+PY
+)"
+read -r x y <<< "$coords"
+"$adb" shell input tap "$x" "$y"
+"$adb" shell input text 'CI-Test-Car'
+ui_dump
+tap_label 'Сохранить'
+ui_dump
+tap_label 'CI-Test-Car'
+ui_dump
+tap_label 'Диагностика ELM327'
+sleep 2
+"$adb" shell dumpsys activity activities > "$smoke/obd-activity.txt"
+grep -E 'topResumedActivity|mResumedActivity' "$smoke/obd-activity.txt" | grep -F 'org.microcore.genesis.lab/.ObdActivity'
+ui_dump
+# The map must not be enabled with no decoded code report.
+# Bounded swipes only if the button is below the viewport.
+for attempt in 1 2 3; do
+  if grep -Fq 'Карта ошибок · условная' "$smoke/ui.xml";then break;fi
+  dimensions="$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')"
+  width="${dimensions%x*}"; height="${dimensions#*x}"
+  "$adb" shell input swipe "$((width/2))" "$((height*8/10))" "$((width/2))" "$((height*3/10))" 400
+  ui_dump
+done
+python3 - "$smoke/ui.xml" <<'PY'
+import sys,xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).getroot().iter('node'))
+for n in nodes:
+ if n.attrib.get('text','').casefold()=='карта ошибок · условная':
+  assert n.attrib.get('enabled')=='false',n.attrib
+  break
+else:raise AssertionError('Map gate missing')
+PY
+"$adb" logcat -d -s AndroidRuntime:E > "$smoke/runtime.txt"
+if grep -q 'Process: org.microcore.genesis.lab' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
+echo 'Diagnostic screen without adapter PASS; no codes or engine geometry fabricated.'

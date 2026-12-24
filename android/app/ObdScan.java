@@ -6,9 +6,20 @@ final class ObdScan {
  interface Link extends AutoCloseable {void connect()throws IOException;String read(ElmWire.Cmd c)throws IOException;void close()throws IOException;}
  interface Factory {Link open()throws IOException;}
  interface Cancel {boolean cancelled();}
+ enum DtcMode { CURRENT("Сохранённый (03)"), PENDING("Ожидающий (07)"), PERMANENT("Постоянный (0A)");
+  final String title; DtcMode(String title){this.title=title;}
+ }
+ static final class Code {
+  final String value; final DtcMode mode;
+  Code(String value,DtcMode mode){if(value==null||!value.matches("[PBCU][0-3][0-9A-F]{3}"))throw new IllegalArgumentException("DTC");this.value=value;this.mode=Objects.requireNonNull(mode);}
+ }
  static final class Report {
-  final ObdPilot.Kind status; final String protocol,details;
-  Report(ObdPilot.Kind s,String p,String d){status=s;protocol=p;details=d;}
+  final ObdPilot.Kind status; final String protocol,details;final List<Code> codes;
+  Report(ObdPilot.Kind s,String p,String d){this(s,p,d,Collections.emptyList());}
+  Report(ObdPilot.Kind s,String p,String d,List<Code> observed){
+   status=s;protocol=p;details=d;
+   codes=Collections.unmodifiableList(new ArrayList<>(s==ObdPilot.Kind.OK?observed:Collections.emptyList()));
+  }
  }
  static Report run(Factory factory,Cancel cancel){
   Report primary=once(factory,cancel,false);
@@ -25,7 +36,7 @@ final class ObdScan {
    catch(java.net.SocketTimeoutException e){result=new Report(ObdPilot.Kind.TIMEOUT,"","Превышено время ожидания");}
    catch(IOException e){result=new Report(link==null?ObdPilot.Kind.DENIED:ObdPilot.Kind.CONNECTION,"","Связь не установлена или прервана");}
    catch(RuntimeException e){result=new Report(ObdPilot.Kind.PARSE,"","Не удалось разобрать ответ");}
-  if(link!=null)try{link.close();}catch(IOException e){return new Report(ObdPilot.Kind.DENIED,"","Не подтверждено закрытие адаптера. Повтор отключён.");}
+  if(link!=null)try{link.close();}catch(IOException|RuntimeException e){return new Report(ObdPilot.Kind.DENIED,"","Не подтверждено закрытие адаптера. Повтор отключён.");}
   return cancel.cancelled()?new Report(ObdPilot.Kind.CANCELLED,"","Отменено"):result;
  }
  private static Report read(Link l,Cancel cancel,boolean reserve)throws IOException{
@@ -45,12 +56,18 @@ final class ObdScan {
   boolean can=upper.contains("CAN"),legacy=upper.contains("J1850")||upper.contains("9141")||upper.contains("14230")||upper.contains("KWP");
   StringBuilder out=new StringBuilder("Протокол: "+protocol+"\n");
   out.append(reserve?"Повторный сеанс, резервный декодер\n":"Автоматический сеанс\n");
+  List<Code> observed=new ArrayList<>();
   out.append("\nОшибки двигателя (OBD-II)\n");
   if(can||legacy){
    for(ElmWire.Cmd c:new ElmWire.Cmd[]{ElmWire.Cmd.CURRENT,ElmWire.Cmd.PENDING,ElmWire.Cmd.PERMANENT}){
     if(cancel.cancelled())return new Report(ObdPilot.Kind.CANCELLED,protocol,"Отменено");
     ObdDecode.Decoded d=ObdDecode.dtcs(c,l.read(c),can,reserve);
-    append(out,c==ElmWire.Cmd.CURRENT?"Текущие":c==ElmWire.Cmd.PENDING?"Ожидающие":"Постоянные",d,"0 кодов в подтверждённом ответе");
+    DtcMode mode=c==ElmWire.Cmd.CURRENT?DtcMode.CURRENT:c==ElmWire.Cmd.PENDING?DtcMode.PENDING:DtcMode.PERMANENT;
+    if(d.kind==ObdPilot.Kind.OK&&!d.value.isEmpty()){
+     Set<String> unique=new LinkedHashSet<>();
+     for(String code:d.value.split(",\\s*"))if(code.matches("[PBCU][0-3][0-9A-F]{3}")&&unique.add(code))observed.add(new Code(code,mode));
+    }
+    append(out,c==ElmWire.Cmd.CURRENT?"Сохранённые (03)":c==ElmWire.Cmd.PENDING?"Ожидающие (07)":"Постоянные (0A)",d,"0 кодов в подтверждённом ответе");
    }
   }else out.append("Формат кодов этого протокола пока не подтверждён.\n");
   out.append("\nПоказатели\n");
@@ -62,7 +79,7 @@ final class ObdScan {
    append(out,title,ObdDecode.pid(c,l.read(c),reserve),"");
   }
   out.append("\nСтандартное чтение, не окончательный диагноз. ABS/SRS и марочные блоки не проверены.");
-  return new Report(ObdPilot.Kind.OK,protocol,out.toString());
+  return new Report(ObdPilot.Kind.OK,protocol,out.toString(),observed);
  }
  private static void append(StringBuilder out,String title,ObdDecode.Decoded d,String empty){
   out.append(title).append(": ");
