@@ -13,6 +13,11 @@ final class CityProjection {
 
     static boolean inside(double n) { return Double.isFinite(n) && n >= 0 && n <= 1; }
 
+    static double[] normalized(double lat,double lon){
+        if(!Double.isFinite(lat)||!Double.isFinite(lon)||lat<SOUTH||lat>NORTH||lon<WEST||lon>EAST)return null;
+        double x=(lon-WEST)/(EAST-WEST),y=(TOP-merc(lat))/(TOP-BOTTOM);
+        return inside(x)&&inside(y)?new double[]{x,y}:null;
+    }
     static String pointUri(double x, double y) {
         String point = destination(x, y);
         return point == null ? null : "geo:" + point + "?z=16";

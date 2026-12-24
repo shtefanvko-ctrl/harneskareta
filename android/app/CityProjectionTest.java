@@ -18,6 +18,9 @@ public final class CityProjectionTest {
         } finally {
             java.util.Locale.setDefault(original);
         }
+        double[] point=CityProjection.normalized(49.95,82.56);
+        if(point==null||!CityProjection.inside(point[0])||!CityProjection.inside(point[1]))throw new AssertionError("geopoint");
+        if(CityProjection.normalized(55,82.56)!=null||CityProjection.normalized(Double.NaN,82.56)!=null)throw new AssertionError("outside map");
         System.out.println("CityProjectionTest passed");
     }
 }

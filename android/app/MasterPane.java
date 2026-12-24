@@ -21,6 +21,7 @@ final class MasterPane {
     private final Activity host;
     private final CatalogStore store;
     private final boolean organizations;
+    private final Runnable directory;
     private String section(){return organizations?CatalogSnapshot.STATIONS:CatalogSnapshot.MASTERS;}
     private final ArrayList<CatalogSnapshot.Card> shown=new ArrayList<>();
     private CatalogSnapshot snapshot;
@@ -35,8 +36,9 @@ final class MasterPane {
     private TextView status,refresh;
     private EditText query;
     private BaseAdapter adapter;
-    MasterPane(Activity host, android.os.Bundle state){this(host,state,false);}
-    MasterPane(Activity host, android.os.Bundle state,boolean organizations){this.host=host;store=CatalogStore.get(host);restore=state;this.organizations=organizations;}
+    MasterPane(Activity host, android.os.Bundle state){this(host,state,false,null);}
+    MasterPane(Activity host, android.os.Bundle state,boolean organizations){this(host,state,organizations,null);}
+    MasterPane(Activity host, android.os.Bundle state,boolean organizations,Runnable directory){this.host=host;store=CatalogStore.get(host);restore=state;this.organizations=organizations;this.directory=directory;}
     View create(){
         frame=new android.widget.FrameLayout(host);
         root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,6);
@@ -58,6 +60,7 @@ final class MasterPane {
         add(root,query,5);
         status=label(host,"Читаю сохранённые карточки…",13,MUTED,false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);add(root,status,5);
+        if(directory!=null){TextView link=label(host,"Мастерские на карте",13,ACCENT,true);link.setMinHeight(dp(host,44));link.setGravity(Gravity.CENTER);surface(link,TINT,14,0,true);link.setFocusable(true);link.setOnClickListener(v->directory.run());add(root,link,5);}
         list=new ListView(host);list.setDivider(null);list.setDividerHeight(dp(host,4));
         list.setPadding(0,dp(host,4),0,dp(host,8));list.setClipToPadding(false);
         adapter=new BaseAdapter(){
