@@ -26,6 +26,9 @@ final class WorldPane {
         catch(Exception error){invalid=true;registry=WorldRegistry.empty();}
     }
     private String title(){return "garage".equals(category)?"Мой гараж":"home".equals(category)?"Мой дом":"Мои устройства";}
+    private String objectName(){return "garage".equals(category)?"автомобиль":"home".equals(category)?"объект дома":"устройство";}
+    private String objectHint(){return "garage".equals(category)?"Марка, модель":"home".equals(category)?"Дом, квартира или оборудование":"Название и модель";}
+    private String detailHint(){return "garage".equals(category)?"Год, пробег, особенности (необязательно)":"home".equals(category)?"Помещение, описание (необязательно)":"Производитель, модель, примечание (необязательно)";}
     private String icon(){return "garage".equals(category)?"car":"home".equals(category)?"house":"chip";}
     View create(){
         scroll=new ScrollView(host);scroll.setFillViewport(true);scroll.setBackgroundColor(BACK);
@@ -43,7 +46,7 @@ final class WorldPane {
         add(content,sectionHeader(host,title(),item==null?"Личные объекты":"Объект и обслуживание",()->{if(!back())exit.run();}),0);
         if(invalid){add(content,label(host,"Не удалось прочитать сохранённые данные. Они не изменены.",14,WARNING,true),12);return;}
         if(item==null){
-            add(content,action("+ Добавить объект",()->edit(false)),10);
+            add(content,action("+ Добавить "+objectName(),()->edit(false)),10);
             int n=0;for(WorldRegistry.Item o:registry.items)if(category.equals(o.category)){n++;
                 LinearLayout row=new LinearLayout(host);row.setGravity(android.view.Gravity.CENTER_VERTICAL);pad(row,12,10);surface(row,PAPER,16,BORDER,true);
                 row.addView(new HomeStyle.Icon(host,icon(),BRAND),new LinearLayout.LayoutParams(dp(host,30),dp(host,30)));
@@ -51,25 +54,42 @@ final class WorldPane {
                 add(labels,label(host,o.title,16,INK,true),0);if(!o.detail.isEmpty())add(labels,label(host,o.detail,13,MUTED,false),3);
                 row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));row.setFocusable(true);row.setOnClickListener(v->{selected=o.id;render();});add(content,row,8);
             }
-            if(n==0)add(content,label(host,"Пока нет объектов. Добавьте свой первый объект.",14,MUTED,false),12);
+            if(n==0)add(content,label(host,"Здесь будут ваши личные объекты и их история. Добавьте "+objectName()+".",14,MUTED,false),12);
         }else{
             add(content,label(host,item.title,21,INK,true),12);if(!item.detail.isEmpty())add(content,label(host,item.detail,14,MUTED,false),6);
+            add(content,action("Редактировать объект",()->editObject()),8);
             add(content,label(host,"История обслуживания и ремонта",17,INK,true),16);
             add(content,action("+ Добавить запись",()->edit(true)),8);
             if(item.notes.isEmpty())add(content,label(host,"История ещё пуста.",14,MUTED,false),8);
-            for(int i=item.notes.size()-1;i>=0;i--){TextView note=label(host,item.notes.get(i),14,INK,false);pad(note,12,10);surface(note,PAPER,12,BORDER,false);add(content,note,8);}
+            for(int i=item.notes.size()-1;i>=0;i--){WorldRegistry.Note note=item.notes.get(i);
+                LinearLayout entry=new LinearLayout(host);entry.setOrientation(LinearLayout.VERTICAL);pad(entry,12,10);surface(entry,PAPER,12,BORDER,false);
+                String stamp=note.recordedAt==0?"Дата записи неизвестна":"Записано "+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(note.recordedAt));
+                add(entry,label(host,stamp,12,MUTED,false),0);add(entry,label(host,note.text,14,INK,false),4);add(content,entry,8);}
             add(content,label(host,"Личные записи на устройстве. Не являются подтверждёнными заказами.",12,MUTED,false),12);
         }
         scroll.post(()->scroll.scrollTo(0,0));
     }
+    private void editObject(){
+        WorldRegistry.Item item=registry.get(selected);if(item==null)return;
+        LinearLayout form=new LinearLayout(host);form.setOrientation(LinearLayout.VERTICAL);pad(form,20,6);
+        EditText name=new EditText(host);name.setHint(objectHint());name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(80)});name.setText(item.title);form.addView(name);
+        EditText detail=new EditText(host);detail.setHint(detailHint());detail.setFilters(new InputFilter[]{new InputFilter.LengthFilter(240)});detail.setText(item.detail);form.addView(detail);
+        AlertDialog dialog=new AlertDialog.Builder(host).setTitle("Редактировать объект").setView(form).setPositiveButton("Сохранить",null).setNegativeButton("Отмена",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            try{WorldRegistry next=registry.edit(item.id,name.getText().toString(),detail.getText().toString());
+                if(!prefs.edit().putString("registry",next.encode()).commit())throw new IllegalStateException("Не удалось сохранить");
+                registry=next;dialog.dismiss();render();
+            }catch(Exception error){name.setError("Не удалось сохранить. Проверьте текст и свободное место.");}
+        }));dialog.show();
+    }
     private void edit(boolean note){
         LinearLayout form=new LinearLayout(host);form.setOrientation(LinearLayout.VERTICAL);pad(form,20,6);
-        EditText name=new EditText(host);name.setHint(note?"Что сделано, когда":"Название объекта");name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(note?240:80)});form.addView(name);
-        EditText detail=new EditText(host);detail.setHint("Модель, адрес или описание (необязательно)");detail.setFilters(new InputFilter[]{new InputFilter.LengthFilter(240)});if(!note)form.addView(detail);
-        AlertDialog dialog=new AlertDialog.Builder(host).setTitle(note?"Запись обслуживания":"Добавить объект").setView(form).setPositiveButton("Сохранить",null).setNegativeButton("Отмена",null).create();
+        EditText name=new EditText(host);name.setHint(note?"Что сделано, когда":objectHint());name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(note?240:80)});form.addView(name);
+        EditText detail=new EditText(host);detail.setHint(detailHint());detail.setFilters(new InputFilter[]{new InputFilter.LengthFilter(240)});if(!note)form.addView(detail);
+        AlertDialog dialog=new AlertDialog.Builder(host).setTitle(note?"Запись обслуживания":"Добавить "+objectName()).setView(form).setPositiveButton("Сохранить",null).setNegativeButton("Отмена",null).create();
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             try{
-                WorldRegistry next=note?registry.note(selected,name.getText().toString()):registry.add(category,name.getText().toString(),detail.getText().toString());
+                WorldRegistry next=note?registry.note(selected,name.getText().toString(),System.currentTimeMillis()):registry.add(category,name.getText().toString(),detail.getText().toString());
                 if(!prefs.edit().putString("registry",next.encode()).commit())throw new IllegalStateException("Не удалось сохранить");
                 registry=next;dialog.dismiss();render();
             }catch(Exception error){name.setError("Не удалось сохранить. Проверьте текст и свободное место.");}
