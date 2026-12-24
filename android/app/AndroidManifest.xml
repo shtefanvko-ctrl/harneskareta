@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.microcore.genesis.lab" android:versionCode="71" android:versionName="0.71-catalog-categories">
+    package="org.microcore.genesis.lab" android:versionCode="72" android:versionName="0.72-reference-storage">
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />

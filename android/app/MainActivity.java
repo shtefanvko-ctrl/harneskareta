@@ -162,6 +162,7 @@ public final class MainActivity extends Activity {
         });
         add(connectionCard, checkConnection, 6);
         add(menuContent, connectionCard, 14);
+        TextView storage=label(this,"Хранилище справочников",15,ACCENT,true);pad(storage,14,12);surface(storage,PAPER,14,BORDER,true);storage.setMinHeight(dp(this,48));storage.setOnClickListener(v->ReferenceStorageDialog.show(this));add(menuContent,storage,8);
 
         diagnosticToggle = label(this, "Диагностика  ▾", 15, ACCENT, true);
         pad(diagnosticToggle, 14, 14);
