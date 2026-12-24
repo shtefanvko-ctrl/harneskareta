@@ -28,7 +28,7 @@ public final class ObdActivity extends Activity {
  private final AtomicBoolean cancel=new AtomicBoolean(false);
  private BluetoothDevice device;
  private TextView selected,status,result,history;
- private Button select,start,liveButton,stop,save;
+ private Button select,start,liveButton,stop,save,visual;
  private Spinner liveChannels;private ObdTelemetryView liveGraph;private ObdLive currentLive;
  private java.util.List<ObdTelemetry.Channel> liveChoices=new java.util.ArrayList<>();private ObdTelemetry.Channel shownChannel;
  private String carId,carName;
@@ -56,6 +56,7 @@ public final class ObdActivity extends Activity {
   stop=new Button(this);stop.setText("Отменить");stop.setEnabled(false);stop.setOnClickListener(v->cancelNow());add(content,stop,3);
   status=label(this,"Выберите сопряжённый адаптер",14,INK,true);add(content,status,12);
   result=label(this,"",14,INK,false);result.setTextIsSelectable(true);pad(result,12,12);surface(result,PAPER,14,BORDER,false);add(content,result,6);
+  visual=new Button(this);visual.setText("Карта ошибок · условная");visual.setEnabled(false);visual.setOnClickListener(v->openDiagnosticMap());add(content,visual,4);
   Button codes=new Button(this);codes.setText("Расшифровать коды OBD-II");codes.setOnClickListener(v->openReference());add(content,codes,3);
   save=new Button(this);save.setText("Сохранить отчёт в историю автомобиля");save.setEnabled(false);save.setOnClickListener(v->store());add(content,save,6);
   add(content,label(this,"История диагностик",17,INK,true),16);history=label(this,"",13,MUTED,false);add(content,history,6);
@@ -85,13 +86,13 @@ public final class ObdActivity extends Activity {
  private void scan(){
   if(running||device==null||!permitted()||validCar()==null)return;
   final BluetoothDevice target=device;running=true;cancel.set(false);saved=false;report=null;
-  select.setEnabled(false);start.setEnabled(false);liveButton.setEnabled(false);stop.setEnabled(true);save.setEnabled(false);result.setText("");liveChannels.setVisibility(View.GONE);liveGraph.setVisibility(View.GONE);
+  select.setEnabled(false);start.setEnabled(false);liveButton.setEnabled(false);stop.setEnabled(true);save.setEnabled(false);visual.setEnabled(false);result.setText("");liveChannels.setVisibility(View.GONE);liveGraph.setVisibility(View.GONE);
   status.setText("Соединяюсь, адаптер подбирает протокол…");
   IO.execute(()->{
    ObdScan.Report r=ObdScan.run(()->openLink(target),cancel::get);
    runOnUiThread(()->{if(destroyed||isFinishing())return;running=false;stop.setEnabled(false);select.setEnabled(true);start.setEnabled(permitted()&&device!=null);liveButton.setEnabled(permitted()&&device!=null);report=r;
     status.setText(r.status==ObdPilot.Kind.OK?"Связь с ЭБУ подтверждена":r.status==ObdPilot.Kind.CANCELLED?"Проверка отменена":"Проверку подтвердить не удалось");
-    result.setText(r.details);save.setEnabled(r.status==ObdPilot.Kind.OK);
+    result.setText(r.details);save.setEnabled(r.status==ObdPilot.Kind.OK);visual.setEnabled(r.status==ObdPilot.Kind.OK&&!r.codes.isEmpty());
    });
   });
  }
@@ -114,7 +115,7 @@ public final class ObdActivity extends Activity {
  private void runLive(){
   if(running||device==null||!permitted()||validCar()==null)return;
   final BluetoothDevice target=device;running=true;cancel.set(false);report=null;saved=false;
-  select.setEnabled(false);start.setEnabled(false);liveButton.setEnabled(false);stop.setEnabled(true);save.setEnabled(false);result.setText("");
+  select.setEnabled(false);start.setEnabled(false);liveButton.setEnabled(false);stop.setEnabled(true);save.setEnabled(false);visual.setEnabled(false);result.setText("");
   status.setText("Подключаю адаптер и определяю поддерживаемые PID…");
   liveChoices.clear();shownChannel=null;liveChannels.setVisibility(View.GONE);liveGraph.setVisibility(View.GONE);
   final ObdLive live=new ObdLive();currentLive=live;
@@ -141,12 +142,14 @@ public final class ObdActivity extends Activity {
    history.setText(b.toString());
   }catch(Exception e){history.setText("История не прочитана, сохранённые записи не изменены.");}
  }
+ private void openDiagnosticMap(){
+  if(running||report==null||report.status!=ObdPilot.Kind.OK||report.codes.isEmpty()||validCar()==null)return;
+  ScrollView scroll=new ScrollView(this);scroll.addView(DiagnosticLocalizationPane.create(this,report.codes,carName));
+  new AlertDialog.Builder(this).setTitle("Карта наблюдавшихся кодов").setView(scroll).setPositiveButton("Закрыть",null).show();
+ }
  private void openReference(){
   final java.util.LinkedHashSet<String> found=new java.util.LinkedHashSet<>();
-  if(report!=null&&report.status==ObdPilot.Kind.OK){
-   java.util.regex.Matcher match=java.util.regex.Pattern.compile("\\b[PBCU][0-3][0-9A-F]{3}\\b").matcher(report.details);
-   while(match.find())found.add(match.group());
-  }
+  if(report!=null&&report.status==ObdPilot.Kind.OK)for(ObdScan.Code code:report.codes)found.add(code.value);
   if(found.size()>1){String[] list=found.toArray(new String[0]);new AlertDialog.Builder(this).setTitle("Выберите код").setItems(list,(d,w)->showReference(list[w])).setNegativeButton("Отмена",null).show();}
   else showReference(found.isEmpty()?"":found.iterator().next());
  }
