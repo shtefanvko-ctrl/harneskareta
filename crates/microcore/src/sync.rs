@@ -131,6 +131,43 @@ impl SyncNode {
         Self::receive_page(conn, journal, writes, lane, |_| true).await
     }
 
+    /// Keep a reverse intake window open while the permitted sender retries.
+    /// Each receive reads the actual committed head again, including after a
+    /// lost acknowledgement. Application validation precedes every commit.
+    #[cfg(target_os = "linux")]
+    pub(crate) async fn receive_until_ack(
+        &mut self,
+        journal: &mut SqliteJournal,
+        writes: &WritePolicy,
+        lane: Lane,
+        window: std::time::Duration,
+        validate_events: impl Fn(&[Event]) -> bool,
+    ) -> Result<PullResult, SyncError> {
+        timeout(window, async {
+            for attempt in 0..16 {
+                let result = match self.0.accept_authorized().await {
+                    Ok(conn) => Self::receive_page(conn, journal, writes, lane, &validate_events).await,
+                    Err(error) => Err(error.into()),
+                };
+                match result {
+                    Ok(received) => return Ok(received),
+                    Err(
+                        SyncError::Io(_)
+                        | SyncError::InvalidAck
+                        | SyncError::Malformed
+                        | SyncError::Forbidden,
+                    ) if attempt < 15 => {
+                        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+            Err(io::Error::other("intake retry budget exhausted").into())
+        })
+        .await
+        .map_err(io::Error::from)?
+    }
+
     pub fn id(&self) -> EndpointId {
         self.0.id()
     }
@@ -547,6 +584,85 @@ mod tests {
             retry_after_restart,
         );
         assert_eq!(sent.unwrap(), 0);
+        client.close().await;
+        server.close().await;
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn reverse_intake_recovers_after_commit_without_sender_confirmation() {
+        let dir = tempfile::tempdir().unwrap();
+        let phone = DeviceIdentity::load_or_create(dir.path().join("phone")).unwrap();
+        let master = DeviceIdentity::load_or_create(dir.path().join("master")).unwrap();
+        let phone_id = EndpointId::from_bytes(phone.public_key().as_bytes()).unwrap();
+        let master_id = EndpointId::from_bytes(master.public_key().as_bytes()).unwrap();
+        let bind = "127.0.0.1:0".parse().unwrap();
+        let mut server = SyncNode::bind_reverse(&master, bind, phone_id).await.unwrap();
+        let mut client = SyncNode::bind_reverse(&phone, bind, master_id).await.unwrap();
+        let route = EndpointAddr::new(server.id()).with_ip_addr(server.sockets()[0]);
+        let body = EntityEvent {
+            actor: EntityId::from_bytes([4; 32]).unwrap(),
+            subject: EntityRef {
+                namespace: NamespaceId::from_bytes([5; 32]).unwrap(),
+                entity: EntityId::from_bytes([6; 32]).unwrap(),
+            },
+            schema: SchemaVersion::new(1).unwrap(),
+            kind: EventKind::Change,
+            causes: vec![],
+            body: b"request test".to_vec(),
+        };
+        let lane = Lane { author: phone.public_key(), scope: entity_scope(body.subject) };
+        let mut reads = ReadPolicy::default();
+        reads.allow(master_id, lane);
+        let mut writes = WritePolicy::default();
+        writes.allow(body.subject, body.actor, phone.public_key(), body.kind);
+        let mut source = SqliteJournal::open(dir.path().join("source.sqlite")).unwrap();
+        let mut dest = SqliteJournal::open(dir.path().join("dest.sqlite")).unwrap();
+        let event = phone.sign_entity(&body, 0, [0; 32]).unwrap();
+        let request_id = event.id();
+        writes.ingest(&mut source, &event).unwrap();
+        let transfer = async {
+            // An authenticated but application-invalid page may not pollute intake.
+            let mut invalid_body = body.clone();
+            invalid_body.body = b"wrong request".to_vec();
+            let mut invalid_source = SqliteJournal::open(":memory:").unwrap();
+            writes.ingest(&mut invalid_source, &phone.sign_entity(&invalid_body, 0, [0; 32]).unwrap()).unwrap();
+            assert!(client.offer_outbound(route.clone(), &invalid_source, &reads).await.is_err());
+
+            let connection = client.0.connect_authorized(route.clone(), REVERSE_LAB_ALPN).await.unwrap();
+            let (mut send, mut recv) = connection.accept_bi().await.unwrap();
+            let mut request = [0; REQUEST_LEN];
+            recv.read_exact(&mut request).await.unwrap();
+            let (requested_lane, anchor) = parse_request(&request).unwrap();
+            assert_eq!(requested_lane, lane);
+            assert_eq!(anchor, None);
+            let page = select_page(&source, lane, anchor);
+            send.write_all(&pack_reply(&page)).await.unwrap();
+            send.finish().unwrap();
+            // The receiver has committed and sent ACK, but the sender never
+            // records delivery, and the session closes as failed.
+            let (_, events) = page.unwrap();
+            assert_eq!(recv.read_to_end(ACK_LEN).await.unwrap(), acknowledgement(&events));
+            connection.close(4u32.into(), b"sender interrupted");
+            let receipt = client.offer_outbound(route, &source, &reads).await.unwrap();
+            assert_eq!(receipt.count, 0);
+            assert!(receipt.confirms(lane, request_id));
+        };
+        let (received, ()) = tokio::join!(
+            server.receive_until_ack(
+                &mut dest, &writes, lane, std::time::Duration::from_secs(45),
+                |events| match events {
+                    [] => true,
+                    [event] => crate::lab_orders::validate(event, &body),
+                    _ => false,
+                },
+            ),
+            transfer,
+        );
+        assert!(received.unwrap().committed.is_empty());
+        let saved = dest.replay().unwrap();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].id(), request_id);
         client.close().await;
         server.close().await;
     }

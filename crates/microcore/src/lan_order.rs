@@ -421,13 +421,21 @@ pub async fn master_window(state: &Path, address: &str, receipt_only: bool) -> R
         } else {
             order.writes(None)?
         };
-        let result = tokio::time::timeout(
-            Duration::from_secs(180),
-            node.receive_inbound(&mut db, &writes, order.lane(false)?),
-        )
-        .await;
+        let result = node
+            .receive_until_ack(
+                &mut db,
+                &writes,
+                order.lane(false)?,
+                Duration::from_secs(180),
+                |events| match events {
+                    [] => true, // the same request may already be committed
+                    [event] if !receipt_only => validate(event, &order.payload(None)),
+                    _ => false,
+                },
+            )
+            .await;
         node.close().await;
-        let pulled = result?.map_err(failure)?;
+        let pulled = result.map_err(failure)?;
         if receipt_only {
             if !pulled.committed.is_empty() {
                 return Err(io::Error::other("unexpected new event in receipt-only mode").into());
