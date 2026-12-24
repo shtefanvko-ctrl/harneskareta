@@ -28,20 +28,13 @@ cp "$CARGO_TARGET_DIR/aarch64-linux-android/release/libmicrocore_android.so" "$w
 # Drop only non-runtime symbols from the APK; the compiled library remains available for diagnostics.
 "${cc%/*}/llvm-strip" --strip-unneeded "$work/payload/lib/arm64-v8a/libmicrocore_android.so"
 python3 android/check-elf-alignment.py "$work/payload/lib/arm64-v8a/libmicrocore_android.so"
-zxing="$work/zxing-core-3.5.3.jar"
-curl --fail --silent --show-error --location --retry 2 --max-time 60 \
-    https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar -o "$zxing"
-printf '%s  %s\n' '8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82' "$zxing" | sha256sum --check
-# Pinned compact Apache-2.0 OBD-II parser, no live network dependency at runtime.
-pires="$work/obd-java-api-1.0.jar"
-curl --fail --silent --show-error --location --retry 2 --max-time 60 \
-    https://repo.maven.apache.org/maven2/com/github/pires/obd-java-api/1.0/obd-java-api-1.0.jar -o "$pires"
-printf '%s  %s\n' 'ece638747d9b7594e777cceabd5890b9dbf18da25e57cc61218d55b96477a96a' "$pires" | sha256sum --check
-# Test-only JVM implementation of the platform org.json API; not bundled in the APK.
-json="$work/json-20250517.jar"
-curl --fail --silent --show-error --location --retry 2 --max-time 60 \
-    https://repo.maven.apache.org/maven2/org/json/json/20250517/json-20250517.jar -o "$json"
-printf '%s  %s\n' '3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796' "$json" | sha256sum --check
+# Re-check pinned jar hashes on every build; scoped build cache only.
+jar_cache="$(realpath -m "${KARETA_ANDROID_JAR_CACHE:-target/pinned-android-jars}")"
+bash android/fetch-pinned-jars.sh "$jar_cache"
+zxing="$jar_cache/zxing-core-3.5.3.jar"
+pires="$jar_cache/obd-java-api-1.0.jar"
+# Test-only JVM implementation of the platform org.json API; not bundled in APK.
+json="$jar_cache/json-20250517.jar"
 mkdir -p "$work/tests" "$work/payload/assets"
 javac --release 8 -encoding UTF-8 -cp "$json" -d "$work/tests" android/app/CatalogSnapshot{,Test}.java android/app/ArchiveCatalog{,Test}.java android/app/UnifiedCatalogSearch{,Test}.java android/app/UnifiedSourceQuery{,Test}.java android/app/CatalogDirectory{,Test}.java android/app/DtcReferenceQuery{,Test}.java android/app/RawVehicleQuery{,Test}.java android/app/NationalRegistryQuery{,Test}.java android/app/HistoricalFuelQuery{,Test}.java android/app/PackedBarcode{,Test}.java android/app/PackedBarcodeShard{,Test}.java android/app/GeoCityScope{,Test}.java android/app/ServiceDraft{,Test}.java android/app/WorldRegistry{,Test}.java android/app/WorldReferenceRoute{,Test}.java android/app/CityBoundary{,Test}.java android/app/CityPickerQuery{,Test}.java android/app/CatalogPaneState{,Test}.java
 java -cp "$work/tests:$json" org.microcore.genesis.lab.CatalogSnapshotTest

@@ -62,6 +62,20 @@ jobs:
           bash android/install-ci-sdk.sh "$RUNNER_TEMP/microcore-sdk"
           echo "ANDROID_HOME=$RUNNER_TEMP/microcore-sdk" >> "$GITHUB_ENV"
           rustup target add aarch64-linux-android
+      - name: Restore pinned Android dependencies
+        id: android-jar-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: target/pinned-android-jars
+          key: android-pinned-jars-${{ hashFiles('android/fetch-pinned-jars.sh') }}
+      - name: Verify or fetch pinned Android dependencies
+        run: bash android/fetch-pinned-jars.sh target/pinned-android-jars
+      - name: Retain verified Android dependencies
+        if: steps.android-jar-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: target/pinned-android-jars
+          key: android-pinned-jars-${{ hashFiles('android/fetch-pinned-jars.sh') }}
       - name: Build and verify test APK
         run: bash android/build-lab-apk.sh
       - uses: actions/upload-artifact@v4

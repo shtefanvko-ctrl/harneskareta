@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+pub mod catalog_manifest;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod device;
 #[cfg(any(target_os = "linux", target_os = "android"))]
