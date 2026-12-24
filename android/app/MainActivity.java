@@ -36,7 +36,6 @@ public final class MainActivity extends Activity {
     private static native boolean nativePair(String stateDirectory, String peer, String address, String invitation);
     static native String nativeSavedLabOrder(String directory, String peer, String local);
     private LinearLayout labReceipt;
-    private View localOrdersHeading;
     private TextView labReceiptStatus;
     private long labReceiptRead;
     private TextView status;
@@ -81,7 +80,9 @@ public final class MainActivity extends Activity {
             | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        pad(column, 16, 16);
+        pad(column, 16, 12);
+        column.setClipChildren(false);
+        column.setClipToPadding(false);
         column.setBackgroundColor(BACK);
 
         renderHermes(column);
@@ -167,17 +168,25 @@ public final class MainActivity extends Activity {
         forget.setText("Отключить автоподключение");
         forget.setOnClickListener(view -> clearTrust());
         diagnostics.addView(forget);
+        add(diagnostics, hermesAction("route", "Учебный пример на телефоне", false,
+            () -> startActivity(new Intent(this, OrderLabActivity.class))), 8);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
         scroll.setBackgroundColor(BACK);
         scroll.addView(column);
-        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+        LinearLayout screen = new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setBackgroundColor(BACK);
+        screen.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
+        screen.addView(bottomNavigation(),new LinearLayout.LayoutParams(-1,-2));
+        screen.setOnApplyWindowInsetsListener((view, insets) -> {
             view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                 insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets.consumeSystemWindowInsets();
         });
-        setContentView(scroll);
-        scroll.requestApplyInsets();
+        setContentView(screen);
+        screen.requestApplyInsets();
         refresh(false);
         CatalogStore.get(this).refreshKareta(false, null);
         if (!getPreferences(MODE_PRIVATE).getBoolean("access_explained", false)) {
@@ -190,6 +199,20 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private View bottomNavigation() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        pad(bar, 8, 4);
+        surface(bar,PAPER,24,0,false);
+        bar.setElevation(dp(this,5));
+        bar.addView(mapShortcut("tools","Мастера", () -> openCatalog("",1)),tileParams(false));
+        bar.addView(mapShortcut("route","Маршрут", () -> openMap(true)),tileParams(true));
+        bar.addView(mapShortcut("people","Сообщества", () -> startActivity(new Intent(this,PlatformActivity.class)
+            .putExtra("domain",CatalogStore.KARETA).putExtra("section","community"))),tileParams(true));
+        bar.addView(mapShortcut("contact","Контакты",this::chooseContact),tileParams(true));
+        return bar;
+    }
+
     private void renderHermes(LinearLayout column) {
         LinearLayout masthead = new LinearLayout(this);
         masthead.setGravity(Gravity.CENTER_VERTICAL);
@@ -197,9 +220,10 @@ public final class MainActivity extends Activity {
         if (officialLogo != 0) {
             android.widget.ImageView logo = new android.widget.ImageView(this);
             logo.setImageResource(officialLogo);
-            logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-            logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            masthead.addView(logo, new LinearLayout.LayoutParams(dp(this, 88), dp(this, 52)));
+            logo.setScaleType(android.widget.ImageView.ScaleType.FIT_START);
+            logo.setContentDescription("KARETA.KZ — сервис услуг");
+            logo.setAccessibilityHeading(true);
+            masthead.addView(logo, new LinearLayout.LayoutParams(0, dp(this, 56), 1f));
         } else {
             android.widget.ImageView placeholder = new android.widget.ImageView(this);
             int icon = getResources().getIdentifier("kareta_placeholder", "drawable", getPackageName());
@@ -207,18 +231,18 @@ public final class MainActivity extends Activity {
             placeholder.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
             placeholder.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             masthead.addView(placeholder, new LinearLayout.LayoutParams(dp(this, 53), dp(this, 53)));
+            LinearLayout wordmark = new LinearLayout(this);
+            wordmark.setOrientation(LinearLayout.VERTICAL);
+            TextView title = label(this, "Карета", 24, INK, true);
+            title.setAccessibilityHeading(true);
+            wordmark.addView(title);
+            TextView brand = label(this, "СЕРВИС ВСЕХ УСЛУГ", 10, MUTED, true);
+            brand.setLetterSpacing(.13f);
+            wordmark.addView(brand);
+            LinearLayout.LayoutParams name = new LinearLayout.LayoutParams(0, -2, 1f);
+            name.leftMargin = dp(this, 8);
+            masthead.addView(wordmark, name);
         }
-        LinearLayout wordmark = new LinearLayout(this);
-        wordmark.setOrientation(LinearLayout.VERTICAL);
-        TextView title = label(this, "Карета", 29, INK, true);
-        title.setAccessibilityHeading(true);
-        wordmark.addView(title);
-        TextView brand = label(this, "СЕРВИС ВСЕХ УСЛУГ", 10, MUTED, true);
-        brand.setLetterSpacing(.13f);
-        wordmark.addView(brand);
-        LinearLayout.LayoutParams name = new LinearLayout.LayoutParams(0, -2, 1f);
-        name.leftMargin = dp(this, 12);
-        masthead.addView(wordmark, name);
         LinearLayout burger = new LinearLayout(this);
         burger.setGravity(Gravity.CENTER);
         burger.setContentDescription("Меню: площадки и связь");
@@ -229,66 +253,35 @@ public final class MainActivity extends Activity {
         masthead.addView(burger, new LinearLayout.LayoutParams(dp(this, 48), dp(this, 48)));
         add(column, masthead, 0);
 
+        // One primary Hermes entry; QR and chat stay inside this block.
         LinearLayout hero = new LinearLayout(this);
-        hero.setOrientation(LinearLayout.VERTICAL);
-        pad(hero, 16, 16);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        pad(hero, 12, 12);
         surface(hero, PAPER, 24, 0, false);
-        LinearLayout identity = new LinearLayout(this);
-        identity.setGravity(Gravity.CENTER_VERTICAL);
-        HomeStyle.Icon avatar = new HomeStyle.Icon(this, "hermes", PAPER);
-        surface(avatar, BRAND, 18, 0, false);
-        identity.addView(avatar, new LinearLayout.LayoutParams(dp(this, 48), dp(this, 48)));
-        LinearLayout greeting = new LinearLayout(this);
-        greeting.setOrientation(LinearLayout.VERTICAL);
-        TextView prompt = label(this, "Чем могу помочь?", 21, INK, true);
-        prompt.setAccessibilityHeading(true);
-        greeting.addView(prompt);
-        greeting.addView(label(this, "Гермес · ваш помощник", 14, MUTED, false));
-        LinearLayout.LayoutParams greetingSize = new LinearLayout.LayoutParams(0, -2, 1f);
-        greetingSize.leftMargin = dp(this, 12);
-        identity.addView(greeting, greetingSize);
-        add(hero, identity, 0);
-        LinearLayout actions = new LinearLayout(this);
-        actions.addView(hermesAction("chat", "Чат", false, () -> openCatalogSearch(true)), tileParams(false));
-        actions.addView(hermesAction("search", "Найти", false, () -> openCatalogSearch(false)), tileParams(true));
-        actions.addView(hermesAction("qr", "QR", false, this::startScan), tileParams(true));
-        add(hero, actions, 16);
-        add(hero, searchSurface("Поиск услуг и мастеров", false), 12);
-        add(column, hero, 16);
-        TextView heading = label(this, "Мой мир", 24, INK, true);
+        hero.setElevation(dp(this,3));
+        hero.addView(searchSurface("Расскажите Гермесу", true), new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout.LayoutParams chatSize = new LinearLayout.LayoutParams(dp(this,48),dp(this,48));
+        chatSize.leftMargin = dp(this,8);
+        hero.addView(heroShortcut("chat", "Чаты", () -> openCatalogSearch(true)), chatSize);
+        LinearLayout.LayoutParams qrSize = new LinearLayout.LayoutParams(dp(this,48),dp(this,48));
+        qrSize.leftMargin = dp(this,8);
+        hero.addView(heroShortcut("qr", "Сканировать QR", this::startScan), qrSize);
+        add(column, hero, 12);
+        addReferencePromotions(column);
+        addMap(column);
+        TextView heading = label(this, "Мой мир", 21, INK, true);
         heading.setAccessibilityHeading(true);
-        add(column, heading, 24);
+        add(column, heading, 16);
         LinearLayout subjects = new LinearLayout(this);
         subjects.addView(propertyCard("car", "Автомобили", () -> openCatalog("автомоб", 0)), tileParams(false));
         subjects.addView(propertyCard("house", "Мой дом", () -> openCatalog("дом", 0)), tileParams(true));
         subjects.addView(propertyCard("chip", "Устройства", () -> startActivity(
             new Intent(this, PlatformActivity.class).putExtra("domain", OPEN_SITES[2]))), tileParams(true));
-        add(column, subjects, 12);
-        addMap(column);
-        addReferencePromotions(column);
-        LinearLayout community = new LinearLayout(this);
-        community.addView(hermesAction("people", "Сообщества", false, () -> startActivity(
-            new Intent(this, PlatformActivity.class).putExtra("domain", CatalogStore.KARETA)
-                .putExtra("section", "community"))), tileParams(false));
-        community.addView(hermesAction("contact", "Контакты", false, this::chooseContact), tileParams(true));
-        community.addView(hermesAction("orders", "Заявки", false, () -> {
-            if (localOrdersHeading != null) localOrdersHeading.requestRectangleOnScreen(
-                new android.graphics.Rect(0, 0, localOrdersHeading.getWidth(), localOrdersHeading.getHeight() + dp(this, 80)), false);
-        }), tileParams(true));
-        add(column, community, 16);
-        LinearLayout ask = new LinearLayout(this);
-        ask.setOrientation(LinearLayout.VERTICAL);
-        surface(ask, GRAPHITE, 24, 0, false);
-        pad(ask, 16, 16);
-        add(ask, label(this, "Что необходимо решить?", 20, PAPER, true), 0);
-        add(ask, searchSurface("Расскажите Гермесу", true), 12);
-        add(column, ask, 16);
-        TextView orderHeading = label(this, "Мои заявки", 20, INK, true);
-        orderHeading.setAccessibilityHeading(true);
-        localOrdersHeading = orderHeading;
-        add(column, orderHeading, 24);
-        add(column, hermesAction("orders", "Мой черновик · на телефоне", false,
-            () -> startActivity(new Intent(this, ServiceDraftActivity.class))), 8);
+        subjects.setClipChildren(false);
+        subjects.setClipToPadding(false);
+        add(column, subjects, 8);
+        add(column, homeLink("orders", "Мои заявки", "Черновик и состояние обмена",
+            () -> startActivity(new Intent(this, ServiceDraftActivity.class))), 12);
         labReceipt = new LinearLayout(this);
         labReceipt.setOrientation(LinearLayout.VERTICAL);
         pad(labReceipt, 12, 9);
@@ -299,9 +292,42 @@ public final class MainActivity extends Activity {
         add(labReceipt, labReceiptStatus, 4);
         labReceipt.setVisibility(View.GONE);
         add(column, labReceipt, 8);
-        add(column, hermesAction("route", "Учебный пример на телефоне", false,
-            () -> startActivity(new Intent(this, OrderLabActivity.class))), 10);
 
+    }
+
+    private View homeLink(String icon, String caption, String detail, Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(this,60));
+        pad(row, 12, 12);
+        surface(row, PAPER, 20, 0, true);
+        row.setElevation(dp(this,2));
+        row.addView(new HomeStyle.Icon(this, icon, detail == null ? GRAPHITE : BRAND),
+            new LinearLayout.LayoutParams(dp(this,28),dp(this,28)));
+        LinearLayout copy = new LinearLayout(this);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        add(copy, label(this, caption, 14, INK, true), 0);
+        if (detail != null) add(copy, label(this, detail, 12, MUTED, false), 4);
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0, -2, 1f);
+        size.leftMargin=dp(this,8);
+        row.addView(copy,size);
+        if (detail != null) row.addView(new HomeStyle.Icon(this,"chevron",MUTED),
+            new LinearLayout.LayoutParams(dp(this,24),dp(this,24)));
+        row.setContentDescription(caption);
+        row.setFocusable(true);
+        row.setOnClickListener(v -> action.run());
+        return row;
+    }
+
+    private View heroShortcut(String icon, String caption, Runnable action) {
+        LinearLayout control = new LinearLayout(this);
+        control.setGravity(Gravity.CENTER);
+        surface(control, TINT, 24, 0, true);
+        control.setContentDescription(caption);
+        control.setFocusable(true);
+        control.addView(new HomeStyle.Icon(this, icon, BRAND), new LinearLayout.LayoutParams(dp(this,28),dp(this,28)));
+        control.setOnClickListener(v -> action.run());
+        return control;
     }
 
     private View searchSurface(String caption, boolean chat) {
@@ -309,9 +335,12 @@ public final class MainActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(this, 52));
         pad(row, 12, 8);
-        surface(row, PAPER, 24, chat ? 0 : BORDER, true);
-        row.addView(new HomeStyle.Icon(this,"search",MUTED), new LinearLayout.LayoutParams(dp(this,24),dp(this,24)));
-        TextView text = label(this, caption, 15, MUTED, false);
+        surface(row, chat ? SOFT : PAPER, 24, chat ? 0 : BORDER, true);
+        row.addView(new HomeStyle.Icon(this,chat ? "spark" : "search",chat ? BRAND : MUTED), new LinearLayout.LayoutParams(dp(this,24),dp(this,24)));
+        TextView text = label(this, caption, 14, INK, false);
+        text.setGravity(Gravity.CENTER_VERTICAL);
+        text.setMaxLines(2);
+        text.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
         lp.leftMargin = dp(this, 8);
         row.addView(text, lp);
@@ -327,23 +356,24 @@ public final class MainActivity extends Activity {
         tile.setGravity(Gravity.CENTER_HORIZONTAL);
         pad(tile, 8, 8);
         surface(tile, PAPER, 20, 0, true);
-        android.widget.FrameLayout visual = new android.widget.FrameLayout(this) {
-            @Override protected void onMeasure(int w, int h) {
-                int width = View.MeasureSpec.getSize(w);
-                int height = Math.max(dp(MainActivity.this,48), Math.round(width / 1.618f));
-                super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
-            }
-        };
-        surface(visual, SOFT, 16, 0, false);
-        visual.setClipToOutline(true);
-        String asset = "car".equals(icon) ? "reference_car" : "house".equals(icon) ? "reference_home" : "reference_devices";
-        android.widget.ImageView photo = referenceImage(asset);
-        visual.addView(photo != null ? photo : new HomeStyle.Icon(this, icon, GRAPHITE),
-            new android.widget.FrameLayout.LayoutParams(-1,-1));
-        tile.addView(visual, new LinearLayout.LayoutParams(-1, -2));
+        tile.setElevation(dp(this,2));
+        String asset = "car".equals(icon) ? "reference_car_icon" : "house".equals(icon)
+            ? "reference_home_icon" : "reference_devices_icon";
+        android.widget.ImageView art = referenceImage(asset);
+        if (art != null) {
+            art.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            tile.addView(art, new LinearLayout.LayoutParams(-1, dp(this,64)));
+        } else {
+            HomeStyle.Icon visual = new HomeStyle.Icon(this, icon, BRAND);
+            surface(visual, TINT, 16, 0, false);
+            tile.addView(visual, new LinearLayout.LayoutParams(dp(this,56),dp(this,56)));
+        }
         TextView text = label(this, caption, 13, INK, true);
         text.setGravity(Gravity.CENTER);
-        add(tile, text, 8);
+        text.setMinLines(2);
+        text.setMaxLines(2);
+        text.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        add(tile, text, 6);
         tile.setContentDescription(caption);
         tile.setFocusable(true);
         tile.setOnClickListener(v -> action.run());
@@ -365,14 +395,18 @@ public final class MainActivity extends Activity {
         android.widget.ImageView plumbing = referenceImage("reference_promo_plumbing");
         // The optional, privately supplied reference pack is illustrative, not backend promotions.
         if (oil == null || plumbing == null) return;
-        TextView heading = label(this, "Акции и специальные предложения", 21, INK, true);
+        TextView heading = label(this, "Акции и предложения", 20, INK, true);
         heading.setAccessibilityHeading(true);
-        add(column, heading, 24);
+        add(column, heading, 16);
         add(column, label(this, "Демонстрационные примеры · не действующие акции", 13, MUTED, false), 4);
         android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(this);
         scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setClipToPadding(false);
+        scroll.setPadding(0,dp(this,3),0,dp(this,4));
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setClipChildren(false);
+        row.setClipToPadding(false);
         row.addView(referencePromotion(oil, "Замена масла", "Пример −20%", "СТО"), new LinearLayout.LayoutParams(dp(this, 172), -1));
         LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(dp(this, 172), -1);
         second.leftMargin = dp(this, 8);
@@ -384,14 +418,28 @@ public final class MainActivity extends Activity {
     private View referencePromotion(android.widget.ImageView photo, String caption, String discount, String kind) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        pad(card, 8, 8);
+        pad(card, 10, 10);
         surface(card, PAPER, 20, 0, false);
+        card.setElevation(dp(this,2));
         surface(photo, SOFT, 16, 0, false);
         photo.setClipToOutline(true);
         card.addView(photo, new LinearLayout.LayoutParams(-1, dp(this, 100)));
-        add(card, label(this, caption, 16, INK, true), 8);
-        add(card, label(this, discount, 16, ACCENT, true), 4);
-        add(card, label(this, kind, 13, MUTED, false), 4);
+        TextView offerTitle = label(this, caption, 15, INK, true);
+        offerTitle.setGravity(Gravity.CENTER);
+        offerTitle.setMinLines(2);
+        offerTitle.setMaxLines(2);
+        offerTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        add(card, offerTitle, 10);
+        TextView price = label(this, discount, 16, ACCENT, true);
+        price.setGravity(Gravity.CENTER);
+        price.setMaxLines(2);
+        price.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        add(card, price, 6);
+        TextView provider = label(this, kind, 13, MUTED, false);
+        provider.setGravity(Gravity.CENTER);
+        provider.setMaxLines(1);
+        provider.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        add(card, provider, 4);
         return card;
     }
 
@@ -400,10 +448,11 @@ public final class MainActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         pad(card, 11, 9);
         surface(card, PAPER, 24, 0, false);
-        TextView nearby = label(this, "Мир вокруг меня", 24, INK, true);
+        card.setElevation(dp(this,2));
+        TextView nearby = label(this, "Мир вокруг меня", 21, INK, true);
         nearby.setAccessibilityHeading(true);
-        add(column, nearby, 24);
-        add(card, label(this, "Карта Кареты · Усть-Каменогорск", 14, MUTED, false), 0);
+        add(column, nearby, 16);
+        add(card, label(this, "Усть-Каменогорск · обзорная карта", 13, MUTED, false), 0);
         android.widget.ImageView preview = new android.widget.ImageView(this);
         preview.setImageBitmap(CityMapActivity.bitmap(this));
         preview.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
@@ -412,24 +461,55 @@ public final class MainActivity extends Activity {
         preview.setContentDescription("Увеличить карту Усть-Каменогорска");
         preview.setFocusable(true);
         preview.setOnClickListener(view -> openMap(false));
+        android.widget.FrameLayout mapPanel = new android.widget.FrameLayout(this);
+        surface(mapPanel, SOFT, 16, 0, false);
+        mapPanel.setClipToOutline(true);
+        mapPanel.addView(preview, new android.widget.FrameLayout.LayoutParams(-1,-1));
+        TextView mapEntry = label(this, "Открыть карту  ›", 13, PAPER, true);
+        mapEntry.setGravity(Gravity.CENTER);
+        mapEntry.setMinHeight(dp(this,48));
+        pad(mapEntry,12,4);
+        surface(mapEntry, GRAPHITE, 24, 0, true);
+        mapEntry.setFocusable(true);
+        mapEntry.setOnClickListener(v -> openMap(false));
+        android.widget.FrameLayout.LayoutParams entrySize = new android.widget.FrameLayout.LayoutParams(-2,-2, Gravity.BOTTOM | Gravity.END);
+        entrySize.setMargins(dp(this,8),dp(this,8),dp(this,8),dp(this,8));
+        mapPanel.addView(mapEntry,entrySize);
         LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, dp(this, 148));
         size.topMargin = dp(this, 6);
-        card.addView(preview, size);
-        TextView attribution = label(this, "© OpenStreetMap contributors", 11, MUTED, false);
-        attribution.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-        attribution.setMinHeight(dp(this, 44));
+        card.addView(mapPanel, size);
+        // Attribution stays visible on the map, not as a separate home-screen row.
+        TextView attribution = label(this, "© OpenStreetMap", 10, GRAPHITE, false);
+        pad(attribution, 5, 3);
+        surface(attribution, PAPER, 8, 0, true);
+        attribution.setGravity(Gravity.CENTER);
         attribution.setOnClickListener(view -> CityMapActivity.source(this));
         attribution.setFocusable(true);
-        add(card, attribution, 0);
-        LinearLayout actions = new LinearLayout(this);
-        actions.addView(hermesAction("pin", "Открыть карту", false, () -> openMap(false)), tileParams(false));
-        actions.addView(hermesAction("route", "Маршрут", false, () -> openMap(true)), tileParams(true));
-        add(card, actions, 0);
-        LinearLayout nearbyActions = new LinearLayout(this);
-        nearbyActions.addView(hermesAction("tools", "Мастера", false, () -> openCatalog("", 1)), tileParams(false));
-        nearbyActions.addView(hermesAction("building", "Организации", false, () -> openCatalog("", 2)), tileParams(true));
-        add(card, nearbyActions, 8);
+        android.widget.FrameLayout.LayoutParams sourceSize = new android.widget.FrameLayout.LayoutParams(-2,-2, Gravity.TOP | Gravity.START);
+        sourceSize.setMargins(dp(this,4),dp(this,4),0,0);
+        mapPanel.addView(attribution, sourceSize);
+        add(card, homeLink("building", "Организации", null, () -> openCatalog("", 2)), 4);
         add(column, card, 12);
+    }
+
+    private View mapShortcut(String icon, String caption, Runnable action) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        tile.setMinimumHeight(dp(this,56));
+        pad(tile,2,4);
+        surface(tile,PAPER,16,0,true);
+        tile.addView(new HomeStyle.Icon(this,icon,BRAND),new LinearLayout.LayoutParams(dp(this,24),dp(this,24)));
+        TextView name = label(this,caption,12,GRAPHITE,false);
+        name.setGravity(Gravity.CENTER);
+        name.setMinLines(2);
+        name.setMaxLines(2);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        add(tile,name,4);
+        tile.setFocusable(true);
+        tile.setContentDescription(caption);
+        tile.setOnClickListener(v -> action.run());
+        return tile;
     }
 
     private void openMap(boolean route) {
@@ -470,7 +550,10 @@ public final class MainActivity extends Activity {
         tile.addView(new HomeStyle.Icon(this, icon, fg), new LinearLayout.LayoutParams(dp(this, 24), dp(this, 24)));
         TextView text = label(this, caption, 13, primary ? Color.WHITE : INK, true);
         text.setGravity(Gravity.CENTER);
-        add(tile, text, 8);
+        text.setMinLines(2);
+        text.setMaxLines(2);
+        text.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        add(tile, text, 6);
         tile.setContentDescription("qr".equals(icon) ? "Сканировать QR" : caption);
         tile.setFocusable(true);
         tile.setOnClickListener(view -> action.run());
