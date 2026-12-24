@@ -299,8 +299,8 @@ public final class MainActivity extends Activity {
         actions.addView(headerIcon("menu","Меню: площадки и связь",this::openMenu),new LinearLayout.LayoutParams(dp(this,metrics.button),dp(this,48)));
         masthead.addView(actions,new LinearLayout.LayoutParams(-2,-2));
         add(column,masthead,0);
-        String remembered=cityPrefs().getString("city_choice","");
-        cityControl=label(this,remembered.isEmpty()?"Выбрать город  ▾":"Город: "+remembered+"  ▾",13,MUTED,true);
+        String remembered=cityPrefs().getString("city_choice",""), rememberedRegion=cityPrefs().getString("city_region","");
+        cityControl=label(this,remembered.isEmpty()?"Выбрать город  ▾":"Город: "+remembered+(rememberedRegion.isEmpty()?"":" · "+rememberedRegion)+"  ▾",13,MUTED,true);
         cityControl.setMinHeight(dp(this,44));cityControl.setGravity(Gravity.CENTER_VERTICAL);cityControl.setMaxLines(1);cityControl.setEllipsize(android.text.TextUtils.TruncateAt.END);pad(cityControl,12,5);cityControl.setFocusable(true);cityControl.setOnClickListener(v->showCityChoice());add(column,cityControl,2);
 
         LinearLayout hero=new LinearLayout(this);
@@ -349,14 +349,11 @@ public final class MainActivity extends Activity {
         }).setNegativeButton("Закрыть",null).show();
     }
     private void manualCity(){
-        EditText input=new EditText(this);input.setSingleLine(true);input.setHint("Название города");input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(80)});input.setText(cityPrefs().getString("city_choice",""));
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Указать город").setView(input).setPositiveButton("Сохранить",null).setNegativeButton("Отмена",null).create();
-        dialog.setOnShowListener(x->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            String value=CatalogSnapshot.query(input.getText().toString());
-            if(value.isEmpty()){input.setError("Укажите город");return;}
-            cityLocation.cancel();cityPrefs().edit().putString("city_choice",value).putBoolean("city_auto",false).apply();
-            cityControl.setText("Город: "+value+"  ▾");dialog.dismiss();
-        }));dialog.show();
+        new CityPicker(this,value->{
+            if(value.name.isEmpty())return;
+            cityLocation.cancel();cityPrefs().edit().putString("city_choice",value.name).putString("city_region",value.region).putLong("city_geoname_id",value.geonameId).putBoolean("city_auto",false).apply();
+            cityControl.setText("Город: "+value.name+(value.region.isEmpty()?"":" · "+value.region)+"  ▾");
+        }).show(cityPrefs().getString("city_choice",""));
     }
     private void detectCity(){
         if(cityControl==null||cityLocation==null||checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED)return;
@@ -364,7 +361,7 @@ public final class MainActivity extends Activity {
         cityLocation.start(result->{
             if(!cityPrefs().getBoolean("city_auto",false))return;
             if(!result.city.isEmpty()){
-                cityPrefs().edit().putString("city_choice",result.city).apply();cityControl.setText("Город: "+result.city+"  ▾");
+                cityPrefs().edit().putString("city_choice",result.city).putString("city_region",result.region).remove("city_geoname_id").apply();cityControl.setText("Город: "+result.city+"  ▾");
             }else{String last=cityPrefs().getString("city_choice","");
                 cityControl.setText(!result.region.isEmpty()?"Регион: "+result.region+" · уточнить город  ▾":last.isEmpty()?"Город не определён · выбрать  ▾":"Последний город: "+last+" · уточнить  ▾");}
         });
