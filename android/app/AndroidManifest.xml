@@ -12,7 +12,7 @@
             <data android:scheme="geo" />
         </intent>
     </queries>
-    <application android:icon="@drawable/kareta_placeholder" android:label="Карета сервис всех услуг" android:allowBackup="false"
+    <application android:icon="@drawable/kareta_placeholder" android:label="KARETA.KZ" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false" android:extractNativeLibs="false">
         <activity android:name=".PlatformActivity" android:exported="false" android:process=":platform" />
