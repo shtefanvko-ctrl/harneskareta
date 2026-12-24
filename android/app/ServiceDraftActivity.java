@@ -33,10 +33,17 @@ public final class ServiceDraftActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BACK);
-        add(root, sectionHeader(this, "Черновик", "Карета · На этом телефоне", this::finish), 0);
+        root.setClipChildren(false);
+        root.setClipToPadding(false);
+        add(root, sectionHeader(this, "Мои заявки", "KARETA.KZ · локальный черновик", this::finish), 0);
         ScrollView viewport = new ScrollView(this);
+        viewport.setVerticalScrollBarEnabled(false);
+        viewport.setClipToPadding(false);
         stage = new LinearLayout(this);
         stage.setOrientation(LinearLayout.VERTICAL);
+        stage.setClipChildren(false);
+        stage.setClipToPadding(false);
+        stage.setPadding(dp(this,2),0,dp(this,2),dp(this,12));
         viewport.addView(stage);
         root.addView(viewport, new LinearLayout.LayoutParams(-1, 0, 1));
         root.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -62,45 +69,90 @@ public final class ServiceDraftActivity extends Activity {
         stage.removeAllViews();
         ServiceDraft existing = stored();
         ServiceDraft selected = candidate == null ? existing : candidate;
-        if (notice != null) add(stage, label(this, notice, 14, ACCENT, true), 12);
-        add(stage, label(this, "Только на этом телефоне. Заявка не отправляется в Карету или мастеру.",
-            15, MUTED, false), 14);
+        if (notice != null) {
+            TextView state = label(this, notice, 13, ACCENT, true);
+            pad(state,12,8); surface(state,TINT,14,0,false);
+            state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            add(stage,state,8);
+        }
         if (selected == null) {
-            add(stage, label(this, "Черновика пока нет. Открой услугу в каталоге Кареты.",
-                16, INK, true), 14);
+            LinearLayout empty = card();
+            add(empty,label(this,"Пока нет черновика",19,INK,true),0);
+            add(empty,label(this,"Выбери услугу из сохранённого каталога, чтобы подготовить заявку.",14,MUTED,false),6);
+            add(empty,action("Открыть каталог","search",true,() ->
+                startActivity(new Intent(this,CatalogActivity.class).putExtra("catalog_section",-1))),12);
+            add(stage,empty,12);
             return;
         }
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        pad(panel, 14, 12);
-        surface(panel, PAPER, 16, BORDER, false);
-        TextView title = label(this, selected.title, 23, INK, true);
+        LinearLayout panel = card();
+        TextView state = label(this,candidate == null ? "Сохранён на телефоне" : "Новый черновик",12,ACCENT,true);
+        state.setGravity(Gravity.CENTER_VERTICAL);
+        add(panel,state,0);
+        TextView title = label(this,selected.title,20,INK,true);
         title.setAccessibilityHeading(true);
-        add(panel, title, 0);
-        add(panel, label(this, "Цена, время и мастер не подтверждены.", 14, MUTED, false), 8);
-        add(panel, button("Удобное время: " + selected.preferredTime.label + "  ›",
-            () -> choosePreferredTime(selected)), 10);
-        add(panel, label(this, "Это предпочтение, а не запись. Время не бронируется.", 13, MUTED, false), 4);
-        add(stage, panel, 14);
+        // Full service identity remains available in the content description and original card.
+        title.setMaxLines(3);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.setContentDescription(selected.title);
+        add(panel,title,6);
+        add(panel,label(this,"Не отправлен мастеру. Цена и запись не подтверждены.",13,MUTED,false),4);
+        add(stage,panel,10);
+
+        LinearLayout time = card();
+        add(time,label(this,"Когда удобно?",17,INK,true),0);
+        add(time,action(selected.preferredTime.label,"route",false,() -> choosePreferredTime(selected)),7);
+        add(time,label(this,"Предпочтение, а не бронь времени.",12,MUTED,false),4);
+        add(stage,time,8);
+
         if (candidate != null) {
             boolean replacesExisting = selected.replaces(existing);
-            add(stage, button(replacesExisting ? "Заменить черновик…" : "Сохранить на телефоне",
-                () -> save(selected)), 12);
             if (replacesExisting) {
-                add(stage, label(this, "Уже сохранён: «" + existing.title + "».", 14, MUTED, false), 8);
-                add(stage, button("Открыть сохранённый черновик  ›", this::openSavedDraft), 8);
+                LinearLayout prior=card();
+                add(prior,label(this,"Есть сохранённый черновик",14,INK,true),0);
+                TextView priorTitle=label(this,existing.title,13,MUTED,false);
+                priorTitle.setMaxLines(2); priorTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                priorTitle.setContentDescription(existing.title);
+                add(prior,priorTitle,4);
+                add(prior,action("Открыть сохранённый","orders",false,this::openSavedDraft),6);
+                add(stage,prior,8);
             }
+            add(stage,action(replacesExisting ? "Заменить черновик…" : "Сохранить на телефоне",
+                "orders",true,() -> save(selected)),10);
         } else {
-            add(stage, button("Открыть карточку услуги  ›",
-                () -> startActivity(CatalogDetailActivity.forSavedDraft(this, selected))), 12);
-            add(stage, button("Проверить связь с тестовым мастером  ›", this::confirmTest), 12);
-            add(stage, label(this, "Для проверки используется отдельная учебная заявка. Черновик остаётся на телефоне.",
-                14, MUTED, false), 6);
-            add(stage, button("Удалить черновик", () -> new AlertDialog.Builder(this)
+            add(stage,action("Открыть карточку услуги","tools",false,
+                () -> startActivity(CatalogDetailActivity.forSavedDraft(this, selected))),8);
+            LinearLayout testing=card();
+            add(testing,label(this,"Учебная проверка связи",16,INK,true),0);
+            add(testing,label(this,"Отдельная тестовая заявка. Твой черновик не передаётся.",13,MUTED,false),5);
+            add(testing,action("Проверить связь","activity",false,this::confirmTest),8);
+            add(stage,testing,8);
+            TextView remove=label(this,"Удалить черновик",13,WARNING,false);
+            remove.setGravity(Gravity.CENTER);
+            remove.setMinHeight(dp(this,48));
+            remove.setFocusable(true);
+            surface(remove,BACK,12,0,true);
+            remove.setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setTitle("Удалить локальный черновик?").setNegativeButton("Отмена", null)
-                .setPositiveButton("Удалить", (dialog, which) -> render(preferences.edit().remove("draft").commit()
-                    ? "Черновик удалён." : "Не удалось удалить черновик.")).show()), 12);
+                .setPositiveButton("Удалить", (dialog, which) -> {
+                    ServiceDraft current=stored();
+                    if(current==null || !current.id.equals(selected.id)){
+                        render("Черновик изменился. Проверь его перед удалением.");
+                        return;
+                    }
+                    render(preferences.edit().remove("draft").commit()
+                        ? "Черновик удалён." : "Не удалось удалить черновик.");
+                }).show());
+            add(stage,remove,6);
         }
+    }
+
+    private LinearLayout card() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        pad(panel,12,10);
+        surface(panel,PAPER,18,BORDER,false);
+        panel.setElevation(dp(this,1));
+        return panel;
     }
 
     private void choosePreferredTime(ServiceDraft draft) {
@@ -170,14 +222,25 @@ public final class ServiceDraftActivity extends Activity {
         } else render("Не удалось сохранить черновик.");
     }
 
-    private TextView button(String caption, Runnable run) {
-        TextView button = label(this, caption, 15, ACCENT, true);
-        button.setMinHeight(dp(this, 48));
-        button.setGravity(Gravity.CENTER_VERTICAL);
-        pad(button, 12, 8);
-        surface(button, PAPER, 14, BORDER, true);
-        button.setFocusable(true);
-        button.setOnClickListener(v -> run.run());
-        return button;
+    private LinearLayout action(String caption, String icon, boolean primary, Runnable run) {
+        LinearLayout row=new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(this,48));
+        pad(row,12,8);
+        surface(row,primary?GRAPHITE:PAPER,14,primary?0:BORDER,true);
+        int foreground=primary?PAPER:INK;
+        row.addView(new HomeStyle.Icon(this,icon,primary?PAPER:BRAND),
+            new LinearLayout.LayoutParams(dp(this,24),dp(this,24)));
+        TextView title=label(this,caption,14,foreground,true);
+        title.setMaxLines(2); title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams width=new LinearLayout.LayoutParams(0,-2,1);
+        width.leftMargin=dp(this,8);
+        row.addView(title,width);
+        if(!primary) row.addView(new HomeStyle.Icon(this,"chevron",MUTED),
+            new LinearLayout.LayoutParams(dp(this,20),dp(this,20)));
+        row.setContentDescription(caption);
+        row.setFocusable(true); row.setOnClickListener(v -> run.run());
+        return row;
     }
 }
