@@ -11,7 +11,16 @@ emulator="$sdk/emulator/emulator"
 tools="$sdk/build-tools/35.0.0"
 avd=karetaUiSmoke
 emu_pid=
-cleanup(){ if [[ -n "$emu_pid" ]]; then "$adb" emu kill >/dev/null 2>&1 || true; kill "$emu_pid" 2>/dev/null || true; fi; }
+cleanup(){
+  status=$?
+  if [[ "$status" != 0 ]]; then
+    echo "UI smoke failed (exit $status); emulator diagnostics follow."
+    if [[ -f "$smoke/emulator.log" ]]; then tail -200 "$smoke/emulator.log"; fi
+    timeout 10 "$adb" devices -l || true
+    if [[ -f "$smoke/runtime.txt" ]]; then cat "$smoke/runtime.txt"; else timeout 15 "$adb" -s emulator-5554 logcat -d -s AndroidRuntime:E || true; fi
+  fi
+  if [[ -n "$emu_pid" ]]; then timeout 10 "$adb" -s emulator-5554 emu kill >/dev/null 2>&1 || true; kill "$emu_pid" 2>/dev/null || true; fi
+}
 trap cleanup EXIT
 sdkmanager="$(command -v sdkmanager || true)"
 avdmanager="$(command -v avdmanager || true)"
@@ -23,6 +32,11 @@ test -e /dev/kvm || { echo "KVM unavailable on this hosted runner";exit 2; }
 sudo chmod a+rw /dev/kvm
 "$sdkmanager" --install 'platform-tools' 'build-tools;35.0.0' 'emulator' 'system-images;android-35;default;x86_64'
 echo no | "$avdmanager" create avd --force -n "$avd" -k 'system-images;android-35;default;x86_64'
+"$emulator" -version
+"$emulator" -accel-check
+"$adb" start-server
+export ANDROID_SERIAL=emulator-5554
+"$emulator" -list-avds | grep -Fx "$avd"
 python3 - "$apk" "$smoke/ui-unsigned.apk" <<'PY'
 import sys,zipfile
 with zipfile.ZipFile(sys.argv[1]) as src,zipfile.ZipFile(sys.argv[2],'w') as out:
@@ -35,10 +49,21 @@ PY
 keytool -genkeypair -keystore "$smoke/smoke.p12" -storetype PKCS12 -storepass android -keypass android -alias ui-smoke -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=KARETA UI CI only'
 "$tools/apksigner" sign --ks "$smoke/smoke.p12" --ks-pass pass:android --out "$smoke/ui-test.apk" "$smoke/ui-aligned.apk"
 "$tools/apksigner" verify "$smoke/ui-test.apk"
-"$emulator" -avd "$avd" -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect >"$smoke/emulator.log" 2>&1 &
+"$emulator" -avd "$avd" -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader -feature -Vulkan -accel on -verbose >"$smoke/emulator.log" 2>&1 &
 emu_pid=$!
-timeout 300 "$adb" wait-for-device
-timeout 300 bash -c 'until [ "$("$1" shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3;done' _ "$adb"
+# A dead emulator must fail immediately, not silently wait for ADB.
+deadline=$((SECONDS+300))
+until [[ "$(timeout 8 "$adb" get-state 2>/dev/null || true)" == device ]]; do
+  kill -0 "$emu_pid" 2>/dev/null || { echo "Emulator exited before ADB"; wait "$emu_pid" || true; exit 2; }
+  (( SECONDS < deadline )) || { echo "ADB device timeout"; exit 124; }
+  sleep 3
+done
+deadline=$((SECONDS+300))
+until [[ "$(timeout 8 "$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d "\r" || true)" == 1 ]]; do
+  kill -0 "$emu_pid" 2>/dev/null || { echo "Emulator exited before boot completed"; exit 2; }
+  (( SECONDS < deadline )) || { echo "Android boot timeout"; exit 124; }
+  sleep 3
+done
 "$adb" shell input keyevent 82
 "$adb" shell svc wifi disable
 "$adb" shell svc data disable
