@@ -6,7 +6,7 @@ import java.security.MessageDigest;
 
 /** Recognises only signed-reference copies, not personal databases. No removal without explicit call. */
 final class ReferenceCacheInspector {
-    static final String[] BASES={"vpic-raw","national-geo","national-classifiers","national-prices","archive-reference-prices","archive-extras","global-products-mobile","kz-food-products-mobile","open-observed-prices","open-repair-mobile","onet-mobile","nhtsa-recall-mobile","epa-vehicle-mobile","nhtsa-tsb-packed"};
+    static final String[] BASES={"vpic-raw","national-geo","national-classifiers","national-prices","archive-reference-prices","archive-extras","global-products-mobile","kz-food-products-mobile","open-observed-prices","open-repair-mobile","onet-mobile","nhtsa-recall-mobile","epa-vehicle-mobile","nhtsa-tsb-packed","historical-fuel-guide-mobile"};
     static final class OldCopy {final File file;final String digest;final long bytes;OldCopy(File f,String h){file=f;digest=h;bytes=f.length();}}
     static final class Inventory {
         long currentBytes,oldBytes;int currentCount,unverifiedCount;final List<OldCopy> old=new ArrayList<>();

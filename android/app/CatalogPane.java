@@ -76,7 +76,7 @@ final class CatalogPane {
         pad(body, 16, 12);
 
         add(body, sectionHeader(host, "Каталог Кареты", "Услуги, мастера и организации", exit), 0);
-        add(body,action("Все 14 офлайн-каталогов",archiveAction),6);
+        add(body,action("Все "+CatalogDirectory.COUNT+" офлайн-каталогов",archiveAction),6);
         restoreScroll = state == null ? -1 : initial.scroll;
         status = label(host, "Читаю сохранённый каталог…", 13, MUTED, false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
