@@ -1,5 +1,8 @@
 #[cfg(target_os = "linux")]
 mod node_lab;
+#[cfg(target_os = "linux")]
+#[path = "node_lab/catalog_cli.rs"]
+mod catalog_cli;
 
 #[cfg(target_os = "linux")]
 fn main() -> std::process::ExitCode {
@@ -7,6 +10,9 @@ fn main() -> std::process::ExitCode {
     use std::{env, process::ExitCode};
 
     let argv: Vec<_> = env::args_os().skip(1).collect();
+    if argv.first().is_some_and(|v| v == "catalog-manifest") {
+        return catalog_cli::run(&argv[1..]);
+    }
     if argv
         .first()
         .and_then(|v| v.to_str())
