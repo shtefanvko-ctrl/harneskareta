@@ -73,6 +73,17 @@ if [[ -e "$brand/kareta_logo_full.png" || -e "$brand/kareta_logo_icon.png" || ${
     manifest="$work/manifest.xml"
     res+=(-R "$work/brand.zip")
 fi
+# Owner-supplied reference art for private demo builds only. Never ship it by default.
+if [[ -n ${MICROCORE_REFERENCE_ART_DIR:-} ]]; then
+    mkdir -p "$work/reference-res/drawable-nodpi"
+    for name in car home devices promo-oil promo-plumbing; do
+        src="$MICROCORE_REFERENCE_ART_DIR/$name.jpg"
+        test -s "$src" || { echo "Missing private reference image: $name.jpg" >&2; exit 1; }
+        cp "$src" "$work/reference-res/drawable-nodpi/reference_${name//-/_}.jpg"
+    done
+    "$tools/aapt2" compile --dir "$work/reference-res" -o "$work/reference.zip"
+    res+=(-R "$work/reference.zip")
+fi
 "$tools/aapt2" link -I "$android" --manifest "$manifest" -o "$work/raw.apk" "${res[@]}"
 (cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt assets/osk-overview.png)
 "$tools/zipalign" -f -P 16 4 "$work/raw.apk" "$work/aligned.apk"

@@ -265,6 +265,7 @@ public final class MainActivity extends Activity {
             new Intent(this, PlatformActivity.class).putExtra("domain", OPEN_SITES[2]))), tileParams(true));
         add(column, subjects, 12);
         addMap(column);
+        addReferencePromotions(column);
         LinearLayout community = new LinearLayout(this);
         community.addView(hermesAction("people", "Сообщества", false, () -> startActivity(
             new Intent(this, PlatformActivity.class).putExtra("domain", CatalogStore.KARETA)
@@ -326,14 +327,19 @@ public final class MainActivity extends Activity {
         tile.setGravity(Gravity.CENTER_HORIZONTAL);
         pad(tile, 8, 8);
         surface(tile, PAPER, 20, 0, true);
-        HomeStyle.Icon visual = new HomeStyle.Icon(this, icon, GRAPHITE) {
+        android.widget.FrameLayout visual = new android.widget.FrameLayout(this) {
             @Override protected void onMeasure(int w, int h) {
                 int width = View.MeasureSpec.getSize(w);
-                // Landscape artwork panel: width / height ≈ phi; avoid cropping text.
-                setMeasuredDimension(width, Math.max(dp(MainActivity.this,48), Math.round(width / 1.618f)));
+                int height = Math.max(dp(MainActivity.this,48), Math.round(width / 1.618f));
+                super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
             }
         };
         surface(visual, SOFT, 16, 0, false);
+        visual.setClipToOutline(true);
+        String asset = "car".equals(icon) ? "reference_car" : "house".equals(icon) ? "reference_home" : "reference_devices";
+        android.widget.ImageView photo = referenceImage(asset);
+        visual.addView(photo != null ? photo : new HomeStyle.Icon(this, icon, GRAPHITE),
+            new android.widget.FrameLayout.LayoutParams(-1,-1));
         tile.addView(visual, new LinearLayout.LayoutParams(-1, -2));
         TextView text = label(this, caption, 13, INK, true);
         text.setGravity(Gravity.CENTER);
@@ -342,6 +348,51 @@ public final class MainActivity extends Activity {
         tile.setFocusable(true);
         tile.setOnClickListener(v -> action.run());
         return tile;
+    }
+
+    private android.widget.ImageView referenceImage(String name) {
+        int resource = getResources().getIdentifier(name, "drawable", getPackageName());
+        if (resource == 0) return null;
+        android.widget.ImageView photo = new android.widget.ImageView(this);
+        photo.setImageResource(resource);
+        photo.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        photo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return photo;
+    }
+
+    private void addReferencePromotions(LinearLayout column) {
+        android.widget.ImageView oil = referenceImage("reference_promo_oil");
+        android.widget.ImageView plumbing = referenceImage("reference_promo_plumbing");
+        // The optional, privately supplied reference pack is illustrative, not backend promotions.
+        if (oil == null || plumbing == null) return;
+        TextView heading = label(this, "Акции и специальные предложения", 21, INK, true);
+        heading.setAccessibilityHeading(true);
+        add(column, heading, 24);
+        add(column, label(this, "Демонстрационные примеры · не действующие акции", 13, MUTED, false), 4);
+        android.widget.HorizontalScrollView scroll = new android.widget.HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.addView(referencePromotion(oil, "Замена масла", "Пример −20%", "СТО"), new LinearLayout.LayoutParams(dp(this, 172), -1));
+        LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(dp(this, 172), -1);
+        second.leftMargin = dp(this, 8);
+        row.addView(referencePromotion(plumbing, "Сантехнические работы", "Пример −15%", "Мастер"), second);
+        scroll.addView(row);
+        add(column, scroll, 12);
+    }
+
+    private View referencePromotion(android.widget.ImageView photo, String caption, String discount, String kind) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        pad(card, 8, 8);
+        surface(card, PAPER, 20, 0, false);
+        surface(photo, SOFT, 16, 0, false);
+        photo.setClipToOutline(true);
+        card.addView(photo, new LinearLayout.LayoutParams(-1, dp(this, 100)));
+        add(card, label(this, caption, 16, INK, true), 8);
+        add(card, label(this, discount, 16, ACCENT, true), 4);
+        add(card, label(this, kind, 13, MUTED, false), 4);
+        return card;
     }
 
     private void addMap(LinearLayout column) {
