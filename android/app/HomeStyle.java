@@ -129,6 +129,8 @@ final class HomeStyle {
                 case "menu":
                     line(c,5,6,19,6); line(c,5,12,19,12); line(c,5,18,19,18);
                     break;
+                case "spark":
+                    line(c,12,2,14,10,22,12,14,14,12,22,10,14,2,12,10,10,12,2); break;
                 case "chevron":
                     line(c,9,5,16,12,9,19); break;
                 case "pin":
