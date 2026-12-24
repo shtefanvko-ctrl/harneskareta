@@ -15,8 +15,8 @@ import android.widget.TextView;
 final class HomeStyle {
     static final int BACK = 0xfff5f5f3;
     static final int PAPER = 0xffffffff;
-    static final int INK = 0xff202020;
-    static final int MUTED = 0xff626262;
+    static final int INK = 0xff383838;
+    static final int MUTED = 0xff666666;
     static final int BORDER = 0xffe4e4e1;
     static final int ACCENT = 0xffb44203;
     static final int BRAND = 0xfffc6606;

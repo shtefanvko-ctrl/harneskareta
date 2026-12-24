@@ -84,6 +84,16 @@ if [[ -n ${MICROCORE_REFERENCE_ART_DIR:-} ]]; then
     "$tools/aapt2" compile --dir "$work/reference-res" -o "$work/reference.zip"
     res+=(-R "$work/reference.zip")
 fi
+# Owner-provided illustrative category icons, separate from promotional photographs.
+if [[ -n ${MICROCORE_PROPERTY_ICON_DIR:-} ]]; then
+    mkdir -p "$work/property-res/drawable-nodpi"
+    for name in reference_car_icon reference_home_icon reference_devices_icon; do
+        test -s "$MICROCORE_PROPERTY_ICON_DIR/$name.png" || { echo "Missing property illustration: $name" >&2; exit 1; }
+        cp "$MICROCORE_PROPERTY_ICON_DIR/$name.png" "$work/property-res/drawable-nodpi/$name.png"
+    done
+    "$tools/aapt2" compile --dir "$work/property-res" -o "$work/property.zip"
+    res+=(-R "$work/property.zip")
+fi
 "$tools/aapt2" link -I "$android" --manifest "$manifest" -o "$work/raw.apk" "${res[@]}"
 (cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt assets/osk-overview.png)
 "$tools/zipalign" -f -P 16 4 "$work/raw.apk" "$work/aligned.apk"

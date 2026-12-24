@@ -220,9 +220,10 @@ public final class MainActivity extends Activity {
         if (officialLogo != 0) {
             android.widget.ImageView logo = new android.widget.ImageView(this);
             logo.setImageResource(officialLogo);
-            logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-            logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            masthead.addView(logo, new LinearLayout.LayoutParams(dp(this, 88), dp(this, 52)));
+            logo.setScaleType(android.widget.ImageView.ScaleType.FIT_START);
+            logo.setContentDescription("KARETA.KZ — сервис услуг");
+            logo.setAccessibilityHeading(true);
+            masthead.addView(logo, new LinearLayout.LayoutParams(0, dp(this, 56), 1f));
         } else {
             android.widget.ImageView placeholder = new android.widget.ImageView(this);
             int icon = getResources().getIdentifier("kareta_placeholder", "drawable", getPackageName());
@@ -230,18 +231,18 @@ public final class MainActivity extends Activity {
             placeholder.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
             placeholder.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             masthead.addView(placeholder, new LinearLayout.LayoutParams(dp(this, 53), dp(this, 53)));
+            LinearLayout wordmark = new LinearLayout(this);
+            wordmark.setOrientation(LinearLayout.VERTICAL);
+            TextView title = label(this, "Карета", 24, INK, true);
+            title.setAccessibilityHeading(true);
+            wordmark.addView(title);
+            TextView brand = label(this, "СЕРВИС ВСЕХ УСЛУГ", 10, MUTED, true);
+            brand.setLetterSpacing(.13f);
+            wordmark.addView(brand);
+            LinearLayout.LayoutParams name = new LinearLayout.LayoutParams(0, -2, 1f);
+            name.leftMargin = dp(this, 8);
+            masthead.addView(wordmark, name);
         }
-        LinearLayout wordmark = new LinearLayout(this);
-        wordmark.setOrientation(LinearLayout.VERTICAL);
-        TextView title = label(this, "Карета", 24, INK, true);
-        title.setAccessibilityHeading(true);
-        wordmark.addView(title);
-        TextView brand = label(this, "СЕРВИС ВСЕХ УСЛУГ", 10, MUTED, true);
-        brand.setLetterSpacing(.13f);
-        wordmark.addView(brand);
-        LinearLayout.LayoutParams name = new LinearLayout.LayoutParams(0, -2, 1f);
-        name.leftMargin = dp(this, 8);
-        masthead.addView(wordmark, name);
         LinearLayout burger = new LinearLayout(this);
         burger.setGravity(Gravity.CENTER);
         burger.setContentDescription("Меню: площадки и связь");
@@ -337,6 +338,9 @@ public final class MainActivity extends Activity {
         surface(row, chat ? SOFT : PAPER, 24, chat ? 0 : BORDER, true);
         row.addView(new HomeStyle.Icon(this,chat ? "spark" : "search",chat ? BRAND : MUTED), new LinearLayout.LayoutParams(dp(this,24),dp(this,24)));
         TextView text = label(this, caption, 14, INK, false);
+        text.setGravity(Gravity.CENTER_VERTICAL);
+        text.setMaxLines(2);
+        text.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
         lp.leftMargin = dp(this, 8);
         row.addView(text, lp);
@@ -353,12 +357,23 @@ public final class MainActivity extends Activity {
         pad(tile, 8, 8);
         surface(tile, PAPER, 20, 0, true);
         tile.setElevation(dp(this,2));
-        HomeStyle.Icon visual = new HomeStyle.Icon(this, icon, BRAND);
-        surface(visual, TINT, 16, 0, false);
-        tile.addView(visual, new LinearLayout.LayoutParams(dp(this,56),dp(this,56)));
+        String asset = "car".equals(icon) ? "reference_car_icon" : "house".equals(icon)
+            ? "reference_home_icon" : "reference_devices_icon";
+        android.widget.ImageView art = referenceImage(asset);
+        if (art != null) {
+            art.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            tile.addView(art, new LinearLayout.LayoutParams(-1, dp(this,64)));
+        } else {
+            HomeStyle.Icon visual = new HomeStyle.Icon(this, icon, BRAND);
+            surface(visual, TINT, 16, 0, false);
+            tile.addView(visual, new LinearLayout.LayoutParams(dp(this,56),dp(this,56)));
+        }
         TextView text = label(this, caption, 13, INK, true);
         text.setGravity(Gravity.CENTER);
-        add(tile, text, 8);
+        text.setMinLines(2);
+        text.setMaxLines(2);
+        text.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        add(tile, text, 6);
         tile.setContentDescription(caption);
         tile.setFocusable(true);
         tile.setOnClickListener(v -> action.run());
@@ -403,19 +418,28 @@ public final class MainActivity extends Activity {
     private View referencePromotion(android.widget.ImageView photo, String caption, String discount, String kind) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        pad(card, 8, 8);
+        pad(card, 10, 10);
         surface(card, PAPER, 20, 0, false);
         card.setElevation(dp(this,2));
         surface(photo, SOFT, 16, 0, false);
         photo.setClipToOutline(true);
         card.addView(photo, new LinearLayout.LayoutParams(-1, dp(this, 100)));
         TextView offerTitle = label(this, caption, 15, INK, true);
+        offerTitle.setGravity(Gravity.CENTER);
         offerTitle.setMinLines(2);
         offerTitle.setMaxLines(2);
         offerTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        add(card, offerTitle, 8);
-        add(card, label(this, discount, 16, ACCENT, true), 4);
-        add(card, label(this, kind, 13, MUTED, false), 4);
+        add(card, offerTitle, 10);
+        TextView price = label(this, discount, 16, ACCENT, true);
+        price.setGravity(Gravity.CENTER);
+        price.setMaxLines(2);
+        price.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        add(card, price, 6);
+        TextView provider = label(this, kind, 13, MUTED, false);
+        provider.setGravity(Gravity.CENTER);
+        provider.setMaxLines(1);
+        provider.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        add(card, provider, 4);
         return card;
     }
 
@@ -454,12 +478,16 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, dp(this, 148));
         size.topMargin = dp(this, 6);
         card.addView(mapPanel, size);
-        TextView attribution = label(this, "© OpenStreetMap contributors", 11, MUTED, false);
-        attribution.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-        attribution.setMinHeight(dp(this, 32));
+        // Attribution stays visible on the map, not as a separate home-screen row.
+        TextView attribution = label(this, "© OpenStreetMap", 10, GRAPHITE, false);
+        pad(attribution, 5, 3);
+        surface(attribution, PAPER, 8, 0, true);
+        attribution.setGravity(Gravity.CENTER);
         attribution.setOnClickListener(view -> CityMapActivity.source(this));
         attribution.setFocusable(true);
-        add(card, attribution, 0);
+        android.widget.FrameLayout.LayoutParams sourceSize = new android.widget.FrameLayout.LayoutParams(-2,-2, Gravity.TOP | Gravity.START);
+        sourceSize.setMargins(dp(this,4),dp(this,4),0,0);
+        mapPanel.addView(attribution, sourceSize);
         add(card, homeLink("building", "Организации", null, () -> openCatalog("", 2)), 4);
         add(column, card, 12);
     }
@@ -474,6 +502,9 @@ public final class MainActivity extends Activity {
         tile.addView(new HomeStyle.Icon(this,icon,BRAND),new LinearLayout.LayoutParams(dp(this,24),dp(this,24)));
         TextView name = label(this,caption,12,GRAPHITE,false);
         name.setGravity(Gravity.CENTER);
+        name.setMinLines(2);
+        name.setMaxLines(2);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         add(tile,name,4);
         tile.setFocusable(true);
         tile.setContentDescription(caption);
@@ -519,7 +550,10 @@ public final class MainActivity extends Activity {
         tile.addView(new HomeStyle.Icon(this, icon, fg), new LinearLayout.LayoutParams(dp(this, 24), dp(this, 24)));
         TextView text = label(this, caption, 13, primary ? Color.WHITE : INK, true);
         text.setGravity(Gravity.CENTER);
-        add(tile, text, 8);
+        text.setMinLines(2);
+        text.setMaxLines(2);
+        text.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        add(tile, text, 6);
         tile.setContentDescription("qr".equals(icon) ? "Сканировать QR" : caption);
         tile.setFocusable(true);
         tile.setOnClickListener(view -> action.run());
