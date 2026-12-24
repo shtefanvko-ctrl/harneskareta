@@ -38,6 +38,8 @@ final class ContactsPane {
     private BaseAdapter adapter;
     private TextView status, access, sync, consentStatus, revoke, matchStatus;
     private ContactDiscoveryProgress progress=ContactDiscoveryProgress.unchecked();
+    private final ContactDiscoverySession discoverySession=new ContactDiscoverySession();
+    private boolean consentBlocked;
     private EditText search;
     private SharedPreferences consent;
     private boolean loading, partial;
@@ -75,10 +77,7 @@ final class ContactsPane {
         settingsSize.leftMargin=dp(host,6);
         syncActions.addView(settings,settingsSize);
         add(consentCard,syncActions,6);
-        revoke=action("Отозвать согласие",false,() -> {
-            if(consent.edit().remove("version").remove("fields").commit()){progress=ContactDiscoveryProgress.unchecked();updateConsent();}
-            else consentStatus.setText("Не удалось изменить согласие. Попробуй ещё раз.");
-        });
+        revoke=action("Отозвать согласие",false,this::revokeConsent);
         add(consentCard,revoke,4);
         add(page,consentCard,8);
 
@@ -156,11 +155,33 @@ final class ContactsPane {
     }
 
     private int selectedFields(){
+        if(consentBlocked)return 0;
         return ContactDiscoveryConsent.current(consent.getInt("version",0),consent.getInt("fields",0));
+    }
+
+    private void resetDiscovery(){
+        discoverySession.revoke();
+        progress=ContactDiscoveryProgress.unchecked();
+        renderMatchProgress();
+    }
+
+    private void revokeConsent(){
+        // Fail closed immediately, even if local preference persistence fails.
+        resetDiscovery();consentBlocked=true;
+        if(consent.edit().remove("version").remove("fields").commit()){
+            updateConsent();
+            consentStatus.setText("Согласие отозвано. Разрешённые поля и результат сверки очищены на устройстве.");
+        }else{
+            updateConsent();
+            revoke.setVisibility(View.VISIBLE);
+            consentStatus.setText("Сверка остановлена. Не удалось сохранить отзыв; повтори действие.");
+        }
     }
 
     private void updateConsent(){
         int mask=selectedFields();
+        // No authenticated contact-matching adapter is connected in this build.
+        discoverySession.configure(ContactDiscoveryConsent.VERSION,mask,hasAccess(),false,false);
         if(mask==0){
             consentStatus.setText("Выбери поля для будущей сверки. Сейчас данные не передаются.");
             sync.setText("Сверить контакты");
@@ -186,8 +207,11 @@ final class ContactsPane {
 
     private void requestDiscovery(){
         if(!hasAccess()||selectedFields()==0){showConsent();return;}
-        // No verified authenticated adapter yet. Do not collect or send a batch, and
-        // do not set an artificial last-check time or count.
+        // Both capabilities must come from a verified adapter; until then begin() is
+        // guaranteed to return null and no batch is prepared.
+        discoverySession.configure(ContactDiscoveryConsent.VERSION,selectedFields(),hasAccess(),false,false);
+        ContactDiscoverySession.Permit permit=discoverySession.begin();
+        if(permit!=null) discoverySession.revoke(); // no sender connected in this build
         progress=ContactDiscoveryProgress.unavailable();
         renderMatchProgress();
     }
@@ -209,11 +233,12 @@ final class ContactsPane {
                 if(!hasAccess()){update();return;}
                 int choice=0;for(int i=0;i<flags.length;i++)if(selected[i])choice|=flags[i];
                 choice=ContactDiscoveryConsent.current(ContactDiscoveryConsent.VERSION,choice);
-                if(choice==0){consentStatus.setText("Выбери телефон или email для сверки. Без этого согласие не сохраняется.");return;}
+                if(choice==0){revokeConsent();return;}
+                resetDiscovery();consentBlocked=true;
                 if(consent.edit().putInt("version",ContactDiscoveryConsent.VERSION).putInt("fields",choice).commit()){
-                    progress=ContactDiscoveryProgress.unchecked();updateConsent();
+                    consentBlocked=false;updateConsent();
                 }
-                else consentStatus.setText("Не удалось сохранить выбор.");
+                else {updateConsent();revoke.setVisibility(View.VISIBLE);consentStatus.setText("Не удалось сохранить выбор. Сверка остановлена.");}
                 // No network call: authenticated, verified matching adapter is not connected.
             }).show();
     }
@@ -224,9 +249,11 @@ final class ContactsPane {
     private void update(){
         if(!hasAccess()){
             // Revoking Android permission also cancels the saved field choices.
-            if(selectedFields()!=0) consent.edit().remove("version").remove("fields").commit();
-            progress=ContactDiscoveryProgress.unchecked();
-            updateConsent();
+            if(consent.getInt("fields",0)!=0){
+                revokeConsent();
+            }else{
+                resetDiscovery();updateConsent();
+            }
             access.setVisibility(View.VISIBLE);search.setEnabled(false);
             status.setText("Разреши чтение, чтобы увидеть контакты. Отдельное согласие нужно для сверки.");
             entries.clear();filtered.clear();adapter.notifyDataSetChanged();return;
@@ -288,5 +315,6 @@ final class ContactsPane {
     void permissionResult(int request){
         if(!closed && request==READ){update();updateConsent();}
     }
-    void close(){closed=true;reader.shutdownNow();entries.clear();filtered.clear();}
+    void close(){closed=true;discoverySession.revoke();progress=ContactDiscoveryProgress.unchecked();
+        reader.shutdownNow();entries.clear();filtered.clear();}
 }
