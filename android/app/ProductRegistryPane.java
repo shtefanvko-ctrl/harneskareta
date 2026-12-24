@@ -19,12 +19,13 @@ final class ProductRegistryPane {
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
     private final Activity host;private final Runnable exit;private final Handler ui=new Handler(Looper.getMainLooper());
     private LinearLayout rows;private TextView state,prev,next;
-    private String query="";private int page,generation,total;private boolean worldwide;private TextView notice;
+    private final RegistryQueryEpoch generation=new RegistryQueryEpoch();
+    private String query="";private int page,total;private boolean worldwide;private TextView notice;
     private boolean closed;
     private Runnable pending;
     ProductRegistryPane(Activity host,Bundle b,Runnable exit){this.host=host;this.exit=exit;if(b!=null){query=CatalogSnapshot.query(b.getString("query"));page=Math.max(0,b.getInt("page"));worldwide=b.getBoolean("worldwide",false);}}
     Bundle save(){Bundle b=new Bundle();b.putString("query",query);b.putInt("page",page);b.putBoolean("worldwide",worldwide);return b;}
-    void close(){closed=true;generation++;if(pending!=null)ui.removeCallbacks(pending);}
+    void close(){closed=true;generation.advance();if(pending!=null)ui.removeCallbacks(pending);}
     View create(){
         LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
         add(root,sectionHeader(host,"Товарный реестр","Open Food Facts / Open Prices",exit),0);
@@ -34,7 +35,7 @@ final class ProductRegistryPane {
         ScrollView scroll=new ScrollView(host);rows=new LinearLayout(host);rows.setOrientation(LinearLayout.VERTICAL);scroll.addView(rows);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout bar=new LinearLayout(host);bar.setGravity(Gravity.CENTER_VERTICAL);
         prev=button("‹ Назад",()->{if(page>0){page--;load();}});next=button("Далее ›",()->{if((page+1)*PAGE<total){page++;load();}});bar.addView(prev,new LinearLayout.LayoutParams(0,-2,1));bar.addView(next,new LinearLayout.LayoutParams(0,-2,1));add(root,bar,5);
-        input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){query=CatalogSnapshot.query(s.toString());page=0;generation++;if(pending!=null)ui.removeCallbacks(pending);pending=()->load();ui.postDelayed(pending,250);}public void afterTextChanged(Editable e){}});
+        input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){query=CatalogSnapshot.query(s.toString());page=0;generation.advance();if(pending!=null)ui.removeCallbacks(pending);pending=()->load();ui.postDelayed(pending,250);}public void afterTextChanged(Editable e){}});
         root.requestFocus();load();return root;
     }
     private String notice(){return worldwide?"© Open Food Facts / Open Prices · ODbL. Мировые товарные коды, не наличие в Казахстане.":"© Open Food Facts / Open Prices · ODbL. Карточки с привязкой к Казахстану либо наблюдением цены; не обещание наличия.";}
@@ -58,10 +59,11 @@ final class ProductRegistryPane {
         return file;
     }
     private void load(){
-        if(closed)return;int request=++generation,requestedPage=page;String q=query;boolean world=worldwide;state.setText("Читаю реестр…");prev.setEnabled(false);next.setEnabled(false);
+        if(closed)return;int request=generation.advance(),requestedPage=page;String q=query;boolean world=worldwide;state.setText("Читаю реестр…");prev.setEnabled(false);next.setEnabled(false);
         IO.execute(()->{
+            if(!generation.isCurrent(request))return;
             ArrayList<String[]> found=new ArrayList<>();int count=0;String failure="";
-            try{File f=checkedFile(world);try(SQLiteDatabase db=SQLiteDatabase.openDatabase(f.getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY)){
+            try{File f=checkedFile(world);if(!generation.isCurrent(request))return;try(SQLiteDatabase db=SQLiteDatabase.openDatabase(f.getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY)){
                 String where="search_text LIKE ? ESCAPE '\\'";
                 String[] args={NationalRegistryQuery.like(q)};
                 try(Cursor c=db.rawQuery("SELECT COUNT(*) FROM products WHERE "+where,args)){if(c.moveToFirst())count=c.getInt(0);}
@@ -70,7 +72,7 @@ final class ProductRegistryPane {
                 try(Cursor c=db.rawQuery("SELECT code,name,brand,quantity,category FROM products WHERE "+where+" ORDER BY CASE WHEN name='' THEN 1 ELSE 0 END,code LIMIT ? OFFSET ?",a)){while(c.moveToNext()){String[] row=new String[5];for(int i=0;i<5;i++)row[i]=c.getString(i);found.add(row);}}
             }}catch(Exception e){failure="Товарный реестр не установлен или не прошёл проверку.";}
             int n=count;String error=failure;
-            ui.post(()->{if(closed||request!=generation||host.isDestroyed())return;total=n;page=NationalRegistryQuery.page(requestedPage,n);rows.removeAllViews();state.setText(error.isEmpty()?n+" записей · страница "+(page+1)+" / "+Math.max(1,(n+PAGE-1)/PAGE)+" · справочные записи":error);
+            ui.post(()->{if(closed||!generation.isCurrent(request)||host.isDestroyed())return;total=n;page=NationalRegistryQuery.page(requestedPage,n);rows.removeAllViews();state.setText(error.isEmpty()?n+" записей · страница "+(page+1)+" / "+Math.max(1,(n+PAGE-1)/PAGE)+" · справочные записи":error);
                 for(String[] x:found){LinearLayout row=new LinearLayout(host);row.setOrientation(LinearLayout.VERTICAL);pad(row,12,9);surface(row,PAPER,15,BORDER,false);TextView title=label(host,x[1].isEmpty()?"Название не указано":x[1],15,INK,true);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);add(row,title,0);add(row,label(host,x[0]+" · "+x[2]+" · "+x[3],12,MUTED,false),3);row.setOnClickListener(v->{row.setOnClickListener(null);title.setMaxLines(Integer.MAX_VALUE);add(row,label(host,x[4]+"\nOpen Food Facts / Open Prices · ODbL",12,MUTED,false),3);});add(rows,row,6);}
                 if(found.isEmpty()&&error.isEmpty())add(rows,label(host,"Нет совпадений.",14,MUTED,false),10);
                 prev.setEnabled(page>0);next.setEnabled((page+1)*PAGE<total);

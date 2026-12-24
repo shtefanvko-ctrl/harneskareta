@@ -19,10 +19,11 @@ final class RecallRegistryPane {
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
     private final Activity host;private final Runnable exit;private final Handler ui=new Handler(Looper.getMainLooper());
     private LinearLayout rows;private TextView state,prev,next,notice;private EditText input;
-    private String query="";private int page,generation,total,partId;private boolean parts=true,closed,updating;private Runnable pending;private File checked;
+    private final RegistryQueryEpoch generation=new RegistryQueryEpoch();
+    private String query="";private int page,total,partId;private boolean parts=true,closed,updating;private Runnable pending;private File checked;
     RecallRegistryPane(Activity host,Bundle b,Runnable exit){this.host=host;this.exit=exit;if(b!=null){query=CatalogSnapshot.query(b.getString("query"));parts=b.getBoolean("parts",true);partId=Math.max(0,b.getInt("partId"));page=Math.max(0,b.getInt("page"));}}
     Bundle save(){Bundle b=new Bundle();b.putString("query",query);b.putBoolean("parts",parts);b.putInt("partId",partId);b.putInt("page",page);return b;}
-    void close(){closed=true;generation++;if(pending!=null)ui.removeCallbacks(pending);}
+    void close(){closed=true;generation.advance();if(pending!=null)ui.removeCallbacks(pending);}
     View create(){
         LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
         add(root,sectionHeader(host,"Запчасти NHTSA","Номера производителя и отзывы",exit),0);
@@ -32,7 +33,7 @@ final class RecallRegistryPane {
         state=label(host,"Открываю справочник…",13,MUTED,false);add(root,state,6);
         ScrollView scroll=new ScrollView(host);rows=new LinearLayout(host);rows.setOrientation(LinearLayout.VERTICAL);scroll.addView(rows);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout bar=new LinearLayout(host);prev=button("‹ Назад",()->{if(page>0){page--;load();}});next=button("Далее ›",()->{if((page+1)*PAGE<total){page++;load();}});bar.addView(prev,new LinearLayout.LayoutParams(0,-2,1));bar.addView(next,new LinearLayout.LayoutParams(0,-2,1));add(root,bar,4);
-        input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){if(updating)return;query=CatalogSnapshot.query(s.toString());page=0;partId=0;generation++;setNotice();if(pending!=null)ui.removeCallbacks(pending);pending=()->load();ui.postDelayed(pending,300);}public void afterTextChanged(Editable e){}});
+        input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){if(updating)return;query=CatalogSnapshot.query(s.toString());page=0;partId=0;generation.advance();setNotice();if(pending!=null)ui.removeCallbacks(pending);pending=()->load();ui.postDelayed(pending,300);}public void afterTextChanged(Editable e){}});
         root.requestFocus();load();return root;
     }
     private void switchMode(boolean p){parts=p;partId=0;page=0;setNotice();load();}
@@ -54,10 +55,11 @@ final class RecallRegistryPane {
     }
     private static String join(String[] r,int... idx){StringBuilder b=new StringBuilder();for(int i:idx)if(!r[i].isEmpty()){if(b.length()>0)b.append(" · ");b.append(r[i]);}return b.toString();}
     private void load(){
-        if(closed)return;int ticket=++generation,requested=page,pid=partId;String q=query;boolean p=parts;state.setText("Читаю данные…");prev.setEnabled(false);next.setEnabled(false);
+        if(closed)return;int ticket=generation.advance(),requested=page,pid=partId;String q=query;boolean p=parts;state.setText("Читаю данные…");prev.setEnabled(false);next.setEnabled(false);
         IO.execute(()->{
+            if(!generation.isCurrent(ticket))return;
             ArrayList<String[]> found=new ArrayList<>();int count=0;String failure="";
-            try{File file=checkedFile();try(SQLiteDatabase db=SQLiteDatabase.openDatabase(file.getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY)){
+            try{File file=checkedFile();if(!generation.isCurrent(ticket))return;try(SQLiteDatabase db=SQLiteDatabase.openDatabase(file.getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY)){
                 String from,where,select,order;ArrayList<String> args=new ArrayList<>();String like=NationalRegistryQuery.like(q);
                 if(p){from="part_codes";where="code LIKE ? ESCAPE '\\' OR display LIKE ? ESCAPE '\\'";String norm=q.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");args.add(norm.isEmpty()&&!q.isEmpty()?"__no_code__":"%"+norm+"%");args.add(like);select="CAST(id AS TEXT),display,CAST(record_count AS TEXT),CAST(campaign_count AS TEXT),'','','','','',''";order="code";}
                 else{from="records r LEFT JOIN dimension c ON c.id=r.campaign LEFT JOIN dimension m ON m.id=r.make LEFT JOIN dimension o ON o.id=r.model LEFT JOIN dimension t ON t.id=r.component LEFT JOIN dimension f ON f.id=r.manufacturer LEFT JOIN dimension n ON n.id=r.component_name LEFT JOIN dimension z ON z.id=r.raw_number";
@@ -71,7 +73,7 @@ final class RecallRegistryPane {
                 try(Cursor c=db.rawQuery("SELECT "+select+" FROM "+from+" WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?",args.toArray(new String[0]))){while(c.moveToNext()){String[] row=new String[10];for(int i=0;i<10;i++)row[i]=c.isNull(i)?"":c.getString(i);found.add(row);}}
             }}catch(Exception ex){failure="Справочник не установлен или не прошёл проверку.";}
             int n=count;String error=failure;
-            ui.post(()->{if(closed||ticket!=generation||host.isDestroyed())return;total=n;page=NationalRegistryQuery.page(requested,n);rows.removeAllViews();state.setText(error.isEmpty()?n+" записей · страница "+(page+1)+" / "+Math.max(1,(n+PAGE-1)/PAGE):error);
+            ui.post(()->{if(closed||!generation.isCurrent(ticket)||host.isDestroyed())return;total=n;page=NationalRegistryQuery.page(requested,n);rows.removeAllViews();state.setText(error.isEmpty()?n+" записей · страница "+(page+1)+" / "+Math.max(1,(n+PAGE-1)/PAGE):error);
                 for(String[] x:found){LinearLayout row=new LinearLayout(host);row.setOrientation(LinearLayout.VERTICAL);pad(row,12,9);surface(row,PAPER,15,BORDER,false);TextView title=label(host,p?x[1]:join(x,1,2,3),15,INK,true);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);add(row,title,0);
                     add(row,label(host,p?x[2]+" связей · "+x[3]+" кампаний":join(x,0,4,7),12,MUTED,false),3);row.setOnClickListener(v->{if(p){openPart(Integer.parseInt(x[0]),x[1]);}else{row.setOnClickListener(null);title.setMaxLines(Integer.MAX_VALUE);add(row,label(host,join(x,5,6,8,9)+"\nhttps://www.nhtsa.gov/nhtsa-datasets-and-apis",12,MUTED,false),5);}});add(rows,row,6);}
                 if(found.isEmpty()&&error.isEmpty())add(rows,label(host,"Нет совпадений.",14,MUTED,false),10);
