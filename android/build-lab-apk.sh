@@ -76,7 +76,7 @@ fi
 # Owner-supplied reference art for private demo builds only. Never ship it by default.
 if [[ -n ${MICROCORE_REFERENCE_ART_DIR:-} ]]; then
     mkdir -p "$work/reference-res/drawable-nodpi"
-    for name in car home devices promo-oil promo-plumbing; do
+    for name in promo-oil promo-plumbing; do
         src="$MICROCORE_REFERENCE_ART_DIR/$name.jpg"
         test -s "$src" || { echo "Missing private reference image: $name.jpg" >&2; exit 1; }
         cp "$src" "$work/reference-res/drawable-nodpi/reference_${name//-/_}.jpg"
