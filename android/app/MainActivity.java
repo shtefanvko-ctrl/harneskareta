@@ -38,8 +38,15 @@ public final class MainActivity extends Activity {
     private LinearLayout labReceipt;
     private LinearLayout homeColumn, communityColumn;
     private ScrollView sectionScroll;
-    private View communityNav;
-    private boolean communityVisible;
+    private android.widget.FrameLayout sectionHost;
+    private static final int HOME_TAB=MainTabModel.HOME, MASTERS_TAB=MainTabModel.MASTERS, MAP_TAB=MainTabModel.MAP, COMMUNITY_TAB=MainTabModel.COMMUNITY, CONTACTS_TAB=MainTabModel.CONTACTS;
+    private final View[] navTabs=new View[MainTabModel.COUNT];
+    private int currentTab=HOME_TAB;
+    private MasterPane masterPane;
+    private CityMapPane mapPane;
+    private ContactsPane contactsPane;
+    private Bundle mapSavedState;
+    private boolean routeRequested=true;
     private int homeScroll, communityScroll;
     private int communityFilter;
     private LinearLayout communityCards;
@@ -84,6 +91,7 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().setStatusBarColor(BACK);
         getWindow().setNavigationBarColor(BACK);
+        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
             | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         LinearLayout column = new LinearLayout(this);
@@ -199,7 +207,10 @@ public final class MainActivity extends Activity {
         screen.setClipChildren(false);
         screen.setClipToPadding(false);
         screen.addView(sharedHead,new LinearLayout.LayoutParams(-1,-2));
-        screen.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));
+        sectionHost=new android.widget.FrameLayout(this);
+        sectionHost.setClipChildren(false);sectionHost.setClipToPadding(false);
+        sectionHost.addView(scroll,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        screen.addView(sectionHost,new LinearLayout.LayoutParams(-1,0,1f));
         LinearLayout.LayoutParams navSize = new LinearLayout.LayoutParams(-1,-2);
         navSize.setMargins(dp(this,12),dp(this,4),dp(this,12),dp(this,8));
         screen.addView(bottomNavigation(),navSize);
@@ -210,13 +221,15 @@ public final class MainActivity extends Activity {
         });
         setContentView(screen);
         screen.requestApplyInsets();
-        if (savedInstanceState != null) {
-            communityFilter = Math.max(0,Math.min(3,savedInstanceState.getInt("community_filter")));
-            int savedHome = savedInstanceState.getInt("home_scroll");
-            communityScroll = savedInstanceState.getInt("community_scroll");
-            if (savedInstanceState.getBoolean("community_visible")) showCommunity(true);
-            else sectionScroll.post(() -> sectionScroll.scrollTo(0,savedHome));
-            homeScroll = savedHome;
+        if(savedInstanceState!=null){
+            communityFilter=Math.max(0,Math.min(3,savedInstanceState.getInt("community_filter")));
+            homeScroll=savedInstanceState.getInt("home_scroll");
+            communityScroll=savedInstanceState.getInt("community_scroll");
+            mapSavedState=savedInstanceState.getBundle("map_state");
+            routeRequested=savedInstanceState.getBoolean("route_mode",true);
+            int savedTab=MainTabModel.restore(savedInstanceState.getInt("main_tab",savedInstanceState.getBoolean("community_visible")?COMMUNITY_TAB:HOME_TAB));
+            if(savedTab!=HOME_TAB){int restoredHome=homeScroll;showTab(savedTab);homeScroll=restoredHome;}
+            else sectionScroll.post(()->sectionScroll.scrollTo(0,homeScroll));
         }
         refresh(false);
         CatalogStore.get(this).refreshKareta(false, null);
@@ -236,11 +249,15 @@ public final class MainActivity extends Activity {
         pad(bar, 4, 3);
         surface(bar,PAPER,20,BORDER,false);
         bar.setElevation(dp(this,3));
-        bar.addView(mapShortcut("tools","Мастера", () -> openCatalog("",1)),tileParams(false));
-        bar.addView(mapShortcut("route","Маршрут", () -> openMap(true)),tileParams(false));
-        communityNav = mapShortcut("people","Сообщества", () -> showCommunity(true));
-        bar.addView(communityNav,tileParams(false));
-        bar.addView(mapShortcut("contact","Контакты",this::chooseContact),tileParams(false));
+        for(int i=0;i<MainTabModel.COUNT;i++){
+            final int tab=i;
+            navTabs[i]=mapShortcut(MainTabModel.icon(i),MainTabModel.name(i),()->{
+                if(tab==MAP_TAB){routeRequested=true;if(mapPane!=null)mapPane.setRoute(true);}
+                showTab(tab);
+            });
+            bar.addView(navTabs[i],tileParams(false));
+        }
+        selectNav();
         return bar;
     }
 
@@ -362,30 +379,65 @@ public final class MainActivity extends Activity {
 
     }
 
-    private void showCommunity(boolean open) {
-        if (sectionScroll == null || communityVisible == open) return;
-        if (communityVisible) communityScroll = sectionScroll.getScrollY();
-        else homeScroll = sectionScroll.getScrollY();
-        sectionScroll.removeAllViews();
-        communityVisible = open;
-        if (open && communityColumn == null) communityColumn = buildCommunity();
-        sectionScroll.addView(open ? communityColumn : homeColumn);
-        if (communityNav != null) surface(communityNav,open ? TINT : PAPER,16,0,true);
-        final int y = open ? communityScroll : homeScroll;
-        sectionScroll.post(() -> sectionScroll.scrollTo(0,y));
+    private void selectNav(){
+        for(int i=0;i<navTabs.length;i++)if(navTabs[i]!=null){
+            surface(navTabs[i],i==currentTab?TINT:PAPER,14,0,true);
+            navTabs[i].setSelected(i==currentTab);
+        }
     }
 
-    @Override public void onBackPressed() {
-        if (communityVisible) showCommunity(false);
+    private void showCommunity(boolean open){showTab(open?COMMUNITY_TAB:HOME_TAB);}
+
+    private void showTab(int tab){
+        if(sectionHost==null||!MainTabModel.valid(tab)||currentTab==tab)return;
+        if(currentTab==HOME_TAB)homeScroll=sectionScroll.getScrollY();
+        else if(currentTab==COMMUNITY_TAB)communityScroll=sectionScroll.getScrollY();
+        else if(currentTab==CONTACTS_TAB&&contactsPane!=null){contactsPane.close();contactsPane=null;}
+        // The header, Hermes and bottom bar stay attached. Only this central frame changes.
+        sectionHost.removeAllViews();
+        currentTab=tab;
+        View content;
+        if(tab==HOME_TAB||tab==COMMUNITY_TAB){
+            sectionScroll.removeAllViews();
+            if(tab==COMMUNITY_TAB&&communityColumn==null)communityColumn=buildCommunity();
+            sectionScroll.addView(tab==HOME_TAB?homeColumn:communityColumn);
+            content=sectionScroll;
+            final int y=tab==HOME_TAB?homeScroll:communityScroll;
+            sectionScroll.post(()->{if(currentTab==tab)sectionScroll.scrollTo(0,y);});
+        }else if(tab==MASTERS_TAB){
+            if(masterPane==null){masterPane=new MasterPane(this);content=masterPane.create();}
+            else content=masterPane.view();
+        }else if(tab==MAP_TAB){
+            if(mapPane==null){mapPane=new CityMapPane(this);content=mapPane.create(routeRequested,mapSavedState);mapSavedState=null;}
+            else {mapPane.setRoute(routeRequested);content=mapPane.view();}
+        }else{
+            contactsPane=new ContactsPane(this);content=contactsPane.create();
+        }
+        sectionHost.addView(content,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        if(tab==CONTACTS_TAB)contactsPane.refresh();
+        selectNav();
+    }
+
+    @Override public void onBackPressed(){
+        if(MainTabModel.backToHome(currentTab))showTab(HOME_TAB);
         else super.onBackPressed();
     }
 
-    @Override protected void onSaveInstanceState(Bundle state) {
-        state.putBoolean("community_visible",communityVisible);
+    @Override protected void onSaveInstanceState(Bundle state){
+        state.putInt("main_tab",currentTab);
         state.putInt("community_filter",communityFilter);
-        state.putInt("home_scroll",communityVisible?homeScroll:sectionScroll.getScrollY());
-        state.putInt("community_scroll",communityVisible?sectionScroll.getScrollY():communityScroll);
+        state.putInt("home_scroll",currentTab==HOME_TAB?sectionScroll.getScrollY():homeScroll);
+        state.putInt("community_scroll",currentTab==COMMUNITY_TAB?sectionScroll.getScrollY():communityScroll);
+        state.putBoolean("route_mode",routeRequested);
+        if(mapPane!=null){ Bundle m=new Bundle();mapPane.saveState(m);state.putBundle("map_state",m);}
+        else if(mapSavedState!=null)state.putBundle("map_state",mapSavedState);
         super.onSaveInstanceState(state);
+    }
+
+    @Override protected void onDestroy(){
+        if(contactsPane!=null){contactsPane.close();contactsPane=null;}
+        if(masterPane!=null){masterPane.close();masterPane=null;}
+        super.onDestroy();
     }
 
     private LinearLayout buildCommunity() {
@@ -397,7 +449,7 @@ public final class MainActivity extends Activity {
         LinearLayout categories = new LinearLayout(this);
         categories.setGravity(Gravity.CENTER);
         categories.addView(communityCategory("grid","Посты",() -> selectCommunityFilter(0)),tileParams(false));
-        categories.addView(communityCategory("tools","Мастера",() -> openCatalog("",1)),tileParams(true));
+        categories.addView(communityCategory("tools","Мастера",() -> showTab(MASTERS_TAB)),tileParams(true));
         categories.addView(communityCategory("car","СТО",() -> openCatalog("",2)),tileParams(true));
         categories.addView(communityCategory("shop","Магазины",() ->
             new AlertDialog.Builder(this).setTitle("Магазины")
@@ -663,7 +715,7 @@ public final class MainActivity extends Activity {
         add(column, nearby, 12);
         add(card, label(this, "Усть-Каменогорск", 12, MUTED, false), 0);
         android.widget.ImageView preview = new android.widget.ImageView(this);
-        preview.setImageBitmap(CityMapActivity.bitmap(this));
+        preview.setImageBitmap(CityMapPane.bitmap(this));
         preview.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
         surface(preview, SOFT, 16, 0, false);
         preview.setClipToOutline(true);
@@ -692,7 +744,7 @@ public final class MainActivity extends Activity {
         pad(attribution, 5, 3);
         surface(attribution, PAPER, 8, 0, true);
         attribution.setGravity(Gravity.CENTER);
-        attribution.setOnClickListener(view -> CityMapActivity.source(this));
+        attribution.setOnClickListener(view -> CityMapPane.source(this));
         attribution.setFocusable(true);
         android.widget.FrameLayout.LayoutParams sourceSize = new android.widget.FrameLayout.LayoutParams(-2,-2, Gravity.BOTTOM | Gravity.START);
         sourceSize.setMargins(dp(this,4),0,0,dp(this,4));
@@ -724,7 +776,8 @@ public final class MainActivity extends Activity {
         TextView name = label(this,caption,11,GRAPHITE,false);
         name.setGravity(Gravity.CENTER);
         name.setMinLines(1);
-        name.setMaxLines(2);
+        name.setMaxLines(1);
+        name.setAutoSizeTextTypeUniformWithConfiguration(9,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         add(tile,name,2);
         tile.setFocusable(true);
@@ -734,7 +787,9 @@ public final class MainActivity extends Activity {
     }
 
     private void openMap(boolean route) {
-        startActivity(new Intent(this, CityMapActivity.class).putExtra("pick_destination", route));
+        routeRequested=route;
+        if(mapPane!=null)mapPane.setRoute(route);
+        showTab(MAP_TAB);
     }
 
     private void openMenu() {
@@ -751,7 +806,7 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseContact() {
-        startActivity(new Intent(this, ContactsActivity.class));
+        showTab(CONTACTS_TAB);
     }
 
     private LinearLayout.LayoutParams tileParams(boolean gutter) {
@@ -930,6 +985,7 @@ public final class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(code, permissions, grants);
         if (code == CAMERA && grants.length == 1 && grants[0] == PackageManager.PERMISSION_GRANTED) startScan();
+        if(code==ContactsPane.READ&&contactsPane!=null)contactsPane.permissionResult(code);
     }
 
     @Override public void onActivityResult(int code, int result, Intent data) {
@@ -1011,6 +1067,7 @@ public final class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         visible = true;
+        if(currentTab==CONTACTS_TAB&&contactsPane!=null)contactsPane.refresh();
         // The order screen may have authenticated a new route for this same peer.
         if (trustedId != null && localId != null) {
             SharedPreferences prefs = trustPrefs();

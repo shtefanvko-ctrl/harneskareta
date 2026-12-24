@@ -26,7 +26,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import static org.microcore.genesis.lab.HomeStyle.*;
 
-public final class CityMapActivity extends Activity {
+final class CityMapPane {
+    private final Activity host;
+    private LinearLayout root;
+    private boolean route;
+    CityMapPane(Activity host){this.host=host;}
     private static Bitmap picture;
     private TextView instruction, pointActions;
     private MapSurface map;
@@ -47,32 +51,27 @@ public final class CityMapActivity extends Activity {
             .setPositiveButton("Закрыть",null).show();
     }
 
-    @Override protected void onCreate(Bundle state) {
-        super.onCreate(state);
-        getWindow().setStatusBarColor(BACK);
-        getWindow().setNavigationBarColor(BACK);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        LinearLayout root = new LinearLayout(this);
+    View create(boolean pickDestination,Bundle state) {
+        route=pickDestination;
+        root = new LinearLayout(host);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BACK);
-        pad(root, 16, 10);
-        add(root, sectionHeader(this, "Карта Кареты", "Усть-Каменогорск", this::finish), 0);
-        instruction = label(this, getIntent().getBooleanExtra("pick_destination", false)
+        pad(root,16,6);
+        instruction = label(host, route
             ? "Выбери точку назначения, затем нажми «Действия с точкой»."
             : "Усть-Каменогорск · Коснись карты, чтобы выбрать точку.", 14, MUTED, false);
         instruction.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(root, instruction, 4);
         map = new MapSurface();
         LinearLayout.LayoutParams viewport = new LinearLayout.LayoutParams(-1, 0, 1);
-        viewport.topMargin = dp(this, 10);
+        viewport.topMargin = dp(host, 10);
         root.addView(map, viewport);
-        TextView attribution = action("© OpenStreetMap contributors", () -> source(this));
+        TextView attribution = action("© OpenStreetMap contributors", () -> source(host));
         add(root, attribution, 0);
-        LinearLayout controls = new LinearLayout(this);
-        controls.addView(action("−", () -> map.zoom(.75f)), new LinearLayout.LayoutParams(dp(this,50), -2));
+        LinearLayout controls = new LinearLayout(host);
+        controls.addView(action("−", () -> map.zoom(.75f)), new LinearLayout.LayoutParams(dp(host,50), -2));
         controls.getChildAt(0).setContentDescription("Уменьшить карту");
-        controls.addView(action("+", () -> map.zoom(1.33f)), new LinearLayout.LayoutParams(dp(this,50), -2));
+        controls.addView(action("+", () -> map.zoom(1.33f)), new LinearLayout.LayoutParams(dp(host,50), -2));
         controls.getChildAt(1).setContentDescription("Увеличить карту");
         pointActions = action("Действия с точкой", this::choosePointAction);
         controls.addView(pointActions, new LinearLayout.LayoutParams(0, -2, 1));
@@ -85,27 +84,32 @@ public final class CityMapActivity extends Activity {
             map.offsetY = state.getFloat("panY", 0);
         }
         updateSelection();
-        root.setOnApplyWindowInsetsListener((v, insets) -> {
-            v.setPadding(dp(this, 16) + insets.getSystemWindowInsetLeft(), dp(this, 10) + insets.getSystemWindowInsetTop(),
-                dp(this, 16) + insets.getSystemWindowInsetRight(), dp(this, 10) + insets.getSystemWindowInsetBottom());
-            return insets.consumeSystemWindowInsets();
-        });
-        setContentView(root);
-        root.requestApplyInsets();
+        return root;
     }
 
-    @Override protected void onSaveInstanceState(Bundle state) {
-        state.putFloat("x", selectedX);
-        state.putFloat("y", selectedY);
-        state.putFloat("zoom", map.zoom);
-        state.putFloat("panX", map.offsetX);
-        state.putFloat("panY", map.offsetY);
-        super.onSaveInstanceState(state);
+    View view(){return root;}
+
+    void setRoute(boolean value){
+        route=value;
+        if(instruction!=null){
+            instruction.setText(route?"Выбери точку назначения, затем нажми «Действия с точкой».":"Усть-Каменогорск · Коснись карты, чтобы выбрать точку.");
+            updateSelection();
+        }
+    }
+
+    void saveState(Bundle state){
+        state.putFloat("x",selectedX);
+        state.putFloat("y",selectedY);
+        if(map!=null){
+            state.putFloat("zoom",map.zoom);
+            state.putFloat("panX",map.offsetX);
+            state.putFloat("panY",map.offsetY);
+        }
     }
 
     private TextView action(String caption, Runnable run) {
-        TextView text = label(this, caption, 14, ACCENT, true);
-        text.setMinHeight(dp(this, 48));
+        TextView text = label(host, caption, 14, ACCENT, true);
+        text.setMinHeight(dp(host, 48));
         text.setGravity(Gravity.CENTER);
         pad(text, 7, 6);
         text.setFocusable(true);
@@ -125,7 +129,7 @@ public final class CityMapActivity extends Activity {
         String point = CityProjection.destination(selectedX, selectedY);
         String pointUri = CityProjection.pointUri(selectedX, selectedY);
         if (point == null || pointUri == null) return;
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(host)
             .setTitle("Выбранная точка")
             .setItems(new String[] {
                 "Открыть точку в установленном приложении карт",
@@ -142,8 +146,8 @@ public final class CityMapActivity extends Activity {
     private void openPoint(String pointUri) {
         Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(pointUri));
         try {
-            if (view.resolveActivity(getPackageManager()) != null) {
-                startActivity(Intent.createChooser(view, "Открыть точку: передать координаты выбранной карте"));
+            if (view.resolveActivity(host.getPackageManager()) != null) {
+                host.startActivity(Intent.createChooser(view, "Открыть точку: передать координаты выбранной карте"));
                 return;
             }
         } catch (ActivityNotFoundException ignored) { }
@@ -151,7 +155,7 @@ public final class CityMapActivity extends Activity {
     }
 
     private void copyPoint(String point) {
-        ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+        ClipboardManager clipboard = host.getSystemService(ClipboardManager.class);
         if (clipboard == null) {
             message("Буфер обмена недоступен.");
             return;
@@ -165,7 +169,7 @@ public final class CityMapActivity extends Activity {
     }
 
     private void message(String text) {
-        Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
+        Toast.makeText(host, text, Toast.LENGTH_SHORT).show();
     }
 
     private final class MapSurface extends View {
@@ -174,10 +178,10 @@ public final class CityMapActivity extends Activity {
         private float zoom = 1, offsetX, offsetY, startX, startY, recentX, recentY;
         private boolean dragging, pinching;
         private final ScaleGestureDetector scaleDetector;
-        private final Bitmap image = bitmap(CityMapActivity.this);
+        private final Bitmap image = bitmap(host);
 
         MapSurface() {
-            super(CityMapActivity.this);
+            super(host);
             setContentDescription("Карта Усть-Каменогорска. Выбрать точку здесь.");
             setFocusable(true);
             setClickable(true);
