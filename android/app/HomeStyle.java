@@ -13,18 +13,18 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 final class HomeStyle {
-    static final int BACK = 0xfff5f5f3;
-    static final int PAPER = 0xffffffff;
-    static final int INK = 0xff383838;
-    static final int MUTED = 0xff666666;
-    static final int BORDER = 0xffe4e4e1;
-    static final int ACCENT = 0xffb44203;
-    static final int BRAND = 0xfffc6606;
-    static final int GRAPHITE = 0xff474747;
-    static final int SOFT = 0xffeeeeed;
-    static final int TINT = 0xfffff1e7;
-    static final int GOOD = 0xff10634c;
-    static final int WARNING = 0xff8b410b;
+    static final int BACK = HomePalette.BACK;
+    static final int PAPER = HomePalette.PAPER;
+    static final int INK = HomePalette.INK;
+    static final int MUTED = HomePalette.MUTED;
+    static final int BORDER = HomePalette.BORDER;
+    static final int ACCENT = HomePalette.ACCENT;
+    static final int BRAND = HomePalette.BRAND;
+    static final int GRAPHITE = HomePalette.GRAPHITE;
+    static final int SOFT = HomePalette.SOFT;
+    static final int TINT = HomePalette.TINT;
+    static final int GOOD = HomePalette.GOOD;
+    static final int WARNING = HomePalette.WARNING;
 
     static int dp(Context c, int value) {
         return Math.round(value * c.getResources().getDisplayMetrics().density);
@@ -105,7 +105,7 @@ final class HomeStyle {
         Icon(Context c, String kind, int color) {
             super(c);
             this.kind = kind;
-            p.setColor(color);
+            p.setColor(HomePalette.icon(color));
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(1.7f);
             p.setStrokeCap(Paint.Cap.ROUND);
