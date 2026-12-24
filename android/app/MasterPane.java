@@ -25,12 +25,19 @@ final class MasterPane {
     private CatalogRefreshState outcome=CatalogRefreshState.CACHE_ONLY;
     private boolean reading=true,refreshing,closed;
     private LinearLayout root;
+    private android.widget.FrameLayout frame;
+    private boolean detailVisible;
+    private String detailId;
+    private ListView list;
+    private android.os.Bundle restore;
     private TextView status,refresh;
     private EditText query;
     private BaseAdapter adapter;
-    MasterPane(Activity host){this.host=host;store=CatalogStore.get(host);}
+    MasterPane(Activity host, android.os.Bundle state){this.host=host;store=CatalogStore.get(host);restore=state;}
     View create(){
+        frame=new android.widget.FrameLayout(host);
         root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,6);
+        frame.addView(root,new android.widget.FrameLayout.LayoutParams(-1,-1));
         LinearLayout top=new LinearLayout(host);top.setGravity(Gravity.CENTER_VERTICAL);
         TextView title=label(host,"Мастера",19,INK,true);title.setAccessibilityHeading(true);
         top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
@@ -44,10 +51,11 @@ final class MasterPane {
         query.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         query.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});
         query.setMinHeight(dp(host,48));pad(query,14,8);surface(query,PAPER,24,BORDER,false);
+        if(restore!=null)query.setText(restore.getString("query",""));
         add(root,query,5);
         status=label(host,"Читаю сохранённые карточки…",13,MUTED,false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);add(root,status,5);
-        ListView list=new ListView(host);list.setDivider(null);list.setDividerHeight(dp(host,4));
+        list=new ListView(host);list.setDivider(null);list.setDividerHeight(dp(host,4));
         list.setPadding(0,dp(host,4),0,dp(host,8));list.setClipToPadding(false);
         adapter=new BaseAdapter(){
             public int getCount(){return shown.size();}
@@ -77,7 +85,7 @@ final class MasterPane {
         list.setOnItemClickListener((parent,row,i,id)->{
             if(i>=shown.size())return;
             CatalogSnapshot.Card item=shown.get(i);
-            host.startActivity(new Intent(host,CatalogDetailActivity.class).putExtra("section",item.section).putExtra("card_id",item.id));
+            openDetail(item.id);
         });
         root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         query.addTextChangedListener(new TextWatcher(){
@@ -86,10 +94,67 @@ final class MasterPane {
             public void afterTextChanged(Editable e){}
         });
         root.setFocusableInTouchMode(true);root.requestFocus();
-        store.read(CatalogStore.KARETA,value->{if(closed||host.isDestroyed())return;snapshot=value;reading=false;paint();refresh(false);});
-        paint();return root;
+        store.read(CatalogStore.KARETA,value->{
+            if(closed||host.isDestroyed())return;
+            snapshot=value;reading=false;paint();
+            if(restore!=null){
+                int position=restore.getInt("position",0), offset=restore.getInt("offset",0);
+                if(position>=0&&position<shown.size())list.setSelectionFromTop(position,offset);
+                String selected=restore.getString("detail");
+                restore=null;
+                if(selected!=null)openDetail(selected);
+            }
+            refresh(false);
+        });
+        paint();return frame;
     }
-    View view(){return root;}
+    View view(){return frame;}
+
+    boolean back(){
+        if(!detailVisible)return false;
+        detailVisible=false;detailId=null;
+        frame.removeAllViews();
+        frame.addView(root,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        return true;
+    }
+
+    private void openDetail(String id){
+        if(snapshot==null||closed)return;
+        CatalogSnapshot.Card item=snapshot.find(CatalogSnapshot.MASTERS,id);
+        if(item==null){paint();return;}
+        // Render exactly the selected public snapshot; a detached catalogue list is retained
+        // for returning to the same query/scroll. No website, new activity or invented offers.
+        long fetched=snapshot.fetched;
+        LinearLayout panel=new LinearLayout(host);panel.setOrientation(LinearLayout.VERTICAL);pad(panel,16,6);
+        TextView back=label(host,"‹  К мастерам",14,ACCENT,true);
+        back.setMinHeight(dp(host,44));back.setGravity(Gravity.CENTER_VERTICAL);pad(back,10,5);
+        surface(back,PAPER,16,BORDER,true);back.setFocusable(true);back.setOnClickListener(v->back());
+        add(panel,back,0);
+        LinearLayout card=new LinearLayout(host);card.setOrientation(LinearLayout.VERTICAL);pad(card,12,12);
+        surface(card,PAPER,18,BORDER,false);card.setElevation(dp(host,1));
+        HomeStyle.Icon icon=new HomeStyle.Icon(host,"tools",BRAND);surface(icon,TINT,14,0,false);
+        card.addView(icon,new LinearLayout.LayoutParams(dp(host,48),dp(host,48)));
+        add(card,label(host,"Мастер · KARETA.KZ",12,ACCENT,true),8);
+        TextView title=label(host,item.title,20,INK,true);title.setAccessibilityHeading(true);add(card,title,5);
+        add(card,label(host,item.detail.isEmpty()?"Подробности не сохранены.":item.detail,14,INK,false),7);
+        add(panel,card,8);
+        String date=fetched<=0?"Дата снимка неизвестна":DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(new Date(fetched));
+        add(panel,label(host,"Сохранённые данные: "+date+". Цена, присутствие онлайн и свободное время не подтверждены.",13,MUTED,false),8);
+        android.widget.ScrollView detail=new android.widget.ScrollView(host);
+        detail.setFillViewport(true);detail.setVerticalScrollBarEnabled(false);detail.addView(panel);
+        detailVisible=true;detailId=item.id;frame.removeAllViews();frame.addView(detail,new android.widget.FrameLayout.LayoutParams(-1,-1));
+    }
+    android.os.Bundle saveState(){
+        if(restore!=null)return new android.os.Bundle(restore);
+        android.os.Bundle state=new android.os.Bundle();
+        if(query!=null)state.putString("query",query.getText().toString());
+        if(list!=null){
+            state.putInt("position",list.getFirstVisiblePosition());
+            View first=list.getChildAt(0);state.putInt("offset",first==null?0:first.getTop());
+        }
+        if(detailVisible)state.putString("detail",detailId);
+        return state;
+    }
     void close(){closed=true;}
     private void refresh(boolean force){
         if(closed||reading||refreshing)return;
