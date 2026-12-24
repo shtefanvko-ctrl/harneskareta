@@ -1,0 +1,78 @@
+package org.microcore.genesis.lab;
+import android.app.Activity;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
+import android.text.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.*;
+import java.util.concurrent.*;
+import static org.microcore.genesis.lab.HomeStyle.*;
+
+/** National reference layers, separate from real offers and local customer data. */
+final class NationalRegistryPane {
+    private static final int PAGE=NationalRegistryQuery.PAGE;
+    private static final ExecutorService IO=Executors.newSingleThreadExecutor();
+    private final Activity host;private final Runnable exit;private final Handler ui=new Handler(Looper.getMainLooper());
+    private LinearLayout rows;private TextView state,prev,next,notice;private Spinner filters;
+    private String query="";private int page,generation,total,filter;private boolean geo=true,closed;private Runnable pending;private boolean updating;
+    NationalRegistryPane(Activity host,Bundle b,Runnable exit){this.host=host;this.exit=exit;if(b!=null){query=CatalogSnapshot.query(b.getString("query"));geo=b.getBoolean("geo",true);filter=NationalRegistryQuery.filter(geo,b.getInt("filter"));page=Math.max(0,b.getInt("page"));}}
+    Bundle save(){Bundle b=new Bundle();b.putString("query",query);b.putBoolean("geo",geo);b.putInt("filter",filter);b.putInt("page",page);return b;}
+    void close(){closed=true;generation++;if(pending!=null)ui.removeCallbacks(pending);}
+    View create(){
+        LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
+        add(root,sectionHeader(host,"Казахстан","Открытые национальные справочники",exit),0);
+        LinearLayout types=new LinearLayout(host);types.addView(button("Геоточки",()->switchMode(true)),new LinearLayout.LayoutParams(0,-2,1));types.addView(button("Коды",()->switchMode(false)),new LinearLayout.LayoutParams(0,-2,1));add(root,types,6);
+        notice=label(host,"",12,MUTED,false);add(root,notice,4);
+        EditText input=new EditText(host);input.setHint("Название, город, код");input.setText(query);input.setTextSize(14);input.setSingleLine(true);input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(120)});pad(input,12,8);input.setMinHeight(dp(host,48));surface(input,PAPER,20,BORDER,false);add(root,input,5);
+        filters=new Spinner(host);filters.setMinimumHeight(dp(host,44));add(root,filters,5);setFilters();
+        state=label(host,"Открываю реестр…",13,MUTED,false);add(root,state,6);
+        ScrollView scroll=new ScrollView(host);rows=new LinearLayout(host);rows.setOrientation(LinearLayout.VERTICAL);scroll.addView(rows);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout bar=new LinearLayout(host);prev=button("‹ Назад",()->{if(page>0){page--;load();}});next=button("Далее ›",()->{if((page+1)*PAGE<total){page++;load();}});bar.addView(prev,new LinearLayout.LayoutParams(0,-2,1));bar.addView(next,new LinearLayout.LayoutParams(0,-2,1));add(root,bar,4);
+        filters.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> p){}public void onItemSelected(AdapterView<?> p,View v,int pos,long id){if(updating||filter==pos)return;filter=pos;page=0;load();}});
+        input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){query=CatalogSnapshot.query(s.toString());page=0;generation++;if(pending!=null)ui.removeCallbacks(pending);pending=()->load();ui.postDelayed(pending,250);}public void afterTextChanged(Editable e){}});
+        root.requestFocus();load();return root;
+    }
+    private void switchMode(boolean g){if(g==geo)return;geo=g;filter=0;page=0;setFilters();load();}
+    private void setFilters(){updating=true;String[] values=geo?NationalRegistryQuery.GEO_FILTERS:NationalRegistryQuery.CLASS_FILTERS;ArrayAdapter<String> a=new ArrayAdapter<>(host,android.R.layout.simple_spinner_item,values);a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);filters.setAdapter(a);filters.setSelection(filter);notice.setText(geo?"© OpenStreetMap contributors · ODbL · снимок 22.12.2026. Геоточки не являются зарегистрированными исполнителями.":"Классификаторы БНС РК и UN CPC. Коды не подтверждают наличие товара, цену или возможность записи.");updating=false;}
+    private TextView button(String caption,Runnable action){TextView t=label(host,caption,14,ACCENT,true);pad(t,10,10);t.setMinHeight(dp(host,48));t.setGravity(Gravity.CENTER);surface(t,TINT,14,0,true);t.setOnClickListener(v->action.run());return t;}
+    private static String hash(File file)throws Exception{MessageDigest m=MessageDigest.getInstance("SHA-256");try(InputStream in=new FileInputStream(file)){byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1)m.update(buf,0,n);}StringBuilder s=new StringBuilder();for(byte b:m.digest())s.append(String.format(Locale.ROOT,"%02x",b&255));return s.toString();}
+    private File checkedFile(boolean geo)throws Exception{
+        String base=geo?"national-geo":"national-classifiers",digest;
+        try(InputStream in=host.getAssets().open(base+".sha256")){byte[] b=new byte[128];int n=in.read(b);digest=new String(b,0,n,StandardCharsets.UTF_8).trim();}
+        if(!digest.matches("[a-f0-9]{64}"))throw new IOException("Reference checksum");
+        File file=new File(host.getFilesDir(),base+"-"+digest.substring(0,16)+".sqlite");
+        if(!file.isFile()||!digest.equals(hash(file))){
+            File temp=File.createTempFile(base,".tmp",host.getFilesDir());
+            try{try(InputStream in=host.getAssets().open(base+".sqlite");FileOutputStream out=new FileOutputStream(temp)){byte[] b=new byte[8192];int n;long total=0;while((n=in.read(b))!=-1){total+=n;if(total>40L*1024*1024)throw new IOException("Reference DB size");out.write(b,0,n);}out.getFD().sync();}
+                if(!digest.equals(hash(temp))||!temp.renameTo(file))throw new IOException("Reference DB checksum/copy");
+            }finally{if(temp.exists())temp.delete();}
+        }
+        return file;
+    }
+    private void load(){
+        if(closed)return;int request=++generation,requestedPage=page,f=filter;String q=query;boolean g=geo;state.setText("Читаю данные…");prev.setEnabled(false);next.setEnabled(false);
+        IO.execute(()->{
+            ArrayList<String[]> found=new ArrayList<>();int count=0;String failure="";
+            try{File file=checkedFile(g);try(SQLiteDatabase db=SQLiteDatabase.openDatabase(file.getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY)){
+                String table=g?"places":"codes",where=NationalRegistryQuery.where(g,f);String[] args=NationalRegistryQuery.args(g,f,q);
+                try(Cursor c=db.rawQuery("SELECT COUNT(*) FROM "+table+" WHERE "+where,args)){if(c.moveToFirst())count=c.getInt(0);}
+                int offset=NationalRegistryQuery.page(requestedPage,count)*PAGE;
+                String[] a=Arrays.copyOf(args,args.length+2);a[args.length]=Integer.toString(PAGE);a[args.length+1]=Integer.toString(offset);
+                String select=g?"name,kind,category,city,address,latitude,longitude,source_url":"name_ru,name_kz,name_en,source_id,code,version,source_url,is_leaf";
+                String order=g?"CASE WHEN city='Усть-Каменогорск' THEN 0 ELSE 1 END,name,osm_key":"source_id,code";
+                try(Cursor c=db.rawQuery("SELECT "+select+" FROM "+table+" WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?",a)){while(c.moveToNext()){String[] row=new String[8];for(int i=0;i<8;i++)row[i]=c.isNull(i)?"":c.getString(i);found.add(row);}}
+            }}catch(Exception e){failure="Справочник не установлен или не прошёл проверку.";}
+            int n=count;String error=failure;
+            ui.post(()->{if(closed||request!=generation||host.isDestroyed())return;total=n;page=NationalRegistryQuery.page(requestedPage,n);rows.removeAllViews();state.setText(error.isEmpty()?n+" записей · страница "+(page+1)+" / "+Math.max(1,(n+PAGE-1)/PAGE):error);
+                for(String[] x:found){LinearLayout row=new LinearLayout(host);row.setOrientation(LinearLayout.VERTICAL);pad(row,12,9);surface(row,PAPER,15,BORDER,false);String title=g?x[0]:!x[0].isEmpty()?x[0]:!x[1].isEmpty()?x[1]:x[2];TextView t=label(host,title,15,INK,true);t.setMaxLines(2);t.setEllipsize(android.text.TextUtils.TruncateAt.END);add(row,t,0);String meta=g?(x[1].equals("store")?"Магазин":"Точка услуг")+" · "+x[2]+" · "+(x[3].isEmpty()?"Город не указан":x[3]):x[3]+" · "+x[4]+" · "+x[5];add(row,label(host,meta,12,MUTED,false),3);row.setOnClickListener(v->{row.setOnClickListener(null);t.setMaxLines(Integer.MAX_VALUE);if(g){add(row,label(host,x[4]+"\n"+x[5]+", "+x[6]+"\n"+x[7],12,MUTED,false),5);}else{add(row,label(host,x[1]+"\n"+x[2]+"\n"+x[6],12,MUTED,false),5);}});add(rows,row,6);}
+                if(found.isEmpty()&&error.isEmpty())add(rows,label(host,"Нет совпадений.",14,MUTED,false),10);
+                prev.setEnabled(page>0);next.setEnabled((page+1)*PAGE<total);
+            });
+        });
+    }
+}
