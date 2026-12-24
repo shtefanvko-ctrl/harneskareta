@@ -1,0 +1,2 @@
+Tomiwa-Ot/obd https://github.com/Tomiwa-Ot/obd, Apache-2.0, commit 64f62e4950d365f645ca281d9e93ec03b91b8a4d.
+KARETA: selected read-only decoding methods adapted from Encoded/Decoder.java, modified to use validated bytes and correct DTC word decoding on 2026-12-24. The remainder of the original library, its USB/Bluetooth transport and write operations are not bundled. No endorsement implied.

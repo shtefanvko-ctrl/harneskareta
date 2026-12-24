@@ -61,7 +61,10 @@ final class WorldPane {
             add(content,label(host,item.title,21,INK,true),12);if(!item.detail.isEmpty())add(content,label(host,item.detail,14,MUTED,false),6);
             add(content,action("Редактировать объект",()->editObject()),8);
             final WorldRegistry.Item current=item;
-            if("garage".equals(category))add(content,action("Справочник автомобиля (офлайн)",()->reference.accept(current)),8);
+            if("garage".equals(category)){
+                add(content,action("Диагностика ELM327",()->{android.content.Intent i=new android.content.Intent(host,ObdActivity.class);i.putExtra("car_id",current.id);host.startActivity(i);}),8);
+                add(content,action("Справочник автомобиля (офлайн)",()->reference.accept(current)),8);
+            }
             else if("devices".equals(category))add(content,action("Опыт ремонтов (офлайн)",()->reference.accept(current)),8);
             add(content,label(host,"Следующее обслуживание",17,INK,true),16);
             if(item.reminder==null)add(content,action("+ Назначить напоминание",()->editReminder(current)),6);

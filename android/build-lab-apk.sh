@@ -31,6 +31,11 @@ zxing="$work/zxing-core-3.5.3.jar"
 curl --fail --silent --show-error --location --retry 2 --max-time 60 \
     https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar -o "$zxing"
 printf '%s  %s\n' '8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82' "$zxing" | sha256sum --check
+# Pinned compact Apache-2.0 OBD-II parser, no live network dependency at runtime.
+pires="$work/obd-java-api-1.0.jar"
+curl --fail --silent --show-error --location --retry 2 --max-time 60 \
+    https://repo.maven.apache.org/maven2/com/github/pires/obd-java-api/1.0/obd-java-api-1.0.jar -o "$pires"
+printf '%s  %s\n' 'ece638747d9b7594e777cceabd5890b9dbf18da25e57cc61218d55b96477a96a' "$pires" | sha256sum --check
 # Test-only JVM implementation of the platform org.json API; not bundled in the APK.
 json="$work/json-20250517.jar"
 curl --fail --silent --show-error --location --retry 2 --max-time 60 \
@@ -78,16 +83,22 @@ java -cp "$work/tests" org.microcore.genesis.lab.PlatformPolicyTest
 java -cp "$work/tests" org.microcore.genesis.lab.CityProjectionTest
 java -cp "$work/tests" org.microcore.genesis.lab.OrderLabStatusTest
 java -cp "$work/tests" org.microcore.genesis.lab.OrderStatusRetryTest
+# ELM pilot tests use synthetic adapter streams only.
+javac --release 8 -encoding UTF-8 -cp "$pires" -d "$work/tests" android/app/{ObdPilot,ObdPilotTest,ElmWire,ElmWireTest,TomiwaReadDecoder,ObdDecode,ObdDecodeTest,ObdScan,ObdScanTest}.java
+for check in ObdPilotTest ElmWireTest ObdDecodeTest ObdScanTest; do
+    java -cp "$work/tests:$pires" "org.microcore.genesis.lab.$check"
+done
 # Native-only navigation: source identifiers must never open a web page.
 if grep -nE 'new[[:space:]]+WebView|\.loadUrl\(|ACTION_VIEW.*https?://' android/app/*.java; then
     echo 'Unexpected website navigation in native APK' >&2
     exit 1
 fi
-javac --release 8 -encoding UTF-8 -cp "$android:$zxing" -d "$work/classes" \
-    android/app/{MainActivity,ReferenceCacheInspector,ReferenceStorageDialog,CityLocation,CityBoundary,CityPicker,CityPickerQuery,HomeStyle,HomePalette,HermesGesture,ArchiveCatalog,UnifiedCatalogSearch,UnifiedSourceQuery,UnifiedReferenceSection,CatalogDirectory,ArchivePane,TsbRegistryPane,TsbPackedLinks,RegistryQueryEpoch,RawVehiclePane,RawVehicleQuery,NationalRegistryPane,NationalRegistryQuery,GeoCityScope,PriceRegistryPane,ProductRegistryPane,KnowledgeRegistryPane,RecallRegistryPane,EpaRegistryPane,HistoricalFuelPane,HistoricalFuelQuery,PackedBarcode,PackedBarcodeShard,PackedBarcodePane,WorldPane,WorldRegistry,WorldReferenceRoute,ShellMetrics,CatalogPane,CatalogPaneState,ScanActivity,ReconnectPlan,QrInvite,PlatformActivity,PlatformPolicy,CatalogActivity,CatalogDetailActivity,CatalogSnapshot,CatalogRefreshState,CatalogStore,CityProjection,CityMapActivity,ContactsActivity,MasterPane,MainTabModel,ContactDiscoveryConsent,ContactDiscoveryBatch,ContactDiscoveryResult,ContactDiscoveryProgress,ContactDiscoveryDelta,ContactDiscoverySession,ServiceDraft,ServiceDraftActivity,OrderLabActivity,OrderLabStatus,OrderStatusRetry}.java
+javac --release 8 -encoding UTF-8 -cp "$android:$zxing:$pires" -d "$work/classes" \
+    android/app/{MainActivity,ReferenceCacheInspector,ReferenceStorageDialog,CityLocation,CityBoundary,CityPicker,CityPickerQuery,HomeStyle,HomePalette,HermesGesture,ArchiveCatalog,UnifiedCatalogSearch,UnifiedSourceQuery,UnifiedReferenceSection,CatalogDirectory,ArchivePane,TsbRegistryPane,TsbPackedLinks,RegistryQueryEpoch,RawVehiclePane,RawVehicleQuery,NationalRegistryPane,NationalRegistryQuery,GeoCityScope,PriceRegistryPane,ProductRegistryPane,KnowledgeRegistryPane,RecallRegistryPane,EpaRegistryPane,HistoricalFuelPane,HistoricalFuelQuery,PackedBarcode,PackedBarcodeShard,PackedBarcodePane,ObdPilot,ElmWire,ElmBluetooth,TomiwaReadDecoder,ObdDecode,ObdScan,ObdActivity,WorldPane,WorldRegistry,WorldReferenceRoute,ShellMetrics,CatalogPane,CatalogPaneState,ScanActivity,ReconnectPlan,QrInvite,PlatformActivity,PlatformPolicy,CatalogActivity,CatalogDetailActivity,CatalogSnapshot,CatalogRefreshState,CatalogStore,CityProjection,CityMapActivity,ContactsActivity,MasterPane,MainTabModel,ContactDiscoveryConsent,ContactDiscoveryBatch,ContactDiscoveryResult,ContactDiscoveryProgress,ContactDiscoveryDelta,ContactDiscoverySession,ServiceDraft,ServiceDraftActivity,OrderLabActivity,OrderLabStatus,OrderStatusRetry}.java
 mapfile -d '' classes < <(find "$work/classes" -type f -name '*.class' -print0)
-"$tools/d8" --min-api 28 --lib "$android" --output "$work/payload" "$zxing" "${classes[@]}"
+"$tools/d8" --min-api 28 --lib "$android" --output "$work/payload" "$zxing" "$pires" "${classes[@]}"
 cp android/zxing-LICENSE.txt "$work/payload/assets/zxing-LICENSE.txt"
+cp android/licenses/{pires-obd-java-api-LICENSE.txt,Tomiwa-obd-LICENSE.txt,Tomiwa-obd-NOTICE.txt} "$work/payload/assets/"
 cp android/assets/osk-overview.png "$work/payload/assets/osk-overview.png"
 # Package only the approved local artwork. The app never fetches branding at runtime.
 brand=android/assets/brand
