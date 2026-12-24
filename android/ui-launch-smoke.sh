@@ -10,6 +10,11 @@ adb="$sdk/platform-tools/adb"
 emulator="$sdk/emulator/emulator"
 tools="$sdk/build-tools/35.0.0"
 avd=karetaUiSmoke
+# Keep SDK manager and emulator on the same explicit runner-local AVD directory.
+export ANDROID_USER_HOME="$smoke/android-home"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 emu_pid=
 cleanup(){
   status=$?
@@ -22,6 +27,7 @@ cleanup(){
   if [[ -n "$emu_pid" ]]; then timeout 10 "$adb" -s emulator-5554 emu kill >/dev/null 2>&1 || true; kill "$emu_pid" 2>/dev/null || true; fi
 }
 trap cleanup EXIT
+trap 'echo "Failed command at line $LINENO: $BASH_COMMAND"' ERR
 sdkmanager="$(command -v sdkmanager || true)"
 avdmanager="$(command -v avdmanager || true)"
 if [[ -z "$sdkmanager" ]]; then sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager";fi
@@ -38,12 +44,21 @@ if ! ldconfig -p | grep -F 'libpulse.so.0' >/dev/null; then
 fi
 ldconfig -p | grep -F 'libpulse.so.0' 
 "$sdkmanager" --install 'platform-tools' 'build-tools;35.0.0' 'emulator' 'system-images;android-35;default;x86_64'
-echo no | "$avdmanager" create avd --force -n "$avd" -k 'system-images;android-35;default;x86_64'
+echo no | "$avdmanager" create avd --force -n "$avd" -k 'system-images;android-35;default;x86_64' -p "$ANDROID_AVD_HOME/$avd.avd"
+echo "AVD manager sees:"
+"$avdmanager" list avd
+echo "Explicit AVD data directory:"
+ls -la "$ANDROID_AVD_HOME"
 "$emulator" -version
 "$emulator" -accel-check
 "$adb" start-server
 export ANDROID_SERIAL=emulator-5554
-"$emulator" -list-avds | grep -Fx "$avd"
+echo "Emulator sees:"
+"$emulator" -list-avds | tee "$smoke/avd-list.txt"
+if ! grep -Fx "$avd" "$smoke/avd-list.txt"; then
+    echo "AVD not visible under ANDROID_AVD_HOME=$ANDROID_AVD_HOME"
+    exit 3
+fi
 python3 - "$apk" "$smoke/ui-unsigned.apk" <<'PY'
 import sys,zipfile
 with zipfile.ZipFile(sys.argv[1]) as src,zipfile.ZipFile(sys.argv[2],'w') as out:
