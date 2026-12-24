@@ -53,7 +53,7 @@ final class WorldPane {
                 LinearLayout row=new LinearLayout(host);row.setGravity(android.view.Gravity.CENTER_VERTICAL);pad(row,12,10);surface(row,PAPER,16,BORDER,true);
                 row.addView(new HomeStyle.Icon(host,icon(),BRAND),new LinearLayout.LayoutParams(dp(host,30),dp(host,30)));
                 LinearLayout labels=new LinearLayout(host);labels.setOrientation(LinearLayout.VERTICAL);pad(labels,10,2);
-                add(labels,label(host,o.title,16,INK,true),0);if(!o.detail.isEmpty())add(labels,label(host,o.detail,13,MUTED,false),3);
+                add(labels,label(host,o.title,16,INK,true),0);if(!o.detail.isEmpty())add(labels,label(host,o.detail,13,MUTED,false),3);if(o.reminder!=null)add(labels,label(host,o.reminder.status(java.time.LocalDate.now())+" · "+o.reminder.day,12,ACCENT,true),3);
                 row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));row.setFocusable(true);row.setOnClickListener(v->{selected=o.id;render();});add(content,row,8);
             }
             if(n==0)add(content,label(host,"Здесь будут ваши личные объекты и их история. Добавьте "+objectName()+".",14,MUTED,false),12);
@@ -63,6 +63,15 @@ final class WorldPane {
             final WorldRegistry.Item current=item;
             if("garage".equals(category))add(content,action("Справочник автомобиля (офлайн)",()->reference.accept(current)),8);
             else if("devices".equals(category))add(content,action("Опыт ремонтов (офлайн)",()->reference.accept(current)),8);
+            add(content,label(host,"Следующее обслуживание",17,INK,true),16);
+            if(item.reminder==null)add(content,action("+ Назначить напоминание",()->editReminder(current)),6);
+            else{
+                add(content,label(host,item.reminder.text+" · "+item.reminder.day+" · "+item.reminder.status(java.time.LocalDate.now()),14,INK,true),6);
+                add(content,action("Изменить напоминание",()->editReminder(current)),4);
+                add(content,action("Отметить выполненным",()->new AlertDialog.Builder(host).setTitle("Отметить обслуживание?").setMessage(current.reminder.text+" будет добавлено в личную историю. Это не подтверждение от мастера.").setNegativeButton("Отмена",null).setPositiveButton("Отметить",(d,w)->saveReminderChange(current,true)).show()),4);
+                add(content,action("Убрать напоминание",()->new AlertDialog.Builder(host).setTitle("Убрать напоминание?").setMessage(current.reminder.text).setNegativeButton("Отмена",null).setPositiveButton("Убрать",(d,w)->saveReminderChange(current,false)).show()),4);
+            }
+            add(content,label(host,"Напоминания видны в приложении; фоновая доставка пока не включена.",12,MUTED,false),5);
             add(content,label(host,"История обслуживания и ремонта",17,INK,true),16);
             add(content,action("+ Добавить запись",()->edit(true)),8);
             if(item.notes.isEmpty())add(content,label(host,"История ещё пуста.",14,MUTED,false),8);
@@ -73,6 +82,18 @@ final class WorldPane {
             add(content,label(host,"Личные записи на устройстве. Не являются подтверждёнными заказами.",12,MUTED,false),12);
         }
         scroll.post(()->scroll.scrollTo(0,0));
+    }
+    private void editReminder(WorldRegistry.Item item){
+        LinearLayout form=new LinearLayout(host);form.setOrientation(LinearLayout.VERTICAL);pad(form,20,6);
+        EditText text=new EditText(host);text.setHint("Что необходимо сделать");text.setFilters(new InputFilter[]{new InputFilter.LengthFilter(160)});if(item.reminder!=null)text.setText(item.reminder.text);form.addView(text);
+        java.time.LocalDate[] day={item.reminder==null?java.time.LocalDate.now().plusDays(1):java.time.LocalDate.parse(item.reminder.day)};
+        TextView choose=action(day[0].toString()+" · выбрать дату",()->{});choose.setOnClickListener(v->new android.app.DatePickerDialog(host,(picker,y,m,d)->{day[0]=java.time.LocalDate.of(y,m+1,d);choose.setText(day[0].toString()+" · выбрать дату");},day[0].getYear(),day[0].getMonthValue()-1,day[0].getDayOfMonth()).show());form.addView(choose);
+        AlertDialog dialog=new AlertDialog.Builder(host).setTitle("Напоминание об обслуживании").setView(form).setPositiveButton("Сохранить",null).setNegativeButton("Отмена",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{WorldRegistry next=registry.reminder(item.id,text.getText().toString(),day[0].toString());if(!prefs.edit().putString("registry",next.encode()).commit())throw new IllegalStateException("save");registry=next;dialog.dismiss();render();}catch(Exception e){text.setError("Не удалось сохранить. Проверьте название и дату.");}}));dialog.show();
+    }
+    private void saveReminderChange(WorldRegistry.Item item,boolean done){
+        try{WorldRegistry next=done?registry.completeReminder(item.id,System.currentTimeMillis()):registry.clearReminder(item.id);if(!prefs.edit().putString("registry",next.encode()).commit())throw new IllegalStateException("save");registry=next;render();}
+        catch(Exception e){Toast.makeText(host,"Не удалось сохранить. История не изменена.",Toast.LENGTH_LONG).show();}
     }
     private void editObject(){
         WorldRegistry.Item item=registry.get(selected);if(item==null)return;
