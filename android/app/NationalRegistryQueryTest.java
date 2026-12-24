@@ -1,0 +1,12 @@
+package org.microcore.genesis.lab;
+import java.util.*;
+public final class NationalRegistryQueryTest {
+ public static void main(String[] args){
+  if(!NationalRegistryQuery.like("Ёж%_").equals("%еж\\%\\_%"))throw new AssertionError("LIKE normalize");
+  if(!Arrays.equals(NationalRegistryQuery.args(true,1,"СТО"),new String[]{"%сто%","Усть-Каменогорск"}))throw new AssertionError("city filter");
+  if(!NationalRegistryQuery.where(true,4).endsWith("city=''"))throw new AssertionError("unknown city");
+  if(!Arrays.equals(NationalRegistryQuery.args(false,4,"001"),new String[]{"%001%","SKPP"}))throw new AssertionError("source filter");
+  if(NationalRegistryQuery.page(1000,41)!=1||NationalRegistryQuery.page(10,0)!=0)throw new AssertionError("paging");
+  System.out.println("national registry query PASS");
+ }
+}

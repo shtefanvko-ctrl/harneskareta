@@ -30,13 +30,14 @@ final class ArchivePane {
     private ScrollView scroll;
     private EditText input;
     private RawVehiclePane rawPane;
+    private NationalRegistryPane nationalPane;
     private TextView state;
     ArchivePane(Activity host,String kind,Bundle state,Runnable exit){this.host=host;this.kind=valid(kind)?kind:ArchiveCatalog.SERVICES;this.restored=state;this.exit=exit;}
     private static boolean valid(String s){return Arrays.asList(KINDS).contains(s);}
     View view(){return frame;}
-    void close(){closed=true;if(rawPane!=null)rawPane.close();}
-    boolean back(){if(rawPane!=null){rawPane.close();rawPane=null;frame.removeAllViews();frame.addView(root,new FrameLayout.LayoutParams(-1,-1));return true;}if(selected==null)return false;selected=null;render();return true;}
-    Bundle saveState(){Bundle b=new Bundle();b.putString("kind",kind);b.putString("query",query);b.putString("selected",selected);b.putInt("limit",limit);b.putInt("scroll",scroll==null?0:scroll.getScrollY());if(rawPane!=null)b.putBundle("raw",rawPane.save());return b;}
+    void close(){closed=true;if(rawPane!=null)rawPane.close();if(nationalPane!=null)nationalPane.close();}
+    boolean back(){if(nationalPane!=null){nationalPane.close();nationalPane=null;frame.removeAllViews();frame.addView(root,new FrameLayout.LayoutParams(-1,-1));return true;}if(rawPane!=null){rawPane.close();rawPane=null;frame.removeAllViews();frame.addView(root,new FrameLayout.LayoutParams(-1,-1));return true;}if(selected==null)return false;selected=null;render();return true;}
+    Bundle saveState(){Bundle b=new Bundle();b.putString("kind",kind);b.putString("query",query);b.putString("selected",selected);b.putInt("limit",limit);b.putInt("scroll",scroll==null?0:scroll.getScrollY());if(rawPane!=null)b.putBundle("raw",rawPane.save());if(nationalPane!=null)b.putBundle("national",nationalPane.save());return b;}
     View create(){
         if(restored!=null){String k=restored.getString("kind");if(valid(k))kind=k;query=CatalogSnapshot.query(restored.getString("query"));selected=restored.getString("selected");limit=Math.max(ArchiveCatalog.PAGE,Math.min(2000,restored.getInt("limit",ArchiveCatalog.PAGE)));}
         frame=new FrameLayout(host);root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,7);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
@@ -53,7 +54,7 @@ final class ArchivePane {
             public void onTextChanged(CharSequence s,int a,int b,int c){query=CatalogSnapshot.query(s.toString());limit=ArchiveCatalog.PAGE;selected=null;render();scroll.scrollTo(0,0);}
             public void afterTextChanged(Editable e){}
         });
-        render();if(restored!=null&&restored.getBundle("raw")!=null)showRaw(restored.getBundle("raw"));IO.execute(()->{
+        render();if(restored!=null&&restored.getBundle("raw")!=null)showRaw(restored.getBundle("raw"));else if(restored!=null&&restored.getBundle("national")!=null)showNational(restored.getBundle("national"));IO.execute(()->{
             ArchiveCatalog result=ArchiveCatalog.empty();String error="";
             try{String base=asset("kareta-offline-seed.json"),geo=asset("osk-open-places.json");
                 result=ArchiveCatalog.parse(base,geo);if(base==null&&geo==null)error="Архивный пакет не установлен.";
@@ -72,7 +73,7 @@ final class ArchivePane {
         filters.removeAllViews();
         for(int i=0;i<KINDS.length;i++){final String k=KINDS[i];TextView tab=label(host,LABELS[i],13,k.equals(kind)?PAPER:INK,true);pad(tab,10,8);tab.setMinHeight(dp(host,44));tab.setGravity(Gravity.CENTER);surface(tab,k.equals(kind)?GRAPHITE:PAPER,20,BORDER,true);
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);p.rightMargin=dp(host,6);filters.addView(tab,p);tab.setFocusable(true);tab.setOnClickListener(v->{kind=k;selected=null;limit=ArchiveCatalog.PAGE;render();scroll.scrollTo(0,0);});}
-        TextView raw=label(host,"Сырой реестр",13,ACCENT,true);pad(raw,10,8);raw.setMinHeight(dp(host,44));surface(raw,TINT,20,0,true);raw.setGravity(Gravity.CENTER);raw.setFocusable(true);raw.setOnClickListener(v->showRaw(null));filters.addView(raw,new LinearLayout.LayoutParams(-2,-2));
+        TextView raw=label(host,"Сырой реестр",13,ACCENT,true);pad(raw,10,8);raw.setMinHeight(dp(host,44));surface(raw,TINT,20,0,true);raw.setGravity(Gravity.CENTER);raw.setFocusable(true);raw.setOnClickListener(v->showRaw(null));filters.addView(raw,new LinearLayout.LayoutParams(-2,-2));TextView national=label(host,"Казахстан",13,ACCENT,true);pad(national,10,8);national.setMinHeight(dp(host,44));surface(national,TINT,20,0,true);national.setGravity(Gravity.CENTER);national.setOnClickListener(v->showNational(null));filters.addView(national,new LinearLayout.LayoutParams(-2,-2));
         content.removeAllViews();if(loading){state.setText("Читаю локальные справочники…");return;}
         if(!issue.isEmpty()){state.setText(issue);return;}
         ArchiveCatalog.Item item=catalog.find(kind,selected);
@@ -90,6 +91,7 @@ final class ArchivePane {
         if(shown.isEmpty())add(content,label(host,"В этой подборке пока нет совпадений.",14,MUTED,false),12);
         if(shown.size()>limit)add(content,action("Показать ещё",()->{int y=scroll.getScrollY();limit=Math.min(shown.size(),limit+ArchiveCatalog.PAGE);render();scroll.post(()->scroll.scrollTo(0,y));}),8);
     }
+    private void showNational(Bundle state){if(nationalPane!=null)return;nationalPane=new NationalRegistryPane(host,state,()->back());frame.removeAllViews();frame.addView(nationalPane.create(),new FrameLayout.LayoutParams(-1,-1));}
     private void showRaw(Bundle state){
         if(rawPane!=null)return;
         rawPane=new RawVehiclePane(host,state,()->back());
