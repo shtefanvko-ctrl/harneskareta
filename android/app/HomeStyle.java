@@ -13,13 +13,16 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 final class HomeStyle {
-    static final int BACK = 0xfffbf8f4;
+    static final int BACK = 0xfff5f5f3;
     static final int PAPER = 0xffffffff;
-    static final int INK = 0xff24201f;
-    static final int MUTED = 0xff5e5650;
-    static final int BORDER = 0xffe8ded6;
-    static final int ACCENT = 0xffb83b0a;
-    static final int TINT = 0xffffeee2;
+    static final int INK = 0xff202020;
+    static final int MUTED = 0xff626262;
+    static final int BORDER = 0xffe4e4e1;
+    static final int ACCENT = 0xffb44203;
+    static final int BRAND = 0xfffc6606;
+    static final int GRAPHITE = 0xff474747;
+    static final int SOFT = 0xffeeeeed;
+    static final int TINT = 0xfffff1e7;
     static final int GOOD = 0xff10634c;
     static final int WARNING = 0xff8b410b;
 
@@ -39,7 +42,7 @@ final class HomeStyle {
         Context c = view.getContext();
         GradientDrawable base = shape(c, fill, radius, border);
         view.setBackground(pressable ? new RippleDrawable(
-            ColorStateList.valueOf(0x22b83b0a), base, shape(c, PAPER, radius, 0)) : base);
+            ColorStateList.valueOf(0x18fc6606), base, shape(c, PAPER, radius, 0)) : base);
     }
 
     static TextView label(Context c, String text, int size, int color, boolean strong) {
@@ -66,13 +69,13 @@ final class HomeStyle {
     static LinearLayout sectionHeader(Context c, String title, String subtitle, Runnable goBack) {
         LinearLayout row = new LinearLayout(c);
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        surface(row, PAPER, 16, BORDER, false);
+        surface(row, PAPER, 20, 0, false);
         pad(row, 8, 4);
         TextView back = label(c, "‹", 30, ACCENT, true);
         back.setGravity(android.view.Gravity.CENTER);
         back.setContentDescription("Назад");
         back.setFocusable(true);
-        surface(back, TINT, 12, 0, true);
+        surface(back, SOFT, 24, 0, true);
         back.setOnClickListener(v -> goBack.run());
         row.addView(back, new LinearLayout.LayoutParams(dp(c, 48), dp(c, 48)));
         LinearLayout titles = new LinearLayout(c);
@@ -86,7 +89,7 @@ final class HomeStyle {
         return row;
     }
 
-    static final class Icon extends View {
+    static class Icon extends View {
         final String kind;
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         Icon(Context c, String kind, int color) {
@@ -123,6 +126,16 @@ final class HomeStyle {
                 case "route":
                     line(c,5,18,12,18,12,6,19,6); line(c,15,3,19,6,15,9);
                     break;
+                case "people":
+                    c.drawCircle(9,7,3,p); c.drawCircle(17,8,2.5f,p);
+                    c.drawArc(3,12,15,22,180,180,false,p); c.drawArc(13,13,22,22,200,160,false,p);
+                    break;
+                case "orders":
+                    c.drawRoundRect(5,5,19,22,2,2,p); c.drawRoundRect(9,2,15,7,1,1,p);
+                    line(c,9,11,15,11); line(c,9,15,15,15); line(c,9,19,13,19); break;
+                case "building":
+                    line(c,3,21,21,21); c.drawRoundRect(5,3,12,21,1,1,p);
+                    c.drawRoundRect(12,9,19,21,1,1,p); line(c,8,7,8,9); line(c,8,12,8,14); line(c,15,13,15,15); break;
                 case "contact":
                     c.drawRoundRect(4,4,20,20,2,2,p); c.drawCircle(12,9,2.5f,p);
                     c.drawArc(7,12,17,19,190,160,false,p);
