@@ -124,7 +124,10 @@ final class ArchivePane {
     private void renderDirectory(){
         content.removeAllViews();
         state.setText("14 офлайн-каталогов · открываются без сервера");
-        for(int i=0;i<CatalogDirectory.COUNT;i++){
+        for(int group=0;group<CatalogDirectory.GROUPS.length;group++){
+            TextView heading=label(host,CatalogDirectory.GROUPS[group],16,INK,true);
+            heading.setAccessibilityHeading(true);add(content,heading,6);
+            for(int i:CatalogDirectory.ROUTES[group]){
             final int route=i;LinearLayout row=new LinearLayout(host);row.setGravity(Gravity.CENTER_VERTICAL);pad(row,10,10);surface(row,PAPER,16,BORDER,true);
             LinearLayout badge=new LinearLayout(host);badge.setGravity(Gravity.CENTER);surface(badge,TINT,13,0,false);badge.addView(new HomeStyle.Icon(host,CatalogDirectory.ICONS[i],BRAND),new LinearLayout.LayoutParams(dp(host,24),dp(host,24)));
             row.addView(badge,new LinearLayout.LayoutParams(dp(host,40),dp(host,40)));
@@ -135,6 +138,7 @@ final class ArchivePane {
             TextView sub=label(host,summary,12,MUTED,false);sub.setMaxLines(2);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);add(copy,sub,3);
             row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));row.addView(label(host,"›",20,ACCENT,true),new LinearLayout.LayoutParams(dp(host,22),-2));
             row.setMinimumHeight(dp(host,58));row.setFocusable(true);row.setContentDescription(CatalogDirectory.TITLES[i]);row.setOnClickListener(v->selectDirectory(route));add(content,row,6);
+            }
         }
     }
     private void selectDirectory(int which){

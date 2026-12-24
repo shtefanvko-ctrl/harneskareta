@@ -5,7 +5,8 @@ final class ShellMetricsTest {
             for(float scale:new float[]{1f,1.3f,1.5f,2f}){
                 ShellMetrics s=ShellMetrics.of(width,scale);
                 if(s.tabWidth()<48||s.button!=48)throw new AssertionError("touch budget "+width);
-                if(!s.stackedHeader&&width-2*s.outer-2*s.headerPad-3*s.button<100)
+                if(width-2*s.outer-2*s.headerPad<ShellMetrics.HEADER_ACTIONS*s.button)throw new AssertionError("header action budget");
+                if(!s.stackedHeader&&width-2*s.outer-2*s.headerPad-ShellMetrics.HEADER_ACTIONS*s.button<100)
                     throw new AssertionError("logo budget");
                 if(!s.stackedHermes&&width-2*s.outer-2*s.heroPad-2*s.button-2*s.heroGap<108)
                     throw new AssertionError("Hermes budget");

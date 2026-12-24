@@ -39,7 +39,7 @@ public final class MainActivity extends Activity {
     private LinearLayout homeColumn, communityColumn;
     private ScrollView sectionScroll;
     private android.widget.FrameLayout sectionHost;
-    private static final int HOME_TAB=MainTabModel.HOME, MASTERS_TAB=MainTabModel.MASTERS, MAP_TAB=MainTabModel.MAP, COMMUNITY_TAB=MainTabModel.COMMUNITY, CONTACTS_TAB=MainTabModel.CONTACTS;
+    private static final int HOME_TAB=MainTabModel.HOME, MASTERS_TAB=MainTabModel.MASTERS, SERVICES_TAB=MainTabModel.SERVICES, COMMUNITY_TAB=MainTabModel.COMMUNITY, ACCOUNT_TAB=MainTabModel.ACCOUNT;
     private final View[] navTabs=new View[MainTabModel.COUNT];
     private int currentTab=HOME_TAB;
     private MasterPane masterPane;
@@ -47,7 +47,9 @@ public final class MainActivity extends Activity {
     private boolean shopsVisible;
     private MasterPane organizationPane;
     private CatalogPane catalogPane;
-    private ArchivePane archivePane;
+    private ArchivePane archivePane,servicesTabPane;
+    private Bundle servicesTabState;
+    private boolean mapVisible;
     private boolean archiveReturnCatalog,archiveReturnMaster,archiveReturnOrganization,archiveReturnWorld;
     private ShellMetrics metrics;
     private CityMapPane mapPane;
@@ -72,7 +74,10 @@ public final class MainActivity extends Activity {
     private static final int CAMERA = 41;
     private static final int FIRST_ACCESS=42, CITY_ACCESS=43;
     private CityLocation cityLocation;
-    private TextView cityControl;
+    private View cityControl;
+    private LinearLayout hermesBar;
+    private boolean hermesShown=true,hermesSwipe,tabSwipe;
+    private float hermesX,hermesY;
     private SharedPreferences cityPrefs(){return getPreferences(MODE_PRIVATE);}
     private LinearLayout menuContent;
     private AlertDialog menuDialog;
@@ -243,6 +248,7 @@ public final class MainActivity extends Activity {
             homeScroll=savedInstanceState.getInt("home_scroll");
             communityScroll=savedInstanceState.getInt("community_scroll");
             mapSavedState=savedInstanceState.getBundle("map_state");
+            servicesTabState=savedInstanceState.getBundle("services_tab");
             masterSavedState=savedInstanceState.getBundle("master_state");
             routeRequested=savedInstanceState.getBoolean("route_mode",true);
             int savedTab=MainTabModel.restore(savedInstanceState.getInt("main_tab",savedInstanceState.getBoolean("community_visible")?COMMUNITY_TAB:HOME_TAB));
@@ -252,6 +258,9 @@ public final class MainActivity extends Activity {
             else if(savedInstanceState.getBoolean("shops_open"))openShops();
             if(savedInstanceState.getBundle("catalog_pane")!=null)showCatalogPane("",-1,savedInstanceState.getBundle("catalog_pane"));
             if(savedInstanceState.getBundle("archive_pane")!=null)openArchive(ArchiveCatalog.SERVICES,savedInstanceState.getBundle("archive_pane"));
+            else if(savedInstanceState.getBoolean("map_open"))openMap(routeRequested);
+            else if(savedInstanceState.getBoolean("contacts_open")&&currentTab==ACCOUNT_TAB)chooseContact();
+            setHermesVisible(savedInstanceState.getBoolean("hermes_shown",true));
         }
         refresh(false);
         CatalogStore.get(this).refreshKareta(false, null);
@@ -267,7 +276,7 @@ public final class MainActivity extends Activity {
         for(int i=0;i<MainTabModel.COUNT;i++){
             final int tab=i;
             navTabs[i]=mapShortcut(MainTabModel.icon(i),MainTabModel.name(i),()->{
-                if(tab==MAP_TAB){routeRequested=true;if(mapPane!=null)mapPane.setRoute(true);}
+
                 if(tab==MASTERS_TAB&&currentTab==MASTERS_TAB&&catalogPane==null&&archivePane==null&&masterPane!=null&&masterPane.back())return;
                 showTab(tab);
             });
@@ -296,15 +305,14 @@ public final class MainActivity extends Activity {
         LinearLayout actions=new LinearLayout(this);
         actions.setGravity(Gravity.CENTER);
         actions.addView(headerIcon("person","Локальный профиль",this::localProfile),new LinearLayout.LayoutParams(dp(this,metrics.button),dp(this,48)));
+        cityControl=headerIcon("pin","Выбрать город",this::showCityChoice);
+        updateCityIcon(cityCaption());
+        actions.addView(cityControl,new LinearLayout.LayoutParams(dp(this,metrics.button),dp(this,48)));
         actions.addView(headerIcon("bell","Уведомления",this::localNotices),new LinearLayout.LayoutParams(dp(this,metrics.button),dp(this,48)));
         actions.addView(headerIcon("menu","Меню: площадки и связь",this::openMenu),new LinearLayout.LayoutParams(dp(this,metrics.button),dp(this,48)));
         masthead.addView(actions,new LinearLayout.LayoutParams(-2,-2));
         add(column,masthead,0);
-        String remembered=cityPrefs().getString("city_choice",""), rememberedRegion=cityPrefs().getString("city_region","");
-        cityControl=label(this,remembered.isEmpty()?"Выбрать город  ▾":"Город: "+remembered+(rememberedRegion.isEmpty()?"":" · "+rememberedRegion)+"  ▾",13,MUTED,true);
-        cityControl.setMinHeight(dp(this,44));cityControl.setGravity(Gravity.CENTER_VERTICAL);cityControl.setMaxLines(1);cityControl.setEllipsize(android.text.TextUtils.TruncateAt.END);pad(cityControl,12,5);cityControl.setFocusable(true);cityControl.setOnClickListener(v->showCityChoice());add(column,cityControl,2);
-
-        LinearLayout hero=new LinearLayout(this);
+        LinearLayout hero=new LinearLayout(this);hermesBar=hero;
         hero.setOrientation(metrics.stackedHermes?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
         hero.setGravity(Gravity.CENTER_VERTICAL);
         pad(hero,metrics.heroPad,6);
@@ -340,8 +348,54 @@ public final class MainActivity extends Activity {
         if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED){cityPrefs().edit().putBoolean("city_auto",true).apply();detectCity();}
         if(contactsPane!=null)contactsPane.refresh();
     }
+    private void setHermesVisible(boolean show){
+        hermesShown=show;
+        if(hermesBar!=null)hermesBar.setVisibility(show?View.VISIBLE:View.GONE);
+    }
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event){
+        int action=event.getActionMasked();
+        if(action==android.view.MotionEvent.ACTION_DOWN){
+            android.graphics.Rect bounds=new android.graphics.Rect();
+            android.view.accessibility.AccessibilityManager accessibility=(android.view.accessibility.AccessibilityManager)getSystemService(ACCESSIBILITY_SERVICE);
+            hermesSwipe=sectionHost!=null&&!mapVisible&&!(getCurrentFocus() instanceof EditText)
+                &&(accessibility==null||!accessibility.isTouchExplorationEnabled())
+                &&sectionHost.getGlobalVisibleRect(bounds)&&bounds.contains((int)event.getRawX(),(int)event.getRawY());
+            hermesX=event.getRawX();hermesY=event.getRawY();
+            tabSwipe=hermesSwipe&&worldPane==null&&archivePane==null&&catalogPane==null&&organizationPane==null&&contactsPane==null
+                &&!horizontalChild(sectionHost,(int)hermesX,(int)hermesY);
+        }else if(action==android.view.MotionEvent.ACTION_POINTER_DOWN||action==android.view.MotionEvent.ACTION_CANCEL){hermesSwipe=false;tabSwipe=false;}
+        boolean handled=super.dispatchTouchEvent(event);
+        if(action==android.view.MotionEvent.ACTION_UP){
+            float d=getResources().getDisplayMetrics().density;
+            boolean next=HermesGesture.visible(hermesShown,(event.getRawX()-hermesX)/d,(event.getRawY()-hermesY)/d,hermesSwipe&&!mapVisible);
+            int tab=MainTabModel.swipe(currentTab,(event.getRawX()-hermesX)/d,(event.getRawY()-hermesY)/d,tabSwipe&&!mapVisible);
+            hermesSwipe=false;tabSwipe=false;
+            if(tab!=currentTab)showTab(tab);else if(next!=hermesShown)setHermesVisible(next);
+        }
+        return handled;
+    }
+
+    private boolean horizontalChild(View view,int x,int y){
+        android.graphics.Rect bounds=new android.graphics.Rect();
+        if(view==null||!view.getGlobalVisibleRect(bounds)||!bounds.contains(x,y))return false;
+        if(view instanceof android.widget.HorizontalScrollView||view.canScrollHorizontally(-1)||view.canScrollHorizontally(1))return true;
+        if(view instanceof android.view.ViewGroup){android.view.ViewGroup group=(android.view.ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++)if(horizontalChild(group.getChildAt(i),x,y))return true;}
+        return false;
+    }
+
+    private String cityCaption(){
+        String city=cityPrefs().getString("city_choice",""),region=cityPrefs().getString("city_region","");
+        return city.isEmpty()?"Выбрать город":"Город: "+city+(region.isEmpty()?"":" · "+region);
+    }
+    private void updateCityIcon(String caption){
+        if(cityControl==null)return;
+        cityControl.setContentDescription(caption+". Выбрать или определить город");
+        cityControl.setTooltipText(caption);
+        cityControl.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+    }
     private void showCityChoice(){
-        new AlertDialog.Builder(this).setTitle("Ваш город · офлайн-границы OSM").setItems(new String[]{"Определить автоматически","Выбрать вручную"},(dialog,which)->{
+        new AlertDialog.Builder(this).setTitle(cityCaption()).setItems(new String[]{"Определить автоматически","Выбрать вручную"},(dialog,which)->{
             if(which==0){
                 if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED){
                     requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION},CITY_ACCESS);
@@ -353,18 +407,18 @@ public final class MainActivity extends Activity {
         new CityPicker(this,value->{
             if(value.name.isEmpty())return;
             cityLocation.cancel();cityPrefs().edit().putString("city_choice",value.name).putString("city_region",value.region).putLong("city_geoname_id",value.geonameId).putBoolean("city_auto",false).apply();
-            cityControl.setText("Город: "+value.name+(value.region.isEmpty()?"":" · "+value.region)+"  ▾");
+            updateCityIcon(cityCaption());
         }).show(cityPrefs().getString("city_choice",""));
     }
     private void detectCity(){
         if(cityControl==null||cityLocation==null||checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED)return;
-        cityControl.setText("Определяю город…  ▾");
+        updateCityIcon("Определяю город…");
         cityLocation.start(result->{
             if(!cityPrefs().getBoolean("city_auto",false))return;
             if(!result.city.isEmpty()){
-                cityPrefs().edit().putString("city_choice",result.city).putString("city_region",result.region).remove("city_geoname_id").apply();cityControl.setText("Город: "+result.city+"  ▾");
+                cityPrefs().edit().putString("city_choice",result.city).putString("city_region",result.region).remove("city_geoname_id").apply();updateCityIcon(cityCaption());
             }else{String last=cityPrefs().getString("city_choice","");
-                cityControl.setText(!result.region.isEmpty()?"Регион: "+result.region+" · уточнить город  ▾":last.isEmpty()?"Город не определён · выбрать  ▾":"Последний город: "+last+" · уточнить  ▾");}
+                updateCityIcon(!result.region.isEmpty()?"Регион: "+result.region+" · уточнить город":last.isEmpty()?"Город не определён · выбрать":"Последний город: "+last+" · уточнить");}
         });
     }
 
@@ -379,11 +433,17 @@ public final class MainActivity extends Activity {
         return cell;
     }
 
-    private void localProfile() {
-        new AlertDialog.Builder(this).setTitle("Профиль")
-            .setMessage("Локальное устройство MicroCore. Вход в аккаунт Кареты пока не подключён.")
-            .setNeutralButton("Связь с устройствами",(d,w) -> openMenu())
-            .setPositiveButton("Закрыть",null).show();
+    private void localProfile() {showTab(ACCOUNT_TAB);}
+    private View accountContent(){
+        ScrollView scroll=new ScrollView(this);LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);pad(body,16,8);scroll.addView(body);
+        TextView title=label(this,"Мой аккаунт",20,INK,true);title.setAccessibilityHeading(true);add(body,title,4);
+        add(body,label(this,"Локальный профиль. Вход в KARETA будет доступен после подключения сервера.",13,MUTED,false),8);
+        add(body,homeLink("contact","Контакты","Локальная адресная книга и согласие на сверку",this::chooseContact),5);
+        add(body,homeLink("orders","Мои заявки","Черновики и подтверждённые состояния",()->startActivity(new Intent(this,ServiceDraftActivity.class))),5);
+        add(body,homeLink("pin","Город","Выбор или автоопределение",this::showCityChoice),5);
+        add(body,homeLink("activity","Доступы приложения","Камера, контакты, геолокация, уведомления",this::showFirstAccess),5);
+        add(body,homeLink("activity","Связь и настройки","Устройства, площадки и диагностика",this::openMenu),5);
+        return scroll;
     }
 
     private void localNotices() {
@@ -395,8 +455,6 @@ public final class MainActivity extends Activity {
 
     private void renderHermes(LinearLayout column) {
         add(column,homeLink("search","Каталоги","Услуги · мастера · товары · запчасти и другие",this::openCatalogDirectory),0);
-        addReferencePromotions(column);
-        addMap(column);
         TextView heading = label(this, "Мой мир", 19, INK, true);
         heading.setAccessibilityHeading(true);
         add(column, heading, 12);
@@ -407,6 +465,8 @@ public final class MainActivity extends Activity {
         subjects.setClipChildren(false);
         subjects.setClipToPadding(false);
         add(column, subjects, 8);
+        addMap(column);
+        addReferencePromotions(column);
         add(column, homeLink("orders", "Мои заявки", "Черновик и состояние обмена",
             () -> startActivity(new Intent(this, ServiceDraftActivity.class))), 12);
         labReceipt = new LinearLayout(this);
@@ -418,7 +478,7 @@ public final class MainActivity extends Activity {
         labReceiptStatus = label(this, "", 13, MUTED, false);
         add(labReceipt, labReceiptStatus, 4);
         labReceipt.setVisibility(View.GONE);
-        add(column, labReceipt, 8);
+        add(diagnostics, labReceipt, 8);
 
     }
 
@@ -433,15 +493,17 @@ public final class MainActivity extends Activity {
 
     private void showTab(int tab){
         if(sectionHost==null||!MainTabModel.valid(tab))return;
-        boolean overlay=worldPane!=null||shopsVisible||organizationPane!=null||catalogPane!=null||archivePane!=null;
+        setHermesVisible(true);
+        boolean overlay=worldPane!=null||shopsVisible||organizationPane!=null||catalogPane!=null||archivePane!=null||mapVisible||contactsPane!=null;
         if(currentTab==tab&&!overlay)return;
-        worldPane=null;shopsVisible=false;
+        worldPane=null;shopsVisible=false;mapVisible=false;
+        if(servicesTabPane!=null){servicesTabState=servicesTabPane.saveState();servicesTabPane.close();servicesTabPane=null;}
         if(archivePane!=null){archivePane.close();archivePane=null;}
         if(organizationPane!=null){organizationPane.close();organizationPane=null;}
         if(catalogPane!=null){catalogPane.close();catalogPane=null;}
         if(currentTab==HOME_TAB&&!overlay)homeScroll=sectionScroll.getScrollY();
         else if(currentTab==COMMUNITY_TAB&&!overlay)communityScroll=sectionScroll.getScrollY();
-        else if(currentTab==CONTACTS_TAB&&contactsPane!=null){contactsPane.close();contactsPane=null;}
+        if(contactsPane!=null){contactsPane.close();contactsPane=null;}
         // The header, Hermes and bottom bar stay attached. Only this central frame changes.
         sectionHost.removeAllViews();
         currentTab=tab;
@@ -456,14 +518,12 @@ public final class MainActivity extends Activity {
         }else if(tab==MASTERS_TAB){
             if(masterPane==null){masterPane=new MasterPane(this,masterSavedState,false,()->openArchive(ArchiveCatalog.WORKSHOPS,null));content=masterPane.create();masterSavedState=null;}
             else content=masterPane.view();
-        }else if(tab==MAP_TAB){
-            if(mapPane==null){mapPane=new CityMapPane(this);content=mapPane.create(routeRequested,mapSavedState);mapSavedState=null;}
-            else {mapPane.setRoute(routeRequested);content=mapPane.view();}
+        }else if(tab==SERVICES_TAB){
+            servicesTabPane=new ArchivePane(this,ArchiveCatalog.SERVICES,servicesTabState,()->showTab(HOME_TAB));content=servicesTabPane.create();servicesTabState=null;
         }else{
-            contactsPane=new ContactsPane(this);content=contactsPane.create();
+            content=accountContent();
         }
         sectionHost.addView(content,new android.widget.FrameLayout.LayoutParams(-1,-1));
-        if(tab==CONTACTS_TAB)contactsPane.refresh();
         selectNav();
     }
 
@@ -518,23 +578,27 @@ public final class MainActivity extends Activity {
 
     @Override public void onBackPressed(){
         if(archivePane!=null){if(!archivePane.back())closeArchive();return;}
+        if(mapVisible||contactsPane!=null){showTab(currentTab);return;}
         if(catalogPane!=null){if(!catalogPane.back())showTab(currentTab);return;}
         if(worldPane!=null){if(!worldPane.back())showTab(currentTab);return;}
         if(shopsVisible){showTab(currentTab);return;}
         if(organizationPane!=null){if(!organizationPane.back())showTab(currentTab);return;}
         if(currentTab==MASTERS_TAB&&masterPane!=null&&masterPane.back())return;
+        if(currentTab==SERVICES_TAB&&servicesTabPane!=null&&servicesTabPane.back())return;
         if(MainTabModel.backToHome(currentTab))showTab(HOME_TAB);
         else super.onBackPressed();
     }
 
     @Override protected void onSaveInstanceState(Bundle state){
-        state.putInt("main_tab",currentTab);
+        state.putInt("main_tab",currentTab);state.putBoolean("hermes_shown",hermesShown);
+        state.putBoolean("map_open",mapVisible);state.putBoolean("contacts_open",contactsPane!=null);
+        if(servicesTabPane!=null)state.putBundle("services_tab",servicesTabPane.saveState());else if(servicesTabState!=null)state.putBundle("services_tab",servicesTabState);
         if(worldPane!=null){state.putString("world_category",worldPane.category);state.putString("world_object",worldPane.selected);}
         state.putBoolean("shops_open",shopsVisible);
         if(catalogPane!=null)state.putBundle("catalog_pane",catalogPane.saveState());
         if(archivePane!=null)state.putBundle("archive_pane",archivePane.saveState());
         state.putInt("community_filter",communityFilter);
-        state.putInt("home_scroll",currentTab==HOME_TAB&&worldPane==null&&!shopsVisible&&catalogPane==null&&archivePane==null?sectionScroll.getScrollY():homeScroll);
+        state.putInt("home_scroll",currentTab==HOME_TAB&&!mapVisible&&worldPane==null&&!shopsVisible&&catalogPane==null&&archivePane==null?sectionScroll.getScrollY():homeScroll);
         state.putInt("community_scroll",currentTab==COMMUNITY_TAB&&catalogPane==null&&organizationPane==null&&!shopsVisible&&archivePane==null?sectionScroll.getScrollY():communityScroll);
         state.putBoolean("route_mode",routeRequested);
         if(masterPane!=null)state.putBundle("master_state",masterPane.saveState());
@@ -546,6 +610,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy(){
         if(contactsPane!=null){contactsPane.close();contactsPane=null;}
+        if(servicesTabPane!=null){servicesTabPane.close();servicesTabPane=null;}
         if(masterPane!=null){masterPane.close();masterPane=null;}
         if(organizationPane!=null){organizationPane.close();organizationPane=null;}
         if(catalogPane!=null){catalogPane.close();catalogPane=null;}
@@ -847,7 +912,7 @@ public final class MainActivity extends Activity {
         TextView name = label(this,caption,11,GRAPHITE,false);
         name.setGravity(Gravity.CENTER);
         name.setMinLines(1);
-        name.setMaxLines(metrics.twoLineNav?2:1);
+        name.setMaxLines(metrics.twoLineNav||"Мой аккаунт".equals(caption)||"Сообщество".equals(caption)?2:1);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         add(tile,name,2);
         tile.setFocusable(true);
@@ -857,9 +922,13 @@ public final class MainActivity extends Activity {
     }
 
     private void openMap(boolean route) {
-        routeRequested=route;
-        if(mapPane!=null)mapPane.setRoute(route);
-        showTab(MAP_TAB);
+        if(currentTab!=HOME_TAB||worldPane!=null||archivePane!=null||catalogPane!=null||organizationPane!=null||contactsPane!=null)showTab(HOME_TAB);
+        if(!mapVisible)homeScroll=sectionScroll.getScrollY();
+        mapVisible=true;routeRequested=route;
+        View map;
+        if(mapPane==null){mapPane=new CityMapPane(this);map=mapPane.create(route,mapSavedState);mapSavedState=null;}
+        else {mapPane.setRoute(route);map=mapPane.view();}
+        sectionHost.removeAllViews();sectionHost.addView(map,new android.widget.FrameLayout.LayoutParams(-1,-1));
     }
 
     private void openMenu() {
@@ -876,7 +945,9 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseContact() {
-        showTab(CONTACTS_TAB);
+        if(currentTab!=ACCOUNT_TAB||mapVisible||archivePane!=null||catalogPane!=null)showTab(ACCOUNT_TAB);
+        if(contactsPane!=null)return;
+        contactsPane=new ContactsPane(this);sectionHost.removeAllViews();sectionHost.addView(contactsPane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));contactsPane.refresh();
     }
 
     private LinearLayout.LayoutParams tileParams(boolean gutter) {
@@ -913,9 +984,9 @@ public final class MainActivity extends Activity {
         }
         if(catalogPane!=null)catalogPane.close();
         if(archivePane!=null){archivePane.close();archivePane=null;}
-        worldPane=null;shopsVisible=false;
+        worldPane=null;shopsVisible=false;mapVisible=false;
         if(organizationPane!=null){organizationPane.close();organizationPane=null;}
-        if(currentTab==CONTACTS_TAB&&contactsPane!=null){contactsPane.close();contactsPane=null;}
+        if(currentTab==ACCOUNT_TAB&&contactsPane!=null){contactsPane.close();contactsPane=null;}
         catalogPane=new CatalogPane(this,query,section,state,()->showTab(currentTab),()->{Bundle a=new Bundle();a.putString("kind",ArchiveCatalog.SERVICES);a.putString("query",catalogPane.currentQuery());a.putBoolean("directory",true);openArchive(ArchiveCatalog.SERVICES,a);});
         sectionHost.removeAllViews();sectionHost.addView(catalogPane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));
     }
@@ -1135,7 +1206,7 @@ public final class MainActivity extends Activity {
         super.onStart();
         visible = true;
         if(cityPrefs().getBoolean("city_auto",false))detectCity();
-        if(currentTab==CONTACTS_TAB&&contactsPane!=null)contactsPane.refresh();
+        if(currentTab==ACCOUNT_TAB&&contactsPane!=null)contactsPane.refresh();
         // The order screen may have authenticated a new route for this same peer.
         if (trustedId != null && localId != null) {
             SharedPreferences prefs = trustPrefs();
