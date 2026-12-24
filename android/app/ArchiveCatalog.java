@@ -103,12 +103,21 @@ final class ArchiveCatalog {
         ArrayList<Item> result=new ArrayList<>();
         for(Item i:items)if(kind.equals(i.kind)&&(categoryId==null||categoryId.isEmpty()||categoryId.equals(i.categoryId))){
             String text=(i.title+" "+i.detail).toLowerCase(Locale.ROOT).replace('ё','е');
-            boolean ok=true;for(String word:q.split("\\s+"))if(!text.contains(word)){ok=false;break;}
-            if(!ok&&(OEM.equals(kind)||PRODUCTS.equals(kind))){String key=number(q);if(key.length()>=3&&number(i.title+" "+i.detail).contains(key))ok=true;}
+            boolean ok=true;for(String word:q.split("\\s+"))if(!text.contains(searchTerm(word))){ok=false;break;}
+            if(!ok&&(OEM.equals(kind)||PRODUCTS.equals(kind))&&q.matches("[a-z0-9\\s./-]+")&&q.matches(".*[0-9].*")){String key=number(q);if(key.length()>=3&&number(i.title+" "+i.detail).contains(key))ok=true;}
             if(ok)result.add(i);
         }
         return result;
     }
     Item find(String kind,String id){if(id==null)return null;for(Item i:items)if(kind.equals(i.kind)&&id.equals(i.id))return i;return null;}
+    /** Small explicit inflection map, not fuzzy provider or compatibility inference. */
+    static String searchTerm(String word){
+        switch(word){
+            case "масло":case "масла":case "масле":case "маслом":case "масел":return "масл";
+            case "фильтр":case "фильтра":case "фильтры":case "фильтров":case "фильтром":return "фильтр";
+            case "замена":case "замену":case "заменить":case "заменой":return "замен";
+            default:return word;
+        }
+    }
     private static String number(String s){return s.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");}
 }
