@@ -48,7 +48,7 @@ public final class MainActivity extends Activity {
     private MasterPane organizationPane;
     private CatalogPane catalogPane;
     private ArchivePane archivePane;
-    private boolean archiveReturnCatalog,archiveReturnMaster,archiveReturnOrganization;
+    private boolean archiveReturnCatalog,archiveReturnMaster,archiveReturnOrganization,archiveReturnWorld;
     private ShellMetrics metrics;
     private CityMapPane mapPane;
     private ContactsPane contactsPane;
@@ -425,9 +425,21 @@ public final class MainActivity extends Activity {
         if(currentTab!=HOME_TAB)showTab(HOME_TAB);
         if(worldPane==null&&!shopsVisible)homeScroll=sectionScroll.getScrollY();
         shopsVisible=false;
-        worldPane=new WorldPane(this,category,objectId,()->showTab(HOME_TAB));
+        worldPane=new WorldPane(this,category,objectId,()->showTab(HOME_TAB),this::openWorldReference);
         sectionHost.removeAllViews();
         sectionHost.addView(worldPane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));
+    }
+    private void openWorldReference(WorldRegistry.Item item){
+        // Explicit local reference lookup uses only the object title, never notes or details.
+        if(worldPane==null||item==null||!item.id.equals(worldPane.selected))return;
+        WorldReferenceRoute route=WorldReferenceRoute.forItem(item);
+        if(route==null)return;
+        Bundle state=new Bundle();state.putString("kind",route.kind);state.putString("query",route.query);
+        if(route.repair){
+            Bundle knowledge=new Bundle();knowledge.putString("query",route.query);knowledge.putBoolean("repair",true);
+            state.putBundle("knowledge",knowledge);
+        }
+        openArchive(route.kind,state);
     }
     private void openOrganizations(){
         if(organizationPane!=null)return;
@@ -442,7 +454,8 @@ public final class MainActivity extends Activity {
             if(currentTab==HOME_TAB)homeScroll=sectionScroll.getScrollY();
             if(currentTab==COMMUNITY_TAB)communityScroll=sectionScroll.getScrollY();
         }
-        worldPane=null;shopsVisible=false;
+        shopsVisible=false;
+        archiveReturnWorld=worldPane!=null;
         archiveReturnCatalog=catalogPane!=null;
         archiveReturnOrganization=organizationPane!=null;
         archiveReturnMaster=currentTab==MASTERS_TAB&&masterPane!=null&&!archiveReturnCatalog&&!archiveReturnOrganization;
@@ -451,7 +464,7 @@ public final class MainActivity extends Activity {
     }
     private void closeArchive(){
         if(archivePane==null)return;
-        View prior=archiveReturnCatalog&&catalogPane!=null?catalogPane.view():archiveReturnOrganization&&organizationPane!=null?organizationPane.view():archiveReturnMaster&&masterPane!=null?masterPane.view():null;
+        View prior=archiveReturnWorld&&worldPane!=null?worldPane.view():archiveReturnCatalog&&catalogPane!=null?catalogPane.view():archiveReturnOrganization&&organizationPane!=null?organizationPane.view():archiveReturnMaster&&masterPane!=null?masterPane.view():null;
         if(prior==null){showTab(currentTab);return;}
         archivePane.close();archivePane=null;sectionHost.removeAllViews();sectionHost.addView(prior,new android.widget.FrameLayout.LayoutParams(-1,-1));
     }

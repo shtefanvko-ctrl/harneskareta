@@ -14,13 +14,14 @@ final class WorldPane {
     final String category;
     String selected;
     private final Runnable exit;
+    private final java.util.function.Consumer<WorldRegistry.Item> reference;
     private final SharedPreferences prefs;
     private WorldRegistry registry;
     private LinearLayout content;
     private ScrollView scroll;
     private boolean invalid;
-    WorldPane(Activity a,String category,String object,Runnable exit){
-        this.host=a;this.category=WorldRegistry.validCategory(category)?category:"garage";this.selected=object;this.exit=exit;
+    WorldPane(Activity a,String category,String object,Runnable exit,java.util.function.Consumer<WorldRegistry.Item> reference){
+        this.host=a;this.category=WorldRegistry.validCategory(category)?category:"garage";this.selected=object;this.exit=exit;this.reference=reference;
         prefs=a.getSharedPreferences("private_world_v1",Activity.MODE_PRIVATE);
         try{registry=WorldRegistry.decode(prefs.getString("registry",null));}
         catch(Exception error){invalid=true;registry=WorldRegistry.empty();}
@@ -35,6 +36,7 @@ final class WorldPane {
         content=new LinearLayout(host);content.setOrientation(LinearLayout.VERTICAL);pad(content,16,8);scroll.addView(content);
         render();return scroll;
     }
+    View view(){return scroll;}
     boolean back(){if(selected==null)return false;selected=null;render();return true;}
     private TextView action(String caption,Runnable run){
         TextView t=label(host,caption,15,ACCENT,true);pad(t,14,12);t.setMinHeight(dp(host,48));surface(t,TINT,16,0,true);
@@ -58,6 +60,9 @@ final class WorldPane {
         }else{
             add(content,label(host,item.title,21,INK,true),12);if(!item.detail.isEmpty())add(content,label(host,item.detail,14,MUTED,false),6);
             add(content,action("Редактировать объект",()->editObject()),8);
+            final WorldRegistry.Item current=item;
+            if("garage".equals(category))add(content,action("Справочник автомобиля (офлайн)",()->reference.accept(current)),8);
+            else if("devices".equals(category))add(content,action("Опыт ремонтов (офлайн)",()->reference.accept(current)),8);
             add(content,label(host,"История обслуживания и ремонта",17,INK,true),16);
             add(content,action("+ Добавить запись",()->edit(true)),8);
             if(item.notes.isEmpty())add(content,label(host,"История ещё пуста.",14,MUTED,false),8);
