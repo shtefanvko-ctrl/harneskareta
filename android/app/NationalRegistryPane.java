@@ -55,13 +55,28 @@ final class NationalRegistryPane {
         }
         return file;
     }
+    private GeoCityScope.Match resolveCity(SQLiteDatabase db,String selected,String selectedRegion,long id){
+        String primary="",aliases="",region=selectedRegion;
+        if(id>0)try(Cursor c=db.rawQuery("SELECT name,alternate_names,region FROM territories WHERE geoname_id=? AND feature_class='P' AND status='reference_only'",new String[]{Long.toString(id)})){
+            if(!c.moveToFirst())return null;primary=c.getString(0);aliases=c.getString(1);region=c.getString(2);
+        }
+        List<GeoCityScope.Match> pairs=new ArrayList<>();
+        try(Cursor c=db.rawQuery("SELECT DISTINCT city,region FROM places WHERE city<>''",null)){
+            while(c.moveToNext())pairs.add(new GeoCityScope.Match(c.getString(0),c.getString(1)));
+        }
+        return GeoCityScope.resolve(selected,region,primary,aliases,pairs);
+    }
     private void load(){
         if(closed)return;int request=generation.advance(),requestedPage=page,f=filter;String q=query;boolean g=geo,e=extra,territory=NationalRegistryQuery.territories(geo,filter);state.setText("Читаю данные…");prev.setEnabled(false);next.setEnabled(false);
+        android.content.SharedPreferences prefs=host.getPreferences(Activity.MODE_PRIVATE);String selectedCity=prefs.getString("city_choice",""),selectedRegion=prefs.getString("city_region","");long selectedId=prefs.getLong("city_geoname_id",0);
+        boolean scoped=!e&&NationalRegistryQuery.localCity(g,f);
         IO.execute(()->{
             if(!generation.isCurrent(request))return;
-            ArrayList<String[]> found=new ArrayList<>();int count=0;String failure="";
+            ArrayList<String[]> found=new ArrayList<>();int count=0;String failure="",scopeLabel="";
             try{File file=checkedFile(g,e);if(!generation.isCurrent(request))return;try(SQLiteDatabase db=SQLiteDatabase.openDatabase(file.getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY)){
-                String table=territory?"territories":g?"places":"codes",where=e?NationalRegistryQuery.whereExtra(f):NationalRegistryQuery.where(g,f);String[] args=e?NationalRegistryQuery.argsExtra(f,q):NationalRegistryQuery.args(g,f,q);
+                GeoCityScope.Match city=scoped?resolveCity(db,selectedCity,selectedRegion,selectedId):null;
+                if(scoped)scopeLabel=city==null?(selectedCity.isEmpty()?"Выберите город в шапке приложения.":"Нет однозначного совпадения города в карте: "+selectedCity):city.name+(city.region.isEmpty()?"":" · "+city.region);
+                String table=territory?"territories":g?"places":"codes",where=e?NationalRegistryQuery.whereExtra(f):NationalRegistryQuery.where(g,f,city);String[] args=e?NationalRegistryQuery.argsExtra(f,q):NationalRegistryQuery.args(g,f,q,city);
                 try(Cursor c=db.rawQuery("SELECT COUNT(*) FROM "+table+" WHERE "+where,args)){if(c.moveToFirst())count=c.getInt(0);}
                 int offset=NationalRegistryQuery.page(requestedPage,count)*PAGE;
                 String[] a=Arrays.copyOf(args,args.length+2);a[args.length]=Integer.toString(PAGE);a[args.length+1]=Integer.toString(offset);
@@ -69,8 +84,8 @@ final class NationalRegistryPane {
                 String order=territory?"CASE WHEN geoname_id=1520316 THEN 0 ELSE 1 END,name,geoname_id":g?"CASE WHEN city='Усть-Каменогорск' THEN 0 ELSE 1 END,name,osm_key":"source_id,code";
                 try(Cursor c=db.rawQuery("SELECT "+select+" FROM "+table+" WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?",a)){while(c.moveToNext()){String[] row=new String[8];for(int i=0;i<8;i++)row[i]=c.isNull(i)?"":c.getString(i);found.add(row);}}
             }}catch(Exception failureCause){failure="Справочник не установлен или не прошёл проверку.";}
-            int n=count;String error=failure;
-            ui.post(()->{if(closed||!generation.isCurrent(request)||host.isDestroyed())return;total=n;page=NationalRegistryQuery.page(requestedPage,n);rows.removeAllViews();state.setText(error.isEmpty()?n+" записей · страница "+(page+1)+" / "+Math.max(1,(n+PAGE-1)/PAGE):error);
+            int n=count;String error=failure,scope=scopeLabel;
+            ui.post(()->{if(closed||!generation.isCurrent(request)||host.isDestroyed())return;total=n;page=NationalRegistryQuery.page(requestedPage,n);rows.removeAllViews();state.setText(error.isEmpty()?(scoped?scope+"\n":"")+n+" записей · страница "+(page+1)+" / "+Math.max(1,(n+PAGE-1)/PAGE):error);
                 for(String[] x:found){LinearLayout row=new LinearLayout(host);row.setOrientation(LinearLayout.VERTICAL);pad(row,12,9);surface(row,PAPER,15,BORDER,false);String title=g?x[0]:!x[0].isEmpty()?x[0]:!x[1].isEmpty()?x[1]:x[2];TextView t=label(host,title,15,INK,true);t.setMaxLines(2);t.setEllipsize(android.text.TextUtils.TruncateAt.END);add(row,t,0);String meta=territory?(x[1].equals("P")?"Населённое место":"Территория")+" · "+x[2]+" · "+(x[3].isEmpty()?"Регион не указан":x[3]):g?(x[1].equals("store")?"Магазин":x[1].equals("facility")?"Общественный объект":"Точка услуг")+" · "+x[2]+" · "+(x[3].isEmpty()?"Город не указан":x[3]):x[3]+" · "+x[4]+" · "+x[5];add(row,label(host,meta,12,MUTED,false),3);row.setOnClickListener(v->{row.setOnClickListener(null);t.setMaxLines(Integer.MAX_VALUE);if(g){add(row,label(host,x[4]+"\n"+x[5]+", "+x[6]+"\n"+x[7],12,MUTED,false),5);}else{add(row,label(host,x[1]+"\n"+x[2]+"\n"+x[6],12,MUTED,false),5);}});add(rows,row,6);}
                 if(found.isEmpty()&&error.isEmpty())add(rows,label(host,"Нет совпадений.",14,MUTED,false),10);
                 prev.setEnabled(page>0);next.setEnabled((page+1)*PAGE<total);
