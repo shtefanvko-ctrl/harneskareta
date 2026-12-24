@@ -47,6 +47,7 @@ public final class ObdActivity extends Activity {
   stop=new Button(this);stop.setText("Отменить");stop.setEnabled(false);stop.setOnClickListener(v->cancelNow());add(content,stop,3);
   status=label(this,"Выберите сопряжённый адаптер",14,INK,true);add(content,status,12);
   result=label(this,"",14,INK,false);result.setTextIsSelectable(true);pad(result,12,12);surface(result,PAPER,14,BORDER,false);add(content,result,6);
+  Button codes=new Button(this);codes.setText("Расшифровать коды OBD-II");codes.setOnClickListener(v->openReference());add(content,codes,3);
   save=new Button(this);save.setText("Сохранить отчёт в историю автомобиля");save.setEnabled(false);save.setOnClickListener(v->store());add(content,save,6);
   add(content,label(this,"История диагностик",17,INK,true),16);history=label(this,"",13,MUTED,false);add(content,history,6);
   setContentView(scroll);showHistory();
@@ -105,6 +106,16 @@ public final class ObdActivity extends Activity {
    history.setText(b.toString());
   }catch(Exception e){history.setText("История не прочитана, сохранённые записи не изменены.");}
  }
+ private void openReference(){
+  final java.util.LinkedHashSet<String> found=new java.util.LinkedHashSet<>();
+  if(report!=null&&report.status==ObdPilot.Kind.OK){
+   java.util.regex.Matcher match=java.util.regex.Pattern.compile("\\b[PBCU][0-3][0-9A-F]{3}\\b").matcher(report.details);
+   while(match.find())found.add(match.group());
+  }
+  if(found.size()>1){String[] list=found.toArray(new String[0]);new AlertDialog.Builder(this).setTitle("Выберите код").setItems(list,(d,w)->showReference(list[w])).setNegativeButton("Отмена",null).show();}
+  else showReference(found.isEmpty()?"":found.iterator().next());
+ }
+ private void showReference(String q){android.content.Intent i=new android.content.Intent(this,DtcReferenceActivity.class);i.putExtra("query",q);startActivity(i);}
  private void store(){
   if(report==null||report.status!=ObdPilot.Kind.OK||saved||validCar()==null)return;
   try{JSONArray old=readHistory();if(old.length()>=50){status.setText("История содержит 50 отчётов. Старые записи не удалены.");return;}
