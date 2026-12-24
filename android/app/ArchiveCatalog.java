@@ -8,13 +8,16 @@ final class ArchiveCatalog {
     static final int MAX_ROWS=12000, PAGE=40;
     static final String SERVICES="services",PRODUCTS="products",OEM="oem",STORES="stores",WORKSHOPS="workshops",VEHICLES="vehicles";
     static final class Item {
-        final String id,kind,title,detail,source,date,priceHistory;
+        final String id,kind,title,detail,source,date,priceHistory,categoryId,categoryTitle;
         final double lat,lon;
         Item(String id,String kind,String title,String detail,String source,String date,double lat,double lon){
             this(id,kind,title,detail,source,date,lat,lon,"");
         }
         Item(String id,String kind,String title,String detail,String source,String date,double lat,double lon,String priceHistory){
-            this.id=id;this.kind=kind;this.title=title;this.detail=detail;this.source=source;this.date=date;this.lat=lat;this.lon=lon;this.priceHistory=priceHistory;
+            this(id,kind,title,detail,source,date,lat,lon,priceHistory,"","");
+        }
+        Item(String id,String kind,String title,String detail,String source,String date,double lat,double lon,String priceHistory,String categoryId,String categoryTitle){
+            this.id=id;this.kind=kind;this.title=title;this.detail=detail;this.source=source;this.date=date;this.lat=lat;this.lon=lon;this.priceHistory=priceHistory;this.categoryId=categoryId;this.categoryTitle=categoryTitle;
         }
         boolean located(){return Double.isFinite(lat)&&Double.isFinite(lon)&&lat>=-90&&lat<=90&&lon>=-180&&lon<=180;}
     }
@@ -70,10 +73,10 @@ final class ArchiveCatalog {
     }
     private static void addCatalog(List<Item> rows,Set<String> seen,JSONArray a,Map<String,String> cats,String kind,String date)throws JSONException{
         limit(a);for(int i=0;i<a.length();i++){
-            JSONObject x=a.getJSONObject(i);String id=clean(x,"id",150),title=clean(x,"title",170),cat=cats.get(clean(x,"category",100));
+            JSONObject x=a.getJSONObject(i);String id=clean(x,"id",150),title=clean(x,"title",170),categoryId=clean(x,"category",100),cat=cats.get(categoryId);
             if(id.isEmpty()||title.isEmpty()||cat==null)throw new JSONException("Catalog identity/category");
             String detail=SERVICES.equals(kind)?cat:join(cat,clean(x,"brand",100),clean(x,"sku",100),clean(x,"oem",100));
-            add(rows,seen,new Item(id,kind,title,detail,SERVICES.equals(kind)?"KARETA.KZ — сохранённый каталог":"GlobalTuning — сохранённый каталог",date,Double.NaN,Double.NaN,clean(x,"price_history",800)));
+            add(rows,seen,new Item(id,kind,title,detail,SERVICES.equals(kind)?"KARETA.KZ — сохранённый каталог":"GlobalTuning — сохранённый каталог",date,Double.NaN,Double.NaN,clean(x,"price_history",800),categoryId,cat));
         }
     }
     private static void limit(JSONArray a)throws JSONException{if(a.length()>MAX_ROWS)throw new JSONException("Archive row limit");}
@@ -87,10 +90,18 @@ final class ArchiveCatalog {
         return s.substring(0,s.offsetByCodePoints(0,Math.min(max,s.codePointCount(0,s.length()))));
     }
     private static String join(String... values){StringBuilder b=new StringBuilder();for(String s:values)if(s!=null&&!s.isEmpty()){if(b.length()>0)b.append(" · ");b.append(s);}return b.toString();}
-    List<Item> filtered(String kind,String raw){
+    static final class Category{final String id,title;int count;Category(String id,String title){this.id=id;this.title=title;}}
+    List<Category> categories(String kind){
+        Map<String,Category> groups=new LinkedHashMap<>();for(Item i:items)if(kind.equals(i.kind)&&!i.categoryId.isEmpty()){
+            Category c=groups.get(i.categoryId);if(c==null){c=new Category(i.categoryId,i.categoryTitle);groups.put(i.categoryId,c);}c.count++;
+        }
+        List<Category> out=new ArrayList<>(groups.values());out.sort(Comparator.comparing((Category c)->c.title).thenComparing(c->c.id));return out;
+    }
+    List<Item> filtered(String kind,String raw){return filtered(kind,raw,"");}
+    List<Item> filtered(String kind,String raw,String categoryId){
         String q=CatalogSnapshot.query(raw).toLowerCase(Locale.ROOT).replace('ё','е');
         ArrayList<Item> result=new ArrayList<>();
-        for(Item i:items)if(kind.equals(i.kind)){
+        for(Item i:items)if(kind.equals(i.kind)&&(categoryId==null||categoryId.isEmpty()||categoryId.equals(i.categoryId))){
             String text=(i.title+" "+i.detail).toLowerCase(Locale.ROOT).replace('ё','е');
             boolean ok=true;for(String word:q.split("\\s+"))if(!text.contains(word)){ok=false;break;}
             if(!ok&&(OEM.equals(kind)||PRODUCTS.equals(kind))){String key=number(q);if(key.length()>=3&&number(i.title+" "+i.detail).contains(key))ok=true;}
