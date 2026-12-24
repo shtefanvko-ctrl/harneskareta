@@ -30,6 +30,13 @@ test -x "$sdkmanager" && test -x "$avdmanager"
 test -e /dev/kvm || { echo "KVM unavailable on this hosted runner";exit 2; }
 # Runner-only access; don't change owner devices or use any production credentials.
 sudo chmod a+rw /dev/kvm
+# Runner 51652727317 showed QEMU loader exit 127: libpulse.so.0 is absent.
+# Even -no-audio does not remove this dynamic ELF dependency.
+if ! ldconfig -p | grep -F 'libpulse.so.0' >/dev/null; then
+  sudo apt-get update
+  sudo apt-get install -y --no-install-recommends libpulse0
+fi
+ldconfig -p | grep -F 'libpulse.so.0' 
 "$sdkmanager" --install 'platform-tools' 'build-tools;35.0.0' 'emulator' 'system-images;android-35;default;x86_64'
 echo no | "$avdmanager" create avd --force -n "$avd" -k 'system-images;android-35;default;x86_64'
 "$emulator" -version
