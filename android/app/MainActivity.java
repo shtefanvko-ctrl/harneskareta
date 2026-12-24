@@ -46,6 +46,7 @@ public final class MainActivity extends Activity {
     private WorldPane worldPane;
     private boolean shopsVisible;
     private MasterPane organizationPane;
+    private CatalogPane catalogPane;
     private ShellMetrics metrics;
     private CityMapPane mapPane;
     private ContactsPane contactsPane;
@@ -241,6 +242,7 @@ public final class MainActivity extends Activity {
             else sectionScroll.post(()->sectionScroll.scrollTo(0,homeScroll));
             if(savedInstanceState.getString("world_category")!=null)openWorld(savedInstanceState.getString("world_category"),savedInstanceState.getString("world_object"));
             else if(savedInstanceState.getBoolean("shops_open"))openShops();
+            if(savedInstanceState.getBundle("catalog_pane")!=null)showCatalogPane("",-1,savedInstanceState.getBundle("catalog_pane"));
         }
         refresh(false);
         CatalogStore.get(this).refreshKareta(false, null);
@@ -264,7 +266,7 @@ public final class MainActivity extends Activity {
             final int tab=i;
             navTabs[i]=mapShortcut(MainTabModel.icon(i),MainTabModel.name(i),()->{
                 if(tab==MAP_TAB){routeRequested=true;if(mapPane!=null)mapPane.setRoute(true);}
-                if(tab==MASTERS_TAB&&currentTab==MASTERS_TAB&&masterPane!=null&&masterPane.back())return;
+                if(tab==MASTERS_TAB&&currentTab==MASTERS_TAB&&catalogPane==null&&masterPane!=null&&masterPane.back())return;
                 showTab(tab);
             });
             bar.addView(navTabs[i],tileParams(false));
@@ -308,7 +310,7 @@ public final class MainActivity extends Activity {
         shortcuts.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams chatSize=new LinearLayout.LayoutParams(dp(this,48),dp(this,48));
         chatSize.leftMargin=dp(this,metrics.heroGap);
-        shortcuts.addView(heroShortcut("chat","Чаты",()->openCatalogSearch(true)),chatSize);
+        shortcuts.addView(heroShortcut("chat","Чаты",()->new AlertDialog.Builder(this).setTitle("Чаты Гермеса").setMessage("Живой диалог пока не подключён. Поиск по каталогу доступен в общей строке Гермеса.").setNeutralButton("Поиск",(d,w)->showCatalogPane("",-1,null)).setPositiveButton("Закрыть",null).show()),chatSize);
         LinearLayout.LayoutParams qrSize=new LinearLayout.LayoutParams(dp(this,48),dp(this,48));
         qrSize.leftMargin=dp(this,metrics.heroGap);
         shortcuts.addView(heroShortcut("qr","Сканировать QR",this::startScan),qrSize);
@@ -382,10 +384,11 @@ public final class MainActivity extends Activity {
 
     private void showTab(int tab){
         if(sectionHost==null||!MainTabModel.valid(tab))return;
-        boolean overlay=worldPane!=null||shopsVisible||organizationPane!=null;
+        boolean overlay=worldPane!=null||shopsVisible||organizationPane!=null||catalogPane!=null;
         if(currentTab==tab&&!overlay)return;
         worldPane=null;shopsVisible=false;
         if(organizationPane!=null){organizationPane.close();organizationPane=null;}
+        if(catalogPane!=null){catalogPane.close();catalogPane=null;}
         if(currentTab==HOME_TAB&&!overlay)homeScroll=sectionScroll.getScrollY();
         else if(currentTab==COMMUNITY_TAB&&!overlay)communityScroll=sectionScroll.getScrollY();
         else if(currentTab==CONTACTS_TAB&&contactsPane!=null){contactsPane.close();contactsPane=null;}
@@ -442,6 +445,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed(){
+        if(catalogPane!=null){if(!catalogPane.back())showTab(currentTab);return;}
         if(worldPane!=null){if(!worldPane.back())showTab(currentTab);return;}
         if(shopsVisible){showTab(currentTab);return;}
         if(organizationPane!=null){if(!organizationPane.back())showTab(currentTab);return;}
@@ -454,9 +458,10 @@ public final class MainActivity extends Activity {
         state.putInt("main_tab",currentTab);
         if(worldPane!=null){state.putString("world_category",worldPane.category);state.putString("world_object",worldPane.selected);}
         state.putBoolean("shops_open",shopsVisible);
+        if(catalogPane!=null)state.putBundle("catalog_pane",catalogPane.saveState());
         state.putInt("community_filter",communityFilter);
-        state.putInt("home_scroll",currentTab==HOME_TAB&&worldPane==null&&!shopsVisible?sectionScroll.getScrollY():homeScroll);
-        state.putInt("community_scroll",currentTab==COMMUNITY_TAB?sectionScroll.getScrollY():communityScroll);
+        state.putInt("home_scroll",currentTab==HOME_TAB&&worldPane==null&&!shopsVisible&&catalogPane==null?sectionScroll.getScrollY():homeScroll);
+        state.putInt("community_scroll",currentTab==COMMUNITY_TAB&&catalogPane==null&&organizationPane==null&&!shopsVisible?sectionScroll.getScrollY():communityScroll);
         state.putBoolean("route_mode",routeRequested);
         if(masterPane!=null)state.putBundle("master_state",masterPane.saveState());
         else if(masterSavedState!=null)state.putBundle("master_state",masterSavedState);
@@ -469,6 +474,7 @@ public final class MainActivity extends Activity {
         if(contactsPane!=null){contactsPane.close();contactsPane=null;}
         if(masterPane!=null){masterPane.close();masterPane=null;}
         if(organizationPane!=null){organizationPane.close();organizationPane=null;}
+        if(catalogPane!=null){catalogPane.close();catalogPane=null;}
         super.onDestroy();
     }
 
@@ -606,7 +612,7 @@ public final class MainActivity extends Activity {
         row.addView(text, lp);
         row.setContentDescription(caption);
         row.setFocusable(true);
-        row.setOnClickListener(v -> openCatalogSearch(chat));
+        row.setOnClickListener(v -> showCatalogPane("",-1,null));
         return row;
     }
 
@@ -825,23 +831,17 @@ public final class MainActivity extends Activity {
         return tile;
     }
 
-    private void openCatalogSearch(boolean chat) {
-        EditText query = field(chat ? "Например: диагностика авто" : "Услуга, мастер, город", 120);
-        LinearLayout holder = new LinearLayout(this);
-        pad(holder, 20, 4);
-        holder.addView(query, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(this)
-            .setTitle(chat ? "Карета · Поиск" : "Найти в Карете")
-            .setMessage(chat ? "Пока Карета ищет по сохранённым карточкам. ИИ-чат ещё не подключён." : null)
-            .setView(holder)
-            .setNegativeButton("Отмена", null)
-            .setPositiveButton("Найти", (dialog, which) -> openCatalog(query.getText().toString(), -1))
-            .show();
-    }
-
-    private void openCatalog(String query, int section) {
-        startActivity(new Intent(this, CatalogActivity.class).putExtra("catalog_query", query)
-            .putExtra("catalog_section", section));
+    private void showCatalogPane(String query,int section,Bundle state){
+        if(worldPane==null&&!shopsVisible&&organizationPane==null&&catalogPane==null){
+            if(currentTab==HOME_TAB)homeScroll=sectionScroll.getScrollY();
+            if(currentTab==COMMUNITY_TAB)communityScroll=sectionScroll.getScrollY();
+        }
+        if(catalogPane!=null)catalogPane.close();
+        worldPane=null;shopsVisible=false;
+        if(organizationPane!=null){organizationPane.close();organizationPane=null;}
+        if(currentTab==CONTACTS_TAB&&contactsPane!=null){contactsPane.close();contactsPane=null;}
+        catalogPane=new CatalogPane(this,query,section,state,()->showTab(currentTab));
+        sectionHost.removeAllViews();sectionHost.addView(catalogPane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));
     }
 
     private void expandDiagnostics(boolean expanded) {
