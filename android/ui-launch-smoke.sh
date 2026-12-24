@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# UI-only x86 Android emulator smoke: same Java DEX/resources, no ARM JNI or private data.
+# Not a hardware, full APK, Bluetooth or release-signing test.
+set -euo pipefail
+apk="$(realpath "${1:?CI android artifact APK}")"
+sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+: "${sdk:?Android SDK required}"
+smoke="$(mktemp -d "${RUNNER_TEMP:-/tmp}/kareta-ui.XXXXXX")"
+adb="$sdk/platform-tools/adb"
+emulator="$sdk/emulator/emulator"
+tools="$sdk/build-tools/35.0.0"
+avd=karetaUiSmoke
+# Keep SDK manager and emulator on the same explicit runner-local AVD directory.
+export ANDROID_USER_HOME="$smoke/android-home"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+emu_pid=
+cleanup(){
+  status=$?
+  if [[ "$status" != 0 ]]; then
+    echo "UI smoke failed (exit $status); emulator diagnostics follow."
+    if [[ -f "$smoke/emulator.log" ]]; then tail -200 "$smoke/emulator.log"; fi
+    timeout 10 "$adb" devices -l || true
+    if [[ -f "$smoke/runtime.txt" ]]; then cat "$smoke/runtime.txt"; else timeout 15 "$adb" -s emulator-5554 logcat -d -s AndroidRuntime:E || true; fi
+  fi
+  if [[ -n "$emu_pid" ]]; then timeout 10 "$adb" -s emulator-5554 emu kill >/dev/null 2>&1 || true; kill "$emu_pid" 2>/dev/null || true; fi
+}
+trap cleanup EXIT
+trap 'echo "Failed command at line $LINENO: $BASH_COMMAND"' ERR
+sdkmanager="$(command -v sdkmanager || true)"
+avdmanager="$(command -v avdmanager || true)"
+if [[ -z "$sdkmanager" ]]; then sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager";fi
+if [[ -z "$avdmanager" ]]; then avdmanager="$sdk/cmdline-tools/latest/bin/avdmanager";fi
+test -x "$sdkmanager" && test -x "$avdmanager"
+test -e /dev/kvm || { echo "KVM unavailable on this hosted runner";exit 2; }
+# Runner-only access; don't change owner devices or use any production credentials.
+sudo chmod a+rw /dev/kvm
+# Runner 51652727317 showed QEMU loader exit 127: libpulse.so.0 is absent.
+# Even -no-audio does not remove this dynamic ELF dependency.
+if ! ldconfig -p | grep -F 'libpulse.so.0' >/dev/null; then
+  sudo apt-get update
+  sudo apt-get install -y --no-install-recommends libpulse0
+fi
+ldconfig -p | grep -F 'libpulse.so.0' 
+"$sdkmanager" --install 'platform-tools' 'build-tools;35.0.0' 'emulator' 'system-images;android-35;default;x86_64'
+echo no | "$avdmanager" create avd --force -n "$avd" -k 'system-images;android-35;default;x86_64' -p "$ANDROID_AVD_HOME/$avd.avd"
+echo "AVD manager sees:"
+"$avdmanager" list avd
+echo "Explicit AVD data directory:"
+ls -la "$ANDROID_AVD_HOME"
+"$emulator" -version
+"$emulator" -accel-check
+"$adb" start-server
+export ANDROID_SERIAL=emulator-5554
+echo "Emulator sees:"
+"$emulator" -list-avds | tee "$smoke/avd-list.txt"
+if ! grep -Fx "$avd" "$smoke/avd-list.txt"; then
+    echo "AVD not visible under ANDROID_AVD_HOME=$ANDROID_AVD_HOME"
+    exit 3
+fi
+python3 - "$apk" "$smoke/ui-unsigned.apk" <<'PY'
+import sys,zipfile
+with zipfile.ZipFile(sys.argv[1]) as src,zipfile.ZipFile(sys.argv[2],'w') as out:
+ for info in src.infolist():
+  if info.filename.startswith(('lib/','META-INF/')):continue
+  out.writestr(info,src.read(info))
+ assert 'classes.dex' in out.namelist() and 'AndroidManifest.xml' in out.namelist()
+PY
+"$tools/zipalign" -f 4 "$smoke/ui-unsigned.apk" "$smoke/ui-aligned.apk"
+keytool -genkeypair -keystore "$smoke/smoke.p12" -storetype PKCS12 -storepass android -keypass android -alias ui-smoke -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=KARETA UI CI only'
+"$tools/apksigner" sign --ks "$smoke/smoke.p12" --ks-pass pass:android --out "$smoke/ui-test.apk" "$smoke/ui-aligned.apk"
+"$tools/apksigner" verify "$smoke/ui-test.apk"
+"$emulator" -avd "$avd" -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader -feature -Vulkan -accel on -verbose >"$smoke/emulator.log" 2>&1 &
+emu_pid=$!
+# A dead emulator must fail immediately, not silently wait for ADB.
+deadline=$((SECONDS+300))
+until [[ "$(timeout 8 "$adb" get-state 2>/dev/null || true)" == device ]]; do
+  kill -0 "$emu_pid" 2>/dev/null || { echo "Emulator exited before ADB"; wait "$emu_pid" || true; exit 2; }
+  (( SECONDS < deadline )) || { echo "ADB device timeout"; exit 124; }
+  sleep 3
+done
+deadline=$((SECONDS+300))
+until [[ "$(timeout 8 "$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d "\r" || true)" == 1 ]]; do
+  kill -0 "$emu_pid" 2>/dev/null || { echo "Emulator exited before boot completed"; exit 2; }
+  (( SECONDS < deadline )) || { echo "Android boot timeout"; exit 124; }
+  sleep 3
+done
+"$adb" shell input keyevent 82
+"$adb" shell svc wifi disable
+"$adb" shell svc data disable
+"$adb" install "$smoke/ui-test.apk"
+"$adb" logcat -c
+"$adb" shell am start -W -n org.microcore.genesis.lab/.MainActivity | tee "$smoke/start.txt"
+sleep 5
+"$adb" shell pidof org.microcore.genesis.lab
+"$adb" shell dumpsys activity activities > "$smoke/activity.txt"
+grep -E 'topResumedActivity|mResumedActivity' "$smoke/activity.txt" | grep -F 'org.microcore.genesis.lab/.MainActivity'
+"$adb" logcat -d -s AndroidRuntime:E >"$smoke/runtime.txt"
+if grep -q 'Process: org.microcore.genesis.lab' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
+"$adb" shell uiautomator dump /sdcard/kareta-ui.xml >/dev/null
+"$adb" pull /sdcard/kareta-ui.xml "$smoke/ui.xml" >/dev/null
+grep -Eiq 'карета|kareta|гермес|каталоги|мой мир|разрешен|первый запуск' "$smoke/ui.xml"
+echo 'Android UI-only x86 cold launch PASS; physical ARM device and JNI excluded.'
