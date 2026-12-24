@@ -222,7 +222,7 @@ public final class MainActivity extends Activity {
         CatalogStore.get(this).refreshKareta(false, null);
         if (!getPreferences(MODE_PRIVATE).getBoolean("access_explained", false)) {
             AlertDialog explanation = new AlertDialog.Builder(this).setTitle("Доступы Кареты")
-                .setMessage("Камеру Android предложит разрешить при сканировании QR. Для списка «Контакты» Android запросит разрешение при открытии. Номера не отправляются. Геолокация для карты не нужна.")
+                .setMessage("Камеру Android предложит разрешить при сканировании QR. Для списка «Контакты» Android запросит разрешение при открытии. Сверка с KARETA.KZ требует отдельного согласия. Сейчас контакты не отправляются. Геолокация для карты не нужна.")
                 .setPositiveButton("Понятно", null).create();
             explanation.setOnDismissListener(dialog ->
                 getPreferences(MODE_PRIVATE).edit().putBoolean("access_explained", true).apply());
