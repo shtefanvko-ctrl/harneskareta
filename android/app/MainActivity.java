@@ -45,7 +45,7 @@ public final class MainActivity extends Activity {
     private MasterPane masterPane;
     private CityMapPane mapPane;
     private ContactsPane contactsPane;
-    private Bundle mapSavedState;
+    private Bundle mapSavedState, masterSavedState;
     private boolean routeRequested=true;
     private int homeScroll, communityScroll;
     private int communityFilter;
@@ -226,6 +226,7 @@ public final class MainActivity extends Activity {
             homeScroll=savedInstanceState.getInt("home_scroll");
             communityScroll=savedInstanceState.getInt("community_scroll");
             mapSavedState=savedInstanceState.getBundle("map_state");
+            masterSavedState=savedInstanceState.getBundle("master_state");
             routeRequested=savedInstanceState.getBoolean("route_mode",true);
             int savedTab=MainTabModel.restore(savedInstanceState.getInt("main_tab",savedInstanceState.getBoolean("community_visible")?COMMUNITY_TAB:HOME_TAB));
             if(savedTab!=HOME_TAB){int restoredHome=homeScroll;showTab(savedTab);homeScroll=restoredHome;}
@@ -253,6 +254,7 @@ public final class MainActivity extends Activity {
             final int tab=i;
             navTabs[i]=mapShortcut(MainTabModel.icon(i),MainTabModel.name(i),()->{
                 if(tab==MAP_TAB){routeRequested=true;if(mapPane!=null)mapPane.setRoute(true);}
+                if(tab==MASTERS_TAB&&currentTab==MASTERS_TAB&&masterPane!=null&&masterPane.back())return;
                 showTab(tab);
             });
             bar.addView(navTabs[i],tileParams(false));
@@ -405,7 +407,7 @@ public final class MainActivity extends Activity {
             final int y=tab==HOME_TAB?homeScroll:communityScroll;
             sectionScroll.post(()->{if(currentTab==tab)sectionScroll.scrollTo(0,y);});
         }else if(tab==MASTERS_TAB){
-            if(masterPane==null){masterPane=new MasterPane(this);content=masterPane.create();}
+            if(masterPane==null){masterPane=new MasterPane(this,masterSavedState);content=masterPane.create();masterSavedState=null;}
             else content=masterPane.view();
         }else if(tab==MAP_TAB){
             if(mapPane==null){mapPane=new CityMapPane(this);content=mapPane.create(routeRequested,mapSavedState);mapSavedState=null;}
@@ -419,6 +421,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed(){
+        if(currentTab==MASTERS_TAB&&masterPane!=null&&masterPane.back())return;
         if(MainTabModel.backToHome(currentTab))showTab(HOME_TAB);
         else super.onBackPressed();
     }
@@ -429,6 +432,8 @@ public final class MainActivity extends Activity {
         state.putInt("home_scroll",currentTab==HOME_TAB?sectionScroll.getScrollY():homeScroll);
         state.putInt("community_scroll",currentTab==COMMUNITY_TAB?sectionScroll.getScrollY():communityScroll);
         state.putBoolean("route_mode",routeRequested);
+        if(masterPane!=null)state.putBundle("master_state",masterPane.saveState());
+        else if(masterSavedState!=null)state.putBundle("master_state",masterSavedState);
         if(mapPane!=null){ Bundle m=new Bundle();mapPane.saveState(m);state.putBundle("map_state",m);}
         else if(mapSavedState!=null)state.putBundle("map_state",mapSavedState);
         super.onSaveInstanceState(state);
