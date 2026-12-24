@@ -142,7 +142,7 @@ final class CatalogPane {
         updateSize.leftMargin = dp(host, 8);
         snapshot.addView(refresh, updateSize);
         add(body, snapshot, 8);
-        add(body,action("Офлайн-справочник услуг",archiveAction),4);
+        add(body,action("Офлайн-поиск по базам",archiveAction),4);
         scroll = new ScrollView(host);
         cards = new LinearLayout(host);
         cards.setOrientation(LinearLayout.VERTICAL);
