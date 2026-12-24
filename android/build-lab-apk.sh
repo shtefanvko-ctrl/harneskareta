@@ -131,7 +131,7 @@ if [[ -n ${MICROCORE_REFERENCE_ART_DIR:-} ]]; then
     res+=(-R "$work/reference.zip")
 fi
 "$tools/aapt2" link -I "$android" --manifest "$manifest" -o "$work/raw.apk" "${res[@]}"
-(cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt assets/osk-overview.png)
+(cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt assets/osk-overview.png assets/pires-obd-java-api-LICENSE.txt assets/Tomiwa-obd-LICENSE.txt assets/Tomiwa-obd-NOTICE.txt)
 "$tools/zipalign" -f -P 16 4 "$work/raw.apk" "$work/aligned.apk"
 
 # Explicitly lab-only signing key. Keep this file to update an installed lab APK
