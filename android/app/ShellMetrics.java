@@ -2,6 +2,7 @@ package org.microcore.genesis.lab;
 
 /** Width budget for one shared shell. Values are dp except the font scale. */
 final class ShellMetrics {
+    static final int HEADER_ACTIONS=4;
     final int width,outer,headerPad,button,heroPad,heroGap,navMargin,navPad;
     final boolean stackedHeader,stackedHermes,twoLineNav;
     private ShellMetrics(int width,float fontScale){
@@ -14,7 +15,7 @@ final class ShellMetrics {
         heroGap=this.width<360?4:8;
         navMargin=this.width<280?0:this.width<360?6:12;
         navPad=this.width<280?0:4;
-        int logoBudget=this.width-2*outer-2*headerPad-3*button;
+        int logoBudget=this.width-2*outer-2*headerPad-HEADER_ACTIONS*button;
         stackedHeader=logoBudget<100;
         int promptBudget=this.width-2*outer-2*heroPad-2*button-2*heroGap;
         stackedHermes=promptBudget<108||(scale>=1.5f&&promptBudget<220);
