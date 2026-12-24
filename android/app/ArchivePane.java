@@ -18,11 +18,11 @@ final class ArchivePane {
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
     private static final String[] KINDS=CatalogDirectory.BASIC;
     private static final String[] LABELS={"Услуги","Товары","OEM","Магазины","Мастерские","Автомобили"};
-    private final Activity host;private final Runnable exit;
+    private final Activity host;private final Runnable exit;private final java.util.function.Consumer<String> online;
     private final Bundle restored;
     private String kind,query="",selected,categoryId="";
     private int limit=ArchiveCatalog.PAGE;
-    private boolean closed,loading=true,directory,directoryParent,contextReturn;
+    private boolean closed,loading=true,directory,directoryParent,contextReturn,unified,unifiedReturn;
     private String issue="";
     private ArchiveCatalog catalog=ArchiveCatalog.empty();
     private LinearLayout root,content,filters;
@@ -38,19 +38,20 @@ final class ArchivePane {
     private EpaRegistryPane epaPane;
     private TsbRegistryPane tsbPane;
     private TextView state,categoryButton,moreReference;
-    ArchivePane(Activity host,String kind,Bundle state,Runnable exit){this.host=host;this.kind=valid(kind)?kind:ArchiveCatalog.SERVICES;this.restored=state;this.exit=exit;}
+    ArchivePane(Activity host,String kind,Bundle state,Runnable exit){this(host,kind,state,exit,null);}
+    ArchivePane(Activity host,String kind,Bundle state,Runnable exit,java.util.function.Consumer<String> online){this.host=host;this.kind=valid(kind)?kind:ArchiveCatalog.SERVICES;this.restored=state;this.exit=exit;this.online=online;}
     private static boolean valid(String s){return Arrays.asList(KINDS).contains(s);}
     View view(){return frame;}
     void close(){closed=true;if(tsbPane!=null)tsbPane.close();if(rawPane!=null)rawPane.close();if(nationalPane!=null)nationalPane.close();if(pricePane!=null)pricePane.close();if(productPane!=null)productPane.close();if(knowledgePane!=null)knowledgePane.close();if(recallPane!=null)recallPane.close();if(epaPane!=null)epaPane.close();}
-    boolean back(){if(tsbPane!=null){if(tsbPane.back())return true;String last=tsbPane.save().getString("query");tsbPane.close();tsbPane=null;restoreSearch(last);returnRoot();return true;}if(epaPane!=null){String last=epaPane.save().getString("query");epaPane.close();epaPane=null;restoreSearch(last);returnRoot();return true;}if(recallPane!=null){String last=recallPane.save().getString("query");recallPane.close();recallPane=null;restoreSearch(last);returnRoot();return true;}if(knowledgePane!=null){String last=knowledgePane.save().getString("query");knowledgePane.close();knowledgePane=null;restoreSearch(last);returnRoot();return true;}if(productPane!=null){String last=productPane.save().getString("query");productPane.close();productPane=null;restoreSearch(last);returnRoot();return true;}if(pricePane!=null){String last=pricePane.save().getString("query");pricePane.close();pricePane=null;restoreSearch(last);returnRoot();return true;}if(nationalPane!=null){String last=nationalPane.save().getString("query");nationalPane.close();nationalPane=null;restoreSearch(last);returnRoot();return true;}if(rawPane!=null){String last=rawPane.save().getString("query");rawPane.close();rawPane=null;restoreSearch(last);returnRoot();return true;}if(selected!=null){selected=null;render();return true;}if(!directory&&directoryParent){showSources();return true;}return false;}
-    Bundle saveState(){Bundle b=new Bundle();b.putBoolean("directory",directory);b.putBoolean("directory_parent",directoryParent);b.putBoolean("context_return",contextReturn);b.putString("category_id",categoryId);b.putString("kind",kind);b.putString("query",query);b.putString("selected",selected);b.putInt("limit",limit);b.putInt("scroll",scroll==null?0:scroll.getScrollY());if(rawPane!=null)b.putBundle("raw",rawPane.save());if(nationalPane!=null)b.putBundle("national",nationalPane.save());if(pricePane!=null)b.putBundle("prices",pricePane.save());if(productPane!=null)b.putBundle("products",productPane.save());if(knowledgePane!=null)b.putBundle("knowledge",knowledgePane.save());if(recallPane!=null)b.putBundle("recall",recallPane.save());if(epaPane!=null)b.putBundle("epa",epaPane.save());if(tsbPane!=null)b.putBundle("tsb",tsbPane.save());return b;}
+    boolean back(){if(tsbPane!=null){if(tsbPane.back())return true;String last=tsbPane.save().getString("query");tsbPane.close();tsbPane=null;restoreSearch(last);returnRoot();return true;}if(epaPane!=null){String last=epaPane.save().getString("query");epaPane.close();epaPane=null;restoreSearch(last);returnRoot();return true;}if(recallPane!=null){String last=recallPane.save().getString("query");recallPane.close();recallPane=null;restoreSearch(last);returnRoot();return true;}if(knowledgePane!=null){String last=knowledgePane.save().getString("query");knowledgePane.close();knowledgePane=null;restoreSearch(last);returnRoot();return true;}if(productPane!=null){String last=productPane.save().getString("query");productPane.close();productPane=null;restoreSearch(last);returnRoot();return true;}if(pricePane!=null){String last=pricePane.save().getString("query");pricePane.close();pricePane=null;restoreSearch(last);returnRoot();return true;}if(nationalPane!=null){String last=nationalPane.save().getString("query");nationalPane.close();nationalPane=null;restoreSearch(last);returnRoot();return true;}if(rawPane!=null){String last=rawPane.save().getString("query");rawPane.close();rawPane=null;restoreSearch(last);returnRoot();return true;}if(selected!=null){selected=null;render();return true;}if(!directory&&directoryParent){showSources();return true;}if(unifiedReturn){unifiedReturn=false;unified=true;directory=false;directoryParent=false;selected=null;categoryId="";render();return true;}return false;}
+    Bundle saveState(){Bundle b=new Bundle();b.putBoolean("directory",directory);b.putBoolean("unified",unified);b.putBoolean("unified_return",unifiedReturn);b.putBoolean("directory_parent",directoryParent);b.putBoolean("context_return",contextReturn);b.putString("category_id",categoryId);b.putString("kind",kind);b.putString("query",query);b.putString("selected",selected);b.putInt("limit",limit);b.putInt("scroll",scroll==null?0:scroll.getScrollY());if(rawPane!=null)b.putBundle("raw",rawPane.save());if(nationalPane!=null)b.putBundle("national",nationalPane.save());if(pricePane!=null)b.putBundle("prices",pricePane.save());if(productPane!=null)b.putBundle("products",productPane.save());if(knowledgePane!=null)b.putBundle("knowledge",knowledgePane.save());if(recallPane!=null)b.putBundle("recall",recallPane.save());if(epaPane!=null)b.putBundle("epa",epaPane.save());if(tsbPane!=null)b.putBundle("tsb",tsbPane.save());return b;}
     View create(){
-        if(restored!=null){directory=restored.getBoolean("directory");directoryParent=restored.getBoolean("directory_parent");contextReturn=restored.getBoolean("context_return");categoryId=restored.getString("category_id","");String k=restored.getString("kind");if(valid(k))kind=k;query=CatalogSnapshot.query(restored.getString("query"));selected=restored.getString("selected");limit=Math.max(ArchiveCatalog.PAGE,Math.min(2000,restored.getInt("limit",ArchiveCatalog.PAGE)));}
+        if(restored!=null){directory=restored.getBoolean("directory");unified=restored.getBoolean("unified");unifiedReturn=restored.getBoolean("unified_return");directoryParent=restored.getBoolean("directory_parent");contextReturn=restored.getBoolean("context_return");categoryId=restored.getString("category_id","");String k=restored.getString("kind");if(valid(k))kind=k;query=CatalogSnapshot.query(restored.getString("query"));selected=restored.getString("selected");limit=Math.max(ArchiveCatalog.PAGE,Math.min(2000,restored.getInt("limit",ArchiveCatalog.PAGE)));}
         frame=new FrameLayout(host);root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,7);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
         add(root,sectionHeader(host,"Каталоги","Архив и открытые данные",()->{if(!back())exit.run();}),0);
         filters=new LinearLayout(host);filters.setGravity(Gravity.CENTER_VERTICAL);
         HorizontalScrollView tabs=new HorizontalScrollView(host);tabs.setHorizontalScrollBarEnabled(false);tabs.setFillViewport(true);tabs.addView(filters);add(root,tabs,6);
-        input=new EditText(host);input.setSingleLine(true);input.setTextSize(14);input.setTextColor(INK);input.setHint("Поиск в выбранном источнике");input.setHintTextColor(MUTED);input.setText(query);
+        input=new EditText(host);input.setSingleLine(true);input.setTextSize(14);input.setTextColor(INK);input.setHint(unified?"Что нужно найти?":"Поиск в выбранном источнике");input.setHintTextColor(MUTED);input.setText(query);
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(120)});input.setMinHeight(dp(host,48));pad(input,12,7);surface(input,PAPER,20,BORDER,false);add(root,input,6);
         categoryButton=action("Все категории",this::showCategories);add(root,categoryButton,4);
         moreReference=action("Дополнительный справочник",this::openContextReference);add(root,moreReference,4);
@@ -81,7 +82,7 @@ final class ArchivePane {
         filters.removeAllViews();
         input.setVisibility(directory?View.GONE:View.VISIBLE);
         filters.setVisibility(directory?View.GONE:View.VISIBLE);
-        boolean group=!directory&&(ArchiveCatalog.SERVICES.equals(kind)||ArchiveCatalog.PRODUCTS.equals(kind));
+        boolean group=!directory&&!unified&&(ArchiveCatalog.SERVICES.equals(kind)||ArchiveCatalog.PRODUCTS.equals(kind));
         categoryButton.setVisibility(group?View.VISIBLE:View.GONE);categoryButton.setEnabled(!loading&&issue.isEmpty());moreReference.setVisibility(group?View.VISIBLE:View.GONE);
         if(group){
             String caption="Все категории";for(ArchiveCatalog.Category c:catalog.categories(kind))if(c.id.equals(categoryId))caption=c.title;
@@ -89,6 +90,8 @@ final class ArchivePane {
             moreReference.setText(ArchiveCatalog.SERVICES.equals(kind)?"Все виды услуг · классификатор":"Товарный реестр · Казахстан и мир");
         }
         if(directory){renderDirectory();return;}
+        input.setHint(unified?"Что нужно найти?":"Поиск в выбранном источнике");
+        if(unified){renderUnified();return;}
         int chosen=Arrays.asList(KINDS).indexOf(kind);
         TextView selector=label(host,"Все каталоги  ›  "+LABELS[Math.max(0,chosen)],14,INK,true);
         pad(selector,12,9);selector.setMinHeight(dp(host,44));selector.setGravity(Gravity.CENTER_VERTICAL);surface(selector,PAPER,18,BORDER,true);selector.setFocusable(true);selector.setOnClickListener(v->showSources());filters.addView(selector,new LinearLayout.LayoutParams(-1,-2));
@@ -109,6 +112,31 @@ final class ArchivePane {
         if(shown.isEmpty())add(content,label(host,"В этой подборке пока нет совпадений.",14,MUTED,false),12);
         if(shown.size()>limit)add(content,action("Показать ещё",()->{int y=scroll.getScrollY();limit=Math.min(shown.size(),limit+ArchiveCatalog.PAGE);render();scroll.post(()->scroll.scrollTo(0,y));}),8);
     }
+    private void renderUnified(){
+        filters.addView(action("Все справочники · "+CatalogDirectory.COUNT,this::showSources),new LinearLayout.LayoutParams(-2,-2));
+        if(online!=null)filters.addView(action("Живой каталог",()->online.accept(query)),new LinearLayout.LayoutParams(-2,-2));
+        content.removeAllViews();
+        if(loading){state.setText("Читаю локальные справочники…");return;}
+        if(!issue.isEmpty()){state.setText(issue);return;}
+        state.setText("Локальный архив · 6 групп, геоточки Усть-Каменогорска. Не текущие предложения.");
+        if(query.isEmpty()){add(content,label(host,"Введите название услуги, товара, мастерской или номер детали.",15,INK,false),8);return;}
+        List<UnifiedCatalogSearch.Group> matches=UnifiedCatalogSearch.find(catalog,query);
+        if(matches.isEmpty()){add(content,label(host,"В локальном архиве нет точных совпадений. Другие справочники доступны отдельно.",14,MUTED,false),8);return;}
+        for(UnifiedCatalogSearch.Group group:matches){
+            TextView heading=label(host,group.title+" · "+group.total,16,INK,true);heading.setAccessibilityHeading(true);add(content,heading,6);
+            for(ArchiveCatalog.Item item:group.preview){
+                LinearLayout row=new LinearLayout(host);row.setOrientation(LinearLayout.VERTICAL);pad(row,12,9);surface(row,PAPER,16,BORDER,true);row.setMinimumHeight(dp(host,48));
+                add(row,label(host,item.title,15,INK,true),0);
+                if(!item.detail.isEmpty())add(row,label(host,item.detail,12,MUTED,false),2);
+                add(row,label(host,item.source+(item.date.isEmpty()?"":" · "+item.date),11,MUTED,false),2);
+                row.setFocusable(true);row.setOnClickListener(v->openUnifiedGroup(group.kind,item.id));add(content,row,5);
+            }
+            add(content,action("Все совпадения · "+group.total,()->openUnifiedGroup(group.kind,null)),6);
+        }
+    }
+    private void openUnifiedGroup(String k,String id){
+        unified=false;unifiedReturn=true;directory=false;directoryParent=false;contextReturn=false;categoryId="";kind=k;selected=id;limit=ArchiveCatalog.PAGE;render();scroll.scrollTo(0,0);
+    }
     private void restoreSearch(String last){if(contextReturn)return;String clean=CatalogSnapshot.query(last);if(!clean.equals(query)){query=clean;selected=null;limit=ArchiveCatalog.PAGE;if(input!=null)input.setText(query);}}
     private Bundle queryBundle(){Bundle state=new Bundle();state.putString("query",query);return state;}
     private void returnRoot(){
@@ -119,7 +147,7 @@ final class ArchivePane {
         if(directory)scroll.scrollTo(0,0);
     }
     private void showSources(){
-        directory=true;directoryParent=false;contextReturn=false;categoryId="";selected=null;render();scroll.scrollTo(0,0);
+        if(unified)unifiedReturn=true;unified=false;directory=true;directoryParent=false;contextReturn=false;categoryId="";selected=null;render();scroll.scrollTo(0,0);
     }
     private void renderDirectory(){
         content.removeAllViews();
@@ -143,7 +171,7 @@ final class ArchivePane {
     }
     private void selectDirectory(int which){
         if(closed||!CatalogDirectory.valid(which))return;
-        directory=false;directoryParent=true;contextReturn=false;categoryId="";selected=null;limit=ArchiveCatalog.PAGE;
+        directory=false;unified=false;directoryParent=true;contextReturn=false;categoryId="";selected=null;limit=ArchiveCatalog.PAGE;
         String basic=CatalogDirectory.basic(which);
         if(basic!=null){kind=basic;render();scroll.scrollTo(0,0);return;}
         Bundle state=queryBundle();render();

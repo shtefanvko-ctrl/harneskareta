@@ -10,6 +10,8 @@ final class ArchiveCatalogTest {
         try{ArchiveCatalog.parse(data.replace("\"category\":\"m\"","\"category\":\"missing\""),null);throw new AssertionError("orphan category");}catch(org.json.JSONException expected){}
         if(d.categories(ArchiveCatalog.SERVICES).size()!=1||!d.categories(ArchiveCatalog.SERVICES).get(0).id.equals("m")||d.categories(ArchiveCatalog.SERVICES).get(0).count!=1)throw new AssertionError("source categories");
         if(d.filtered(ArchiveCatalog.SERVICES,"","m").size()!=1||!d.filtered(ArchiveCatalog.SERVICES,"","p").isEmpty()||!d.filtered(ArchiveCatalog.PRODUCTS,"масла","p").isEmpty())throw new AssertionError("scoped category and search");
+        if(d.filtered(ArchiveCatalog.SERVICES,"заменить масло").size()!=1)throw new AssertionError("explicit Russian forms");
+        if(!d.filtered(ArchiveCatalog.PRODUCTS,"масло 12345").isEmpty())throw new AssertionError("identifier fallback cannot ignore words");
         System.out.println("ArchiveCatalogTest passed");
     }
 }

@@ -323,7 +323,7 @@ public final class MainActivity extends Activity {
         shortcuts.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams chatSize=new LinearLayout.LayoutParams(dp(this,48),dp(this,48));
         chatSize.leftMargin=dp(this,metrics.heroGap);
-        shortcuts.addView(heroShortcut("chat","Чаты",()->new AlertDialog.Builder(this).setTitle("Чаты Гермеса").setMessage("Живой диалог пока не подключён. Поиск по каталогу доступен в общей строке Гермеса.").setNeutralButton("Поиск",(d,w)->showCatalogPane("",-1,null)).setPositiveButton("Закрыть",null).show()),chatSize);
+        shortcuts.addView(heroShortcut("chat","Чаты",()->new AlertDialog.Builder(this).setTitle("Чаты Гермеса").setMessage("Живой диалог пока не подключён. Поиск по каталогу доступен в общей строке Гермеса.").setNeutralButton("Поиск",(d,w)->openUnifiedSearch()).setPositiveButton("Закрыть",null).show()),chatSize);
         LinearLayout.LayoutParams qrSize=new LinearLayout.LayoutParams(dp(this,48),dp(this,48));
         qrSize.leftMargin=dp(this,metrics.heroGap);
         shortcuts.addView(heroShortcut("qr","Сканировать QR",this::startScan),qrSize);
@@ -553,6 +553,7 @@ public final class MainActivity extends Activity {
         organizationPane=new MasterPane(this,null,true,()->openArchive(ArchiveCatalog.WORKSHOPS,null));
         sectionHost.removeAllViews();sectionHost.addView(organizationPane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));
     }
+    private void openUnifiedSearch(){Bundle state=new Bundle();state.putBoolean("unified",true);openArchive(ArchiveCatalog.SERVICES,state);}
     private void openCatalogDirectory(){Bundle state=new Bundle();state.putBoolean("directory",true);openArchive(ArchiveCatalog.SERVICES,state);}
     private void openShops(){openArchive(ArchiveCatalog.STORES,null);}
     private void openArchive(String kind,Bundle state){
@@ -566,7 +567,7 @@ public final class MainActivity extends Activity {
         archiveReturnCatalog=catalogPane!=null;
         archiveReturnOrganization=organizationPane!=null;
         archiveReturnMaster=currentTab==MASTERS_TAB&&masterPane!=null&&!archiveReturnCatalog&&!archiveReturnOrganization;
-        archivePane=new ArchivePane(this,kind,state,this::closeArchive);
+        archivePane=new ArchivePane(this,kind,state,this::closeArchive,q->showCatalogPane(q,-1,null));
         sectionHost.removeAllViews();sectionHost.addView(archivePane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));
     }
     private void closeArchive(){
@@ -752,7 +753,7 @@ public final class MainActivity extends Activity {
         row.addView(text, lp);
         row.setContentDescription(caption);
         row.setFocusable(true);
-        row.setOnClickListener(v -> showCatalogPane("",-1,null));
+        row.setOnClickListener(v -> openUnifiedSearch());
         return row;
     }
 
