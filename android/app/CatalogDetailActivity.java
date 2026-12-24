@@ -31,10 +31,10 @@ public final class CatalogDetailActivity extends Activity {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(BACK);
-        pad(page, 18, 12);
+        pad(page, 16, 12);
 
-        add(page, sectionHeader(this, "Карета", fromDraft ? "Карета · Услуга из черновика"
-            : "Карета · Карточка каталога", this::finish), 0);
+        add(page, sectionHeader(this, "Карета", fromDraft ? "Услуга из черновика"
+            : "Карточка каталога", this::finish), 0);
 
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -81,24 +81,32 @@ public final class CatalogDetailActivity extends Activity {
             return;
         }
 
-        String kind = CatalogSnapshot.SERVICES.equals(card.section) ? "Услуга"
-            : CatalogSnapshot.MASTERS.equals(card.section) ? "Мастер" : "Организация";
+        String kind = catalogKind(card.section);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        surface(panel, PAPER, 20, BORDER, false);
-        pad(panel, 16, 14);
-        add(panel, label(this, kind + " · kareta.kz", 14, ACCENT, true), 0);
+        surface(panel, PAPER, 24, 0, false);
+        pad(panel, 16, 16);
+        HomeStyle.Icon emblem = new HomeStyle.Icon(this, catalogIcon(card.section), GRAPHITE);
+        surface(emblem, SOFT, 20, 0, false);
+        panel.addView(emblem, new LinearLayout.LayoutParams(dp(this, 64),dp(this,64)));
+        add(panel, label(this, kind + " · kareta.kz", 13, ACCENT, true), 16);
         TextView title = label(this, card.title, 28, INK, true);
         title.setAccessibilityHeading(true);
         add(panel, title, 8);
-        add(panel, label(this, card.detail.isEmpty() ? "Подробности не сохранены." : card.detail, 16, INK, false), 12);
+        add(panel, label(this, card.detail.isEmpty() ? "Подробности не сохранены." : card.detail, 16, INK, false), 16);
+        add(content, panel, 0);
         String date = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
             .format(new Date(snapshot.fetched));
         boolean fresh = snapshot.freshAt(System.currentTimeMillis());
-        add(panel, label(this, (fresh ? "Снимок от " : "Данные могли измениться. Снимок от ") + date,
-            14, fresh ? MUTED : WARNING, false), 16);
-        add(panel, label(this, "Цена и свободное время не проверены.", 14, MUTED, false), 8);
-        add(content, panel, 0);
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        pad(info, 16, 12);
+        surface(info, SOFT, 20, 0, false);
+        add(info, label(this, "Данные каталога", 14, INK, true), 0);
+        add(info, label(this, (fresh ? "Снимок от " : "Данные могли измениться. Снимок от ") + date,
+            13, fresh ? MUTED : WARNING, false), 4);
+        add(info, label(this, "Цена и свободное время не проверены.", 13, MUTED, false), 4);
+        add(content, info, 12);
         if (fromDraft) {
             add(content, detailAction("Вернуться к черновику", this::finish), 12);
         } else {
@@ -109,11 +117,11 @@ public final class CatalogDetailActivity extends Activity {
     }
 
     private TextView detailAction(String caption, Runnable run) {
-        TextView button = label(this, caption, 16, ACCENT, true);
-        button.setMinHeight(dp(this, 48));
-        button.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        pad(button, 14, 8);
-        surface(button, TINT, 14, BORDER, true);
+        TextView button = label(this, caption, 16, PAPER, true);
+        button.setMinHeight(dp(this, 52));
+        button.setGravity(android.view.Gravity.CENTER);
+        pad(button, 16, 12);
+        surface(button, GRAPHITE, 24, 0, true);
         button.setFocusable(true);
         button.setOnClickListener(v -> run.run());
         return button;

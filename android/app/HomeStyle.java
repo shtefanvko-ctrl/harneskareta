@@ -89,6 +89,16 @@ final class HomeStyle {
         return row;
     }
 
+    static String catalogKind(String section) {
+        return CatalogSnapshot.SERVICES.equals(section) ? "Услуга"
+            : CatalogSnapshot.MASTERS.equals(section) ? "Мастер" : "Организация";
+    }
+
+    static String catalogIcon(String section) {
+        return CatalogSnapshot.SERVICES.equals(section) ? "tools"
+            : CatalogSnapshot.MASTERS.equals(section) ? "people" : "building";
+    }
+
     static class Icon extends View {
         final String kind;
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -119,6 +129,8 @@ final class HomeStyle {
                 case "menu":
                     line(c,5,6,19,6); line(c,5,12,19,12); line(c,5,18,19,18);
                     break;
+                case "chevron":
+                    line(c,9,5,16,12,9,19); break;
                 case "pin":
                     c.drawCircle(12,9,5,p); c.drawCircle(12,9,1.5f,p);
                     line(c,8,12,12,20,16,12);
