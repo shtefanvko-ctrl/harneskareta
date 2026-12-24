@@ -3,11 +3,6 @@ package org.microcore.genesis.lab;
 final class PlatformPolicyTest {
     public static void main(String[] args) {
         String origin = "kareta.kz";
-        if (!"https://kareta.kz/#v3/community-feed".equals(PlatformPolicy.entry(origin, "community"))
-            || !"https://other.kz/".equals(PlatformPolicy.entry("other.kz", "community"))
-            || !"https://kareta.kz/".equals(PlatformPolicy.entry(origin, "https://other.kz/"))) {
-            throw new AssertionError("Only the fixed public community entry is supported");
-        }
         for (String safe : new String[]{"https://kareta.kz/", "https://KARETA.KZ:443/orders?tab=1#top"}) {
             if (!PlatformPolicy.allowed(origin, safe)) throw new AssertionError("blocked " + safe);
         }

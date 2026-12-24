@@ -48,6 +48,11 @@ java -cp "$work/tests" org.microcore.genesis.lab.PlatformPolicyTest
 java -cp "$work/tests" org.microcore.genesis.lab.CityProjectionTest
 java -cp "$work/tests" org.microcore.genesis.lab.OrderLabStatusTest
 java -cp "$work/tests" org.microcore.genesis.lab.OrderStatusRetryTest
+# Native-only navigation: source identifiers must never open a web page.
+if grep -nE 'new[[:space:]]+WebView|\.loadUrl\(|ACTION_VIEW.*https?://' android/app/*.java; then
+    echo 'Unexpected website navigation in native APK' >&2
+    exit 1
+fi
 javac --release 8 -encoding UTF-8 -cp "$android:$zxing" -d "$work/classes" \
     android/app/{MainActivity,HomeStyle,ScanActivity,ReconnectPlan,QrInvite,PlatformActivity,PlatformPolicy,CatalogActivity,CatalogDetailActivity,CatalogSnapshot,CatalogRefreshState,CatalogStore,CityProjection,CityMapActivity,ContactsActivity,ServiceDraft,ServiceDraftActivity,OrderLabActivity,OrderLabStatus,OrderStatusRetry}.java
 mapfile -d '' classes < <(find "$work/classes" -type f -name '*.class' -print0)
@@ -93,6 +98,16 @@ if [[ -n ${MICROCORE_PROPERTY_ICON_DIR:-} ]]; then
     done
     "$tools/aapt2" compile --dir "$work/property-res" -o "$work/property.zip"
     res+=(-R "$work/property.zip")
+fi
+# Optional private community design examples, never included in public default builds.
+if [[ -n ${MICROCORE_COMMUNITY_PREVIEW_DIR:-} ]]; then
+    mkdir -p "$work/community-res/drawable-nodpi"
+    for name in community_starter_preview community_wires_preview; do
+        test -s "$MICROCORE_COMMUNITY_PREVIEW_DIR/$name.jpg"
+        cp "$MICROCORE_COMMUNITY_PREVIEW_DIR/$name.jpg" "$work/community-res/drawable-nodpi/$name.jpg"
+    done
+    "$tools/aapt2" compile --dir "$work/community-res" -o "$work/community.zip"
+    res+=(-R "$work/community.zip")
 fi
 "$tools/aapt2" link -I "$android" --manifest "$manifest" -o "$work/raw.apk" "${res[@]}"
 (cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt assets/osk-overview.png)

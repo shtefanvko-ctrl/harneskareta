@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.microcore.genesis.lab" android:versionCode="43" android:versionName="0.43-hermes-first">
+    package="org.microcore.genesis.lab" android:versionCode="44" android:versionName="0.44-community-home">
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
@@ -12,10 +12,10 @@
             <data android:scheme="geo" />
         </intent>
     </queries>
-    <application android:icon="@drawable/kareta_placeholder" android:label="Карета сервис всех услуг" android:allowBackup="false"
+    <application android:icon="@drawable/kareta_placeholder" android:label="KARETA.KZ" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false" android:extractNativeLibs="false">
-        <activity android:name=".PlatformActivity" android:exported="false" android:process=":platform" />
+        <activity android:name=".PlatformActivity" android:exported="false" />
         <activity android:name=".OrderLabActivity" android:exported="false" />
         <activity android:name=".ServiceDraftActivity" android:exported="false" />
         <activity android:name=".ContactsActivity" android:exported="false" />

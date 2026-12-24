@@ -126,6 +126,18 @@ final class HomeStyle {
             c.scale(scale,scale);
             c.translate(4,4);
             switch(kind) {
+                case "person":
+                    c.drawCircle(12,7,4,p); c.drawArc(4,12,20,23,180,180,false,p);
+                    line(c,4,18,4,22,20,22,20,18); break;
+                case "bell":
+                    line(c,4,18,7,15,7,9,9,5,12,4,15,5,17,9,17,15,20,18,4,18);
+                    line(c,10,21,14,21); break;
+                case "grid":
+                    c.drawRoundRect(3,3,10,10,1,1,p); c.drawRoundRect(14,3,21,10,1,1,p);
+                    c.drawRoundRect(3,14,10,21,1,1,p); c.drawRoundRect(14,14,21,21,1,1,p); break;
+                case "shop":
+                    c.drawRoundRect(3,8,21,21,2,2,p); c.drawRoundRect(8,3,16,8,1,1,p);
+                    line(c,3,13,21,13); line(c,10,13,10,16,14,16,14,13); break;
                 case "menu":
                     line(c,5,6,19,6); line(c,5,12,19,12); line(c,5,18,19,18);
                     break;
