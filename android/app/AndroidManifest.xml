@@ -15,7 +15,7 @@
     <application android:icon="@drawable/kareta_placeholder" android:label="KARETA.KZ" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false" android:extractNativeLibs="false">
-        <activity android:name=".PlatformActivity" android:exported="false" android:process=":platform" />
+        <activity android:name=".PlatformActivity" android:exported="false" />
         <activity android:name=".OrderLabActivity" android:exported="false" />
         <activity android:name=".ServiceDraftActivity" android:exported="false" />
         <activity android:name=".ContactsActivity" android:exported="false" />

@@ -899,7 +899,7 @@ public final class MainActivity extends Activity {
         button.addView(new HomeStyle.Icon(this,"open",MUTED),new LinearLayout.LayoutParams(dp(this,26),dp(this,26)));
         boolean nativeCatalog = CatalogStore.KARETA.equals(domain);
         button.setContentDescription((index < 0 ? domain : SITE_NAMES[index])
-            + (nativeCatalog ? ", открыть каталог" : ", открыть сайт"));
+            + (nativeCatalog ? ", открыть каталог" : ", открыть данные площадки"));
         button.setFocusable(true);
         button.setOnClickListener(view -> {
             if (menuDialog != null) menuDialog.dismiss();
@@ -941,7 +941,7 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Понятно", null).show();
         } else if (invite.domain != null) {
             new AlertDialog.Builder(this).setTitle("Добавить " + invite.domain + "?")
-                .setMessage("Площадка откроется только по нажатию. Контакты, заказы и история не передаются.")
+                .setMessage("Площадка добавляется как источник данных. Внешние сайты не открываются. Контакты, заказы и история не передаются.")
                 .setNegativeButton("Отмена", null).setPositiveButton("Добавить", (dialog, which) -> {
                     Set<String> added = addedSites();
                     if (Arrays.asList(OPEN_SITES).contains(invite.domain) || added.contains(invite.domain)) {

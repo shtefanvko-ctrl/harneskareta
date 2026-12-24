@@ -42,8 +42,9 @@ public final class CityMapActivity extends Activity {
     }
 
     static void source(Activity activity) {
-        try { activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/copyright"))); }
-        catch (ActivityNotFoundException ignored) { }
+        new AlertDialog.Builder(activity).setTitle("Источник карты")
+            .setMessage("© OpenStreetMap contributors. Данные доступны по лицензии ODbL. Сведения: https://www.openstreetmap.org/copyright")
+            .setPositiveButton("Закрыть",null).show();
     }
 
     @Override protected void onCreate(Bundle state) {
@@ -127,18 +128,12 @@ public final class CityMapActivity extends Activity {
         new AlertDialog.Builder(this)
             .setTitle("Выбранная точка")
             .setItems(new String[] {
-                "Открыть точку в приложении карт",
-                "Скопировать координаты",
-                "Построить маршрут в Google Maps"
+                "Открыть точку в установленном приложении карт",
+                "Скопировать координаты"
             }, (dialog, choice) -> {
                 if (choice == 0) openPoint(pointUri);
                 else if (choice == 1) copyPoint(point);
-                else if (choice == 2) new AlertDialog.Builder(this)
-                    .setTitle("Маршрут в Google Maps")
-                    .setMessage("Для построения маршрута координаты будут переданы в Google Maps.")
-                    .setNegativeButton("Отмена", null)
-                    .setPositiveButton("Открыть", (confirm, button) -> navigate(point))
-                    .show();
+
             })
             .setNegativeButton("Отмена", null)
             .show();
@@ -171,14 +166,6 @@ public final class CityMapActivity extends Activity {
 
     private void message(String text) {
         Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
-    }
-
-    private void navigate(String destination) {
-        Uri uri = Uri.parse("https://www.google.com/maps/dir/").buildUpon()
-            .appendQueryParameter("api", "1").appendQueryParameter("destination", destination)
-            .appendQueryParameter("travelmode", "driving").appendQueryParameter("dir_action", "navigate").build();
-        try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
-        catch (ActivityNotFoundException e) { message("Не удалось открыть маршрут. Можно скопировать координаты."); }
     }
 
     private final class MapSurface extends View {

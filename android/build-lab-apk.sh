@@ -48,6 +48,11 @@ java -cp "$work/tests" org.microcore.genesis.lab.PlatformPolicyTest
 java -cp "$work/tests" org.microcore.genesis.lab.CityProjectionTest
 java -cp "$work/tests" org.microcore.genesis.lab.OrderLabStatusTest
 java -cp "$work/tests" org.microcore.genesis.lab.OrderStatusRetryTest
+# Native-only navigation: source identifiers must never open a web page.
+if grep -nE 'new[[:space:]]+WebView|\.loadUrl\(|ACTION_VIEW.*https?://' android/app/*.java; then
+    echo 'Unexpected website navigation in native APK' >&2
+    exit 1
+fi
 javac --release 8 -encoding UTF-8 -cp "$android:$zxing" -d "$work/classes" \
     android/app/{MainActivity,HomeStyle,ScanActivity,ReconnectPlan,QrInvite,PlatformActivity,PlatformPolicy,CatalogActivity,CatalogDetailActivity,CatalogSnapshot,CatalogRefreshState,CatalogStore,CityProjection,CityMapActivity,ContactsActivity,ServiceDraft,ServiceDraftActivity,OrderLabActivity,OrderLabStatus,OrderStatusRetry}.java
 mapfile -d '' classes < <(find "$work/classes" -type f -name '*.class' -print0)
