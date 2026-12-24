@@ -70,6 +70,10 @@ public final class MainActivity extends Activity {
     private LinearLayout platforms;
     private static final int SCAN = 40;
     private static final int CAMERA = 41;
+    private static final int FIRST_ACCESS=42, CITY_ACCESS=43;
+    private CityLocation cityLocation;
+    private TextView cityControl;
+    private SharedPreferences cityPrefs(){return getPreferences(MODE_PRIVATE);}
     private LinearLayout menuContent;
     private AlertDialog menuDialog;
     private static final String[] OPEN_SITES = {"kareta.kz", "vseuslugi.kz", "electric.kz"};
@@ -96,6 +100,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        cityLocation=new CityLocation(this);
         metrics=ShellMetrics.of(getResources().getConfiguration().screenWidthDp,getResources().getConfiguration().fontScale);
         getWindow().setStatusBarColor(BACK);
         getWindow().setNavigationBarColor(BACK);
@@ -249,14 +254,7 @@ public final class MainActivity extends Activity {
         }
         refresh(false);
         CatalogStore.get(this).refreshKareta(false, null);
-        if (!getPreferences(MODE_PRIVATE).getBoolean("access_explained", false)) {
-            AlertDialog explanation = new AlertDialog.Builder(this).setTitle("Доступы Кареты")
-                .setMessage("Камеру Android предложит разрешить при сканировании QR. Для списка «Контакты» Android запросит разрешение при открытии. Сверка с KARETA.KZ требует отдельного согласия. Сейчас контакты не отправляются. Геолокация для карты не нужна.")
-                .setPositiveButton("Понятно", null).create();
-            explanation.setOnDismissListener(dialog ->
-                getPreferences(MODE_PRIVATE).edit().putBoolean("access_explained", true).apply());
-            explanation.show();
-        }
+        if(!cityPrefs().getBoolean("first_access_v2",false))showFirstAccess();
     }
 
     private View bottomNavigation() {
@@ -301,6 +299,9 @@ public final class MainActivity extends Activity {
         actions.addView(headerIcon("menu","Меню: площадки и связь",this::openMenu),new LinearLayout.LayoutParams(dp(this,metrics.button),dp(this,48)));
         masthead.addView(actions,new LinearLayout.LayoutParams(-2,-2));
         add(column,masthead,0);
+        String remembered=cityPrefs().getString("city_choice","");
+        cityControl=label(this,remembered.isEmpty()?"Выбрать город  ▾":"Город: "+remembered+"  ▾",13,MUTED,true);
+        cityControl.setMinHeight(dp(this,44));cityControl.setGravity(Gravity.CENTER_VERTICAL);cityControl.setMaxLines(1);cityControl.setEllipsize(android.text.TextUtils.TruncateAt.END);pad(cityControl,12,5);cityControl.setFocusable(true);cityControl.setOnClickListener(v->showCityChoice());add(column,cityControl,2);
 
         LinearLayout hero=new LinearLayout(this);
         hero.setOrientation(metrics.stackedHermes?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
@@ -321,6 +322,52 @@ public final class MainActivity extends Activity {
         if(metrics.stackedHermes)shortcutSize.topMargin=dp(this,metrics.heroGap);
         hero.addView(shortcuts,shortcutSize);
         add(column,hero,8);
+    }
+
+    private void showFirstAccess(){
+        new AlertDialog.Builder(this).setTitle("Доступы Кареты")
+            .setMessage("Камера — QR. Контакты — локальный список; отправка в KARETA требует отдельного согласия. Приблизительная геолокация — определить город на телефоне, без отправки координат. Уведомления — разрешение Android для будущих сообщений; серверная доставка пока не подключена. Вход планируется через WhatsApp, читать SMS и чаты не требуется. Можно отказаться и пользоваться приложением.")
+            .setPositiveButton("Настроить доступы",(dialog,which)->{
+                cityPrefs().edit().putBoolean("first_access_v2",true).apply();
+                java.util.ArrayList<String> missing=new java.util.ArrayList<>();
+                for(String permission:new String[]{Manifest.permission.CAMERA,Manifest.permission.READ_CONTACTS,Manifest.permission.ACCESS_COARSE_LOCATION})if(checkSelfPermission(permission)!=PackageManager.PERMISSION_GRANTED)missing.add(permission);
+                if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)missing.add(Manifest.permission.POST_NOTIFICATIONS);
+                if(missing.isEmpty())afterFirstAccess();else requestPermissions(missing.toArray(new String[0]),FIRST_ACCESS);
+            }).setNegativeButton("Не сейчас",(dialog,which)->cityPrefs().edit().putBoolean("first_access_v2",true).apply()).setOnCancelListener(dialog->cityPrefs().edit().putBoolean("first_access_v2",true).apply()).show();
+    }
+    private void afterFirstAccess(){
+        if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED){cityPrefs().edit().putBoolean("city_auto",true).apply();detectCity();}
+        if(contactsPane!=null)contactsPane.refresh();
+    }
+    private void showCityChoice(){
+        new AlertDialog.Builder(this).setTitle("Ваш город · офлайн-границы OSM").setItems(new String[]{"Определить автоматически","Выбрать вручную"},(dialog,which)->{
+            if(which==0){
+                if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED){
+                    requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION},CITY_ACCESS);
+                }else{cityPrefs().edit().putBoolean("city_auto",true).apply();detectCity();}
+            }else manualCity();
+        }).setNegativeButton("Закрыть",null).show();
+    }
+    private void manualCity(){
+        EditText input=new EditText(this);input.setSingleLine(true);input.setHint("Название города");input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(80)});input.setText(cityPrefs().getString("city_choice",""));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Указать город").setView(input).setPositiveButton("Сохранить",null).setNegativeButton("Отмена",null).create();
+        dialog.setOnShowListener(x->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String value=CatalogSnapshot.query(input.getText().toString());
+            if(value.isEmpty()){input.setError("Укажите город");return;}
+            cityLocation.cancel();cityPrefs().edit().putString("city_choice",value).putBoolean("city_auto",false).apply();
+            cityControl.setText("Город: "+value+"  ▾");dialog.dismiss();
+        }));dialog.show();
+    }
+    private void detectCity(){
+        if(cityControl==null||cityLocation==null||checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED)return;
+        cityControl.setText("Определяю город…  ▾");
+        cityLocation.start(result->{
+            if(!cityPrefs().getBoolean("city_auto",false))return;
+            if(!result.city.isEmpty()){
+                cityPrefs().edit().putString("city_choice",result.city).apply();cityControl.setText("Город: "+result.city+"  ▾");
+            }else{String last=cityPrefs().getString("city_choice","");
+                cityControl.setText(!result.region.isEmpty()?"Регион: "+result.region+" · уточнить город  ▾":last.isEmpty()?"Город не определён · выбрать  ▾":"Последний город: "+last+" · уточнить  ▾");}
+        });
     }
 
     private View headerIcon(String icon,String caption,Runnable action) {
@@ -1004,6 +1051,8 @@ public final class MainActivity extends Activity {
         super.onRequestPermissionsResult(code, permissions, grants);
         if (code == CAMERA && grants.length == 1 && grants[0] == PackageManager.PERMISSION_GRANTED) startScan();
         if(code==ContactsPane.READ&&contactsPane!=null)contactsPane.permissionResult(code);
+        if(code==FIRST_ACCESS)afterFirstAccess();
+        if(code==CITY_ACCESS&&checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED){cityPrefs().edit().putBoolean("city_auto",true).apply();detectCity();}
     }
 
     @Override public void onActivityResult(int code, int result, Intent data) {
@@ -1085,6 +1134,7 @@ public final class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         visible = true;
+        if(cityPrefs().getBoolean("city_auto",false))detectCity();
         if(currentTab==CONTACTS_TAB&&contactsPane!=null)contactsPane.refresh();
         // The order screen may have authenticated a new route for this same peer.
         if (trustedId != null && localId != null) {
@@ -1105,6 +1155,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStop() {
         visible = false;
+        if(cityLocation!=null)cityLocation.cancel();
         generation++;
         handler.removeCallbacks(reconnect);
         super.onStop();
