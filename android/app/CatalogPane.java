@@ -76,6 +76,7 @@ final class CatalogPane {
         pad(body, 16, 12);
 
         add(body, sectionHeader(host, "Каталог Кареты", "Услуги, мастера и организации", exit), 0);
+        add(body,action("Все 14 офлайн-каталогов",archiveAction),6);
         restoreScroll = state == null ? -1 : initial.scroll;
         status = label(host, "Читаю сохранённый каталог…", 13, MUTED, false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -142,7 +143,7 @@ final class CatalogPane {
         updateSize.leftMargin = dp(host, 8);
         snapshot.addView(refresh, updateSize);
         add(body, snapshot, 8);
-        add(body,action("Офлайн-поиск по базам",archiveAction),4);
+
         scroll = new ScrollView(host);
         cards = new LinearLayout(host);
         cards.setOrientation(LinearLayout.VERTICAL);
@@ -238,7 +239,11 @@ final class CatalogPane {
         else if (refreshing) caption = cached == null ? "Загружаю каталог…"
             : "Обновляю. " + CatalogRefreshState.CACHE_ONLY.label(true, stamp);
         status.setText(caption);
-        if (cached == null) return;
+        if (cached == null) {
+            add(cards,label(host,"Живой каталог ещё не получен. Все локальные справочники доступны без сервера.",14,MUTED,false),12);
+            add(cards,action("Открыть офлайн-каталоги",archiveAction),6);
+            return;
+        }
         String section = selected < 0 ? null : SECTIONS[selected];
         List<CatalogSnapshot.Card> shown = cached.filtered(section, query);
         for (CatalogSnapshot.Card item : shown) {
@@ -271,8 +276,10 @@ final class CatalogPane {
                 new LinearLayout.LayoutParams(dp(host,24),dp(host,24)));
             add(cards, row, 8);
         }
-        if (shown.isEmpty()) add(cards, label(host, query.isEmpty() ? "В сохранённой подборке пока нет карточек."
-            : "В сохранённой подборке совпадений нет.", 14, MUTED, false), 16);
+        if (shown.isEmpty()) {
+            add(cards,label(host,query.isEmpty()?"Живой каталог пока пуст. Локальные справочники доступны без сервера.":"Совпадений в живом каталоге нет. Можно искать в локальных источниках.",14,MUTED,false),12);
+            add(cards,action("Открыть офлайн-каталоги",archiveAction),6);
+        }
         int y = restoreScroll >= 0 ? restoreScroll : previousY;
         // Don't let an older refresh/layout callback restore another result list's scroll.
         scroll.post(() -> {

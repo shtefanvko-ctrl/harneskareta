@@ -16,13 +16,13 @@ import static org.microcore.genesis.lab.HomeStyle.*;
 /** Offline reference catalogs in the shared shell. No fabricated sellers, offers or bookings. */
 final class ArchivePane {
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
-    private static final String[] KINDS={ArchiveCatalog.SERVICES,ArchiveCatalog.PRODUCTS,ArchiveCatalog.OEM,ArchiveCatalog.STORES,ArchiveCatalog.WORKSHOPS,ArchiveCatalog.VEHICLES};
+    private static final String[] KINDS=CatalogDirectory.BASIC;
     private static final String[] LABELS={"Услуги","Товары","OEM","Магазины","Мастерские","Автомобили"};
     private final Activity host;private final Runnable exit;
     private final Bundle restored;
     private String kind,query="",selected;
     private int limit=ArchiveCatalog.PAGE;
-    private boolean closed,loading=true;
+    private boolean closed,loading=true,directory,directoryParent;
     private String issue="";
     private ArchiveCatalog catalog=ArchiveCatalog.empty();
     private LinearLayout root,content,filters;
@@ -42,12 +42,12 @@ final class ArchivePane {
     private static boolean valid(String s){return Arrays.asList(KINDS).contains(s);}
     View view(){return frame;}
     void close(){closed=true;if(tsbPane!=null)tsbPane.close();if(rawPane!=null)rawPane.close();if(nationalPane!=null)nationalPane.close();if(pricePane!=null)pricePane.close();if(productPane!=null)productPane.close();if(knowledgePane!=null)knowledgePane.close();if(recallPane!=null)recallPane.close();if(epaPane!=null)epaPane.close();}
-    boolean back(){if(tsbPane!=null){if(tsbPane.back())return true;String last=tsbPane.save().getString("query");tsbPane.close();tsbPane=null;restoreSearch(last);frame.removeAllViews();frame.addView(root,new FrameLayout.LayoutParams(-1,-1));return true;}if(epaPane!=null){String last=epaPane.save().getString("query");epaPane.close();epaPane=null;restoreSearch(last);frame.removeAllViews();frame.addView(root,new FrameLayout.LayoutParams(-1,-1));return true;}if(recallPane!=null){String last=recallPane.save().getString("query");recallPane.close();recallPane=null;restoreSearch(last);frame.removeAllViews();frame.addView(root,new FrameLayout.LayoutParams(-1,-1));return true;}if(knowledgePane!=null){String last=knowledgePane.save().getString("query");knowledgePane.close();knowledgePane=null;restoreSearch(last);frame.removeAllViews();frame.addView(root,new FrameLayout.LayoutParams(-1,-1));return true;}if(productPane!=null){String last=productPane.save().getString("query");productPane.close();productPane=null;restoreSearch(last);frame.removeAllViews();frame.addView(root,new FrameLayout.LayoutParams(-1,-1));return true;}if(pricePane!=null){String last=pricePane.save().getString("query");pricePane.close();pricePane=null;restoreSearch(last);frame.removeAllViews();frame.addView(root,new FrameLayout.LayoutParams(-1,-1));return true;}if(nationalPane!=null){String last=nationalPane.save().getString("query");nationalPane.close();nationalPane=null;restoreSearch(last);frame.removeAllViews();frame.addView(root,new FrameLayout.LayoutParams(-1,-1));return true;}if(rawPane!=null){String last=rawPane.save().getString("query");rawPane.close();rawPane=null;restoreSearch(last);frame.removeAllViews();frame.addView(root,new FrameLayout.LayoutParams(-1,-1));return true;}if(selected==null)return false;selected=null;render();return true;}
-    Bundle saveState(){Bundle b=new Bundle();b.putString("kind",kind);b.putString("query",query);b.putString("selected",selected);b.putInt("limit",limit);b.putInt("scroll",scroll==null?0:scroll.getScrollY());if(rawPane!=null)b.putBundle("raw",rawPane.save());if(nationalPane!=null)b.putBundle("national",nationalPane.save());if(pricePane!=null)b.putBundle("prices",pricePane.save());if(productPane!=null)b.putBundle("products",productPane.save());if(knowledgePane!=null)b.putBundle("knowledge",knowledgePane.save());if(recallPane!=null)b.putBundle("recall",recallPane.save());if(epaPane!=null)b.putBundle("epa",epaPane.save());if(tsbPane!=null)b.putBundle("tsb",tsbPane.save());return b;}
+    boolean back(){if(tsbPane!=null){if(tsbPane.back())return true;String last=tsbPane.save().getString("query");tsbPane.close();tsbPane=null;restoreSearch(last);returnRoot();return true;}if(epaPane!=null){String last=epaPane.save().getString("query");epaPane.close();epaPane=null;restoreSearch(last);returnRoot();return true;}if(recallPane!=null){String last=recallPane.save().getString("query");recallPane.close();recallPane=null;restoreSearch(last);returnRoot();return true;}if(knowledgePane!=null){String last=knowledgePane.save().getString("query");knowledgePane.close();knowledgePane=null;restoreSearch(last);returnRoot();return true;}if(productPane!=null){String last=productPane.save().getString("query");productPane.close();productPane=null;restoreSearch(last);returnRoot();return true;}if(pricePane!=null){String last=pricePane.save().getString("query");pricePane.close();pricePane=null;restoreSearch(last);returnRoot();return true;}if(nationalPane!=null){String last=nationalPane.save().getString("query");nationalPane.close();nationalPane=null;restoreSearch(last);returnRoot();return true;}if(rawPane!=null){String last=rawPane.save().getString("query");rawPane.close();rawPane=null;restoreSearch(last);returnRoot();return true;}if(selected!=null){selected=null;render();return true;}if(!directory&&directoryParent){showSources();return true;}return false;}
+    Bundle saveState(){Bundle b=new Bundle();b.putBoolean("directory",directory);b.putBoolean("directory_parent",directoryParent);b.putString("kind",kind);b.putString("query",query);b.putString("selected",selected);b.putInt("limit",limit);b.putInt("scroll",scroll==null?0:scroll.getScrollY());if(rawPane!=null)b.putBundle("raw",rawPane.save());if(nationalPane!=null)b.putBundle("national",nationalPane.save());if(pricePane!=null)b.putBundle("prices",pricePane.save());if(productPane!=null)b.putBundle("products",productPane.save());if(knowledgePane!=null)b.putBundle("knowledge",knowledgePane.save());if(recallPane!=null)b.putBundle("recall",recallPane.save());if(epaPane!=null)b.putBundle("epa",epaPane.save());if(tsbPane!=null)b.putBundle("tsb",tsbPane.save());return b;}
     View create(){
-        if(restored!=null){String k=restored.getString("kind");if(valid(k))kind=k;query=CatalogSnapshot.query(restored.getString("query"));selected=restored.getString("selected");limit=Math.max(ArchiveCatalog.PAGE,Math.min(2000,restored.getInt("limit",ArchiveCatalog.PAGE)));}
+        if(restored!=null){directory=restored.getBoolean("directory");directoryParent=restored.getBoolean("directory_parent");String k=restored.getString("kind");if(valid(k))kind=k;query=CatalogSnapshot.query(restored.getString("query"));selected=restored.getString("selected");limit=Math.max(ArchiveCatalog.PAGE,Math.min(2000,restored.getInt("limit",ArchiveCatalog.PAGE)));}
         frame=new FrameLayout(host);root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,7);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
-        add(root,sectionHeader(host,"Справочники","Архив и открытые данные",()->{if(!back())exit.run();}),0);
+        add(root,sectionHeader(host,"Каталоги","Архив и открытые данные",()->{if(!back())exit.run();}),0);
         filters=new LinearLayout(host);filters.setGravity(Gravity.CENTER_VERTICAL);
         HorizontalScrollView tabs=new HorizontalScrollView(host);tabs.setHorizontalScrollBarEnabled(false);tabs.setFillViewport(true);tabs.addView(filters);add(root,tabs,6);
         input=new EditText(host);input.setSingleLine(true);input.setTextSize(14);input.setTextColor(INK);input.setHint("Поиск в выбранном источнике");input.setHintTextColor(MUTED);input.setText(query);
@@ -77,8 +77,11 @@ final class ArchivePane {
     private void render(){
         if(closed||content==null)return;
         filters.removeAllViews();
+        input.setVisibility(directory?View.GONE:View.VISIBLE);
+        filters.setVisibility(directory?View.GONE:View.VISIBLE);
+        if(directory){renderDirectory();return;}
         int chosen=Arrays.asList(KINDS).indexOf(kind);
-        TextView selector=label(host,"Источник: "+LABELS[Math.max(0,chosen)]+"  ▾",14,INK,true);
+        TextView selector=label(host,"Все каталоги  ›  "+LABELS[Math.max(0,chosen)],14,INK,true);
         pad(selector,12,9);selector.setMinHeight(dp(host,44));selector.setGravity(Gravity.CENTER_VERTICAL);surface(selector,PAPER,18,BORDER,true);selector.setFocusable(true);selector.setOnClickListener(v->showSources());filters.addView(selector,new LinearLayout.LayoutParams(-1,-2));
         content.removeAllViews();if(loading){state.setText("Читаю локальные справочники…");return;}
         if(!issue.isEmpty()){state.setText(issue);return;}
@@ -99,14 +102,38 @@ final class ArchivePane {
     }
     private void restoreSearch(String last){String clean=CatalogSnapshot.query(last);if(!clean.equals(query)){query=clean;selected=null;limit=ArchiveCatalog.PAGE;if(input!=null)input.setText(query);}}
     private Bundle queryBundle(){Bundle state=new Bundle();state.putString("query",query);return state;}
+    private void returnRoot(){
+        frame.removeAllViews();frame.addView(root,new FrameLayout.LayoutParams(-1,-1));
+        if(directoryParent){directory=true;directoryParent=false;selected=null;}
+        render();
+        if(directory)scroll.scrollTo(0,0);
+    }
     private void showSources(){
-        String[] labels={"Услуги Кареты","Товары Кареты","OE Кареты","Магазины","Мастерские","Марки и модели","Сырой автореестр NHTSA vPIC","Казахстан: геоточки и коды","Цены — БНС, Open Prices, архив","Товарный реестр — Казахстан и мир","База знаний — ремонты и профессии","Запчасти и отзывы NHTSA","Автомобили EPA — конфигурации и тесты","Техбюллетени NHTSA"};
-        new android.app.AlertDialog.Builder(host).setTitle("Где искать").setItems(labels,(dialog,which)->{
-            if(closed)return;
-            if(which<KINDS.length){kind=KINDS[which];selected=null;limit=ArchiveCatalog.PAGE;render();scroll.scrollTo(0,0);return;}
-            Bundle state=queryBundle();
-            switch(which){case 6:showRaw(state);break;case 7:showNational(state);break;case 8:showPrices(state);break;case 9:showProducts(state);break;case 10:showKnowledge(state);break;case 11:showRecalls(state);break;case 12:showEpa(state);break;case 13:showTsb(state);break;default:break;}
-        }).setNegativeButton("Закрыть",null).show();
+        directory=true;directoryParent=false;selected=null;render();scroll.scrollTo(0,0);
+    }
+    private void renderDirectory(){
+        content.removeAllViews();
+        state.setText("14 офлайн-каталогов · открываются без сервера");
+        for(int i=0;i<CatalogDirectory.COUNT;i++){
+            final int route=i;LinearLayout row=new LinearLayout(host);row.setGravity(Gravity.CENTER_VERTICAL);pad(row,10,10);surface(row,PAPER,16,BORDER,true);
+            LinearLayout badge=new LinearLayout(host);badge.setGravity(Gravity.CENTER);surface(badge,TINT,13,0,false);badge.addView(new HomeStyle.Icon(host,CatalogDirectory.ICONS[i],BRAND),new LinearLayout.LayoutParams(dp(host,24),dp(host,24)));
+            row.addView(badge,new LinearLayout.LayoutParams(dp(host,40),dp(host,40)));
+            LinearLayout copy=new LinearLayout(host);copy.setOrientation(LinearLayout.VERTICAL);pad(copy,10,0);
+            TextView title=label(host,CatalogDirectory.TITLES[i],15,INK,true);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);add(copy,title,0);
+            String base=CatalogDirectory.basic(i);String summary=CatalogDirectory.DETAILS[i];
+            if(base!=null&&!loading&&issue.isEmpty())summary=catalog.filtered(base,"").size()+" записей · "+summary;
+            TextView sub=label(host,summary,12,MUTED,false);sub.setMaxLines(2);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);add(copy,sub,3);
+            row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));row.addView(label(host,"›",20,ACCENT,true),new LinearLayout.LayoutParams(dp(host,22),-2));
+            row.setMinimumHeight(dp(host,58));row.setFocusable(true);row.setContentDescription(CatalogDirectory.TITLES[i]);row.setOnClickListener(v->selectDirectory(route));add(content,row,6);
+        }
+    }
+    private void selectDirectory(int which){
+        if(closed||!CatalogDirectory.valid(which))return;
+        directory=false;directoryParent=true;selected=null;limit=ArchiveCatalog.PAGE;
+        String basic=CatalogDirectory.basic(which);
+        if(basic!=null){kind=basic;render();scroll.scrollTo(0,0);return;}
+        Bundle state=queryBundle();render();
+        switch(which){case 6:showRaw(state);break;case 7:showNational(state);break;case 8:showPrices(state);break;case 9:showProducts(state);break;case 10:showKnowledge(state);break;case 11:showRecalls(state);break;case 12:showEpa(state);break;case 13:showTsb(state);break;default:break;}
     }
     private void showTsb(Bundle state){if(tsbPane!=null)return;tsbPane=new TsbRegistryPane(host,state,()->back());frame.removeAllViews();frame.addView(tsbPane.create(),new FrameLayout.LayoutParams(-1,-1));}
     private void showEpa(Bundle state){if(epaPane!=null)return;epaPane=new EpaRegistryPane(host,state,()->back());frame.removeAllViews();frame.addView(epaPane.create(),new FrameLayout.LayoutParams(-1,-1));}

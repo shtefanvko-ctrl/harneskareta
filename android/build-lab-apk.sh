@@ -37,9 +37,10 @@ curl --fail --silent --show-error --location --retry 2 --max-time 60 \
     https://repo.maven.apache.org/maven2/org/json/json/20250517/json-20250517.jar -o "$json"
 printf '%s  %s\n' '3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796' "$json" | sha256sum --check
 mkdir -p "$work/tests" "$work/payload/assets"
-javac --release 8 -encoding UTF-8 -cp "$json" -d "$work/tests" android/app/CatalogSnapshot{,Test}.java android/app/ArchiveCatalog{,Test}.java android/app/RawVehicleQuery{,Test}.java android/app/NationalRegistryQuery{,Test}.java android/app/ServiceDraft{,Test}.java android/app/WorldRegistry{,Test}.java android/app/WorldReferenceRoute{,Test}.java android/app/CityBoundary{,Test}.java android/app/CityPickerQuery{,Test}.java android/app/CatalogPaneState{,Test}.java
+javac --release 8 -encoding UTF-8 -cp "$json" -d "$work/tests" android/app/CatalogSnapshot{,Test}.java android/app/ArchiveCatalog{,Test}.java android/app/CatalogDirectory{,Test}.java android/app/RawVehicleQuery{,Test}.java android/app/NationalRegistryQuery{,Test}.java android/app/ServiceDraft{,Test}.java android/app/WorldRegistry{,Test}.java android/app/WorldReferenceRoute{,Test}.java android/app/CityBoundary{,Test}.java android/app/CityPickerQuery{,Test}.java android/app/CatalogPaneState{,Test}.java
 java -cp "$work/tests:$json" org.microcore.genesis.lab.CatalogSnapshotTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.ArchiveCatalogTest
+java -cp "$work/tests:$json" org.microcore.genesis.lab.CatalogDirectoryTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.RawVehicleQueryTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.NationalRegistryQueryTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.ServiceDraftTest
@@ -74,7 +75,7 @@ if grep -nE 'new[[:space:]]+WebView|\.loadUrl\(|ACTION_VIEW.*https?://' android/
     exit 1
 fi
 javac --release 8 -encoding UTF-8 -cp "$android:$zxing" -d "$work/classes" \
-    android/app/{MainActivity,CityLocation,CityBoundary,CityPicker,CityPickerQuery,HomeStyle,ArchiveCatalog,ArchivePane,TsbRegistryPane,TsbPackedLinks,RegistryQueryEpoch,RawVehiclePane,RawVehicleQuery,NationalRegistryPane,NationalRegistryQuery,PriceRegistryPane,ProductRegistryPane,KnowledgeRegistryPane,RecallRegistryPane,EpaRegistryPane,WorldPane,WorldRegistry,WorldReferenceRoute,ShellMetrics,CatalogPane,CatalogPaneState,ScanActivity,ReconnectPlan,QrInvite,PlatformActivity,PlatformPolicy,CatalogActivity,CatalogDetailActivity,CatalogSnapshot,CatalogRefreshState,CatalogStore,CityProjection,CityMapActivity,ContactsActivity,MasterPane,MainTabModel,ContactDiscoveryConsent,ContactDiscoveryBatch,ContactDiscoveryResult,ContactDiscoveryProgress,ContactDiscoveryDelta,ContactDiscoverySession,ServiceDraft,ServiceDraftActivity,OrderLabActivity,OrderLabStatus,OrderStatusRetry}.java
+    android/app/{MainActivity,CityLocation,CityBoundary,CityPicker,CityPickerQuery,HomeStyle,ArchiveCatalog,CatalogDirectory,ArchivePane,TsbRegistryPane,TsbPackedLinks,RegistryQueryEpoch,RawVehiclePane,RawVehicleQuery,NationalRegistryPane,NationalRegistryQuery,PriceRegistryPane,ProductRegistryPane,KnowledgeRegistryPane,RecallRegistryPane,EpaRegistryPane,WorldPane,WorldRegistry,WorldReferenceRoute,ShellMetrics,CatalogPane,CatalogPaneState,ScanActivity,ReconnectPlan,QrInvite,PlatformActivity,PlatformPolicy,CatalogActivity,CatalogDetailActivity,CatalogSnapshot,CatalogRefreshState,CatalogStore,CityProjection,CityMapActivity,ContactsActivity,MasterPane,MainTabModel,ContactDiscoveryConsent,ContactDiscoveryBatch,ContactDiscoveryResult,ContactDiscoveryProgress,ContactDiscoveryDelta,ContactDiscoverySession,ServiceDraft,ServiceDraftActivity,OrderLabActivity,OrderLabStatus,OrderStatusRetry}.java
 mapfile -d '' classes < <(find "$work/classes" -type f -name '*.class' -print0)
 "$tools/d8" --min-api 28 --lib "$android" --output "$work/payload" "$zxing" "${classes[@]}"
 cp android/zxing-LICENSE.txt "$work/payload/assets/zxing-LICENSE.txt"
