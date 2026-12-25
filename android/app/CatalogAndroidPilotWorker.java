@@ -43,6 +43,19 @@ final class CatalogAndroidPilotWorker implements CatalogPilotWorker.Factory{
     catch(Exception failure){throw new IOException("starter reader unavailable",failure);}
     bridge.requireStillSelected(chosen,CatalogPayloadScope.SEED_ID);return true;
    });
+   controller.partialVerifier(CatalogPayloadScope.OBD,receipt->{
+    // Reader selection validates the complete OBD family (database + attribution + license)
+    // with the same protected identity/stamp/schema path as DtcReferenceActivity.
+    CatalogReaderBridge bridge=new CatalogReaderBridge(app);
+    String id=CatalogPayloadScope.OBD_ID;
+    CatalogReadSelection.Selected chosen=bridge.select(id);
+    if(chosen.source!=CatalogReadSelection.Source.SIGNED_CURRENT||chosen.generation!=receipt.generation||
+       !chosen.owner.equals(receipt.owner)||!chosen.manifestDigest.equals(receipt.digest))return false;
+    try(android.database.sqlite.SQLiteDatabase db=bridge.openSignedDatabase(chosen,id)){
+     if(!db.isOpen())return false;
+    }catch(android.database.sqlite.SQLiteException failure){throw new IOException("OBD reader unavailable",failure);}
+    bridge.requireStillSelected(chosen,id);return true;
+   });
    final CatalogWorkerConsent consent=new CatalogWorkerConsent(w,controller);
    return new CatalogPilotWorker.Session(){
     public CatalogMeteredGate.Display display()throws IOException{return consent.display();}

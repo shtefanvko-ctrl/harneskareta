@@ -4,7 +4,7 @@ import java.util.*;
 /** Serial worker; one bounded chunk or one verification per step. Synthetic transport until native H2. */
 final class CatalogDownloadController implements AutoCloseable {
     enum Network {OFFLINE,UNMETERED,METERED}
-    enum State {PAUSED,OFFLINE,WAIT_NETWORK_CONSENT,WAIT_STORAGE,MANIFEST,DOWNLOADING,VERIFYING,COMPLETE,SEED_COMPLETE,RETRY,INVALID_SNAPSHOT}
+    enum State {PAUSED,OFFLINE,WAIT_NETWORK_CONSENT,WAIT_STORAGE,MANIFEST,DOWNLOADING,VERIFYING,COMPLETE,SEED_COMPLETE,OBD_COMPLETE,RETRY,INVALID_SNAPSHOT}
     interface NetworkProbe {Network current();}
     interface SpaceProbe {long usableBytes()throws IOException;}
     static final long STORAGE_RESERVE=32*CatalogDatasetSpec.MIB;
@@ -18,7 +18,7 @@ final class CatalogDownloadController implements AutoCloseable {
     private final CatalogTrustStore trust;private final CatalogPartWriter writer;private final NetworkProbe network;private final Factory factory;
     private final CatalogVerifiedResolver resolver;private final CatalogTrustStore.Ready semantic;private final SpaceProbe space;private final Set<String> verified=new HashSet<>(),resetOnce=new HashSet<>(),prepared=new HashSet<>();
     private volatile CatalogReceipt current,consent;private CatalogReceipt rejected;private volatile boolean paused,refreshRequested=true,metadataConsent;
-    private boolean explicitAll;private CatalogPayloadScope scope=CatalogPayloadScope.FULL;private CatalogTrustStore.Ready seedVerifier;
+    private boolean explicitAll;private CatalogPayloadScope scope=CatalogPayloadScope.FULL;private final EnumMap<CatalogPayloadScope,CatalogTrustStore.Ready> partialVerifiers=new EnumMap<>(CatalogPayloadScope.class);
     private Transport transport;private int position;private boolean scanned;
     private volatile State state=State.MANIFEST;private volatile long totalBytes,verifiedBytes;
     private long readableGeneration,reusedVerifiedBytes,requestedPayloadBytes,receivedPayloadBytes,grantStartRequested;
@@ -33,7 +33,8 @@ final class CatalogDownloadController implements AutoCloseable {
     }
     /** Pilot explicitly requests metadata then the exact payload on any network. */
     synchronized void requireExplicitConsent(){if(current!=null||transport!=null)throw new IllegalStateException("controller already started");explicitAll=true;}
-    synchronized void seedVerifier(CatalogTrustStore.Ready verifier){if(current!=null||transport!=null)throw new IllegalStateException("controller started");seedVerifier=Objects.requireNonNull(verifier);}
+    synchronized void seedVerifier(CatalogTrustStore.Ready verifier){partialVerifier(CatalogPayloadScope.SEED,verifier);}
+    synchronized void partialVerifier(CatalogPayloadScope partial,CatalogTrustStore.Ready verifier){if(current!=null||transport!=null||partial==null||partial==CatalogPayloadScope.FULL)throw new IllegalStateException("invalid partial verifier");partialVerifiers.put(partial,Objects.requireNonNull(verifier));}
     synchronized CatalogReceipt currentReceipt(){return current;}
     State state(){return state;}long totalBytes(){return totalBytes;}long verifiedBytes(){return verifiedBytes;}
     // Call on serial worker, then post immutable snapshot to UI.
@@ -48,7 +49,7 @@ final class CatalogDownloadController implements AutoCloseable {
     }
     synchronized boolean allowMeteredExact(CatalogReceipt receipt,CatalogPayloadScope requested){
         if(receipt==null||current==null||!current.same(receipt)||requested==null||
-           requested==CatalogPayloadScope.SEED&&(!explicitAll||seedVerifier==null))return false;
+           requested!=CatalogPayloadScope.FULL&&(!explicitAll||!partialVerifiers.containsKey(requested)))return false;
         scope=requested;consent=current;metadataConsent=false;grantStartRequested=requestedPayloadBytes;return true;
     }
     synchronized void allowMeteredMetadata(){if(explicitAll){consent=null;scope=CatalogPayloadScope.FULL;disconnect();}metadataConsent=true;refreshRequested=true;}
@@ -96,12 +97,16 @@ final class CatalogDownloadController implements AutoCloseable {
             }
             // A seed-only grant cannot promote the full generation, even when
             // every asset was already cached. Verify this independent family and retire.
-            if(explicitAll&&scope==CatalogPayloadScope.SEED&&current!=null){
+            if(explicitAll&&scope!=CatalogPayloadScope.FULL&&current!=null){
                 if(!current.same(consent)){disconnect();return state=State.WAIT_NETWORK_CONSENT;}
-                if(verified.contains(CatalogPayloadScope.SEED_ID)){
-                    boolean ok=seedVerifier!=null&&seedVerifier.allReadable(current);
+                if(verified.containsAll(scope.members())){
+                    CatalogTrustStore.Ready verifier=partialVerifiers.get(scope);boolean ok=verifier!=null&&verifier.allReadable(current);
+                    // Android's semantic reader opens trust itself; do not hold its lock then.
+                    // Persist only after rechecking exact verified bytes under the trust lock.
+                    if(ok){String id=scope==CatalogPayloadScope.SEED?CatalogPayloadScope.SEED_ID:CatalogPayloadScope.OBD_ID;
+                        trust.promotePartial(current,scope,r->resolver.exactFamily(id,r).state==CatalogVerifiedResolver.State.CURRENT);}
                     consent=null;metadataConsent=false;disconnect();
-                    return state=ok?State.SEED_COMPLETE:State.INVALID_SNAPSHOT;
+                    return state=ok?(scope==CatalogPayloadScope.SEED?State.SEED_COMPLETE:State.OBD_COMPLETE):State.INVALID_SNAPSHOT;
                 }
             }
             if(current!=null&&verified.size()==current.entries.size()&&(!explicitAll||scope==CatalogPayloadScope.FULL&&current.same(consent))){
