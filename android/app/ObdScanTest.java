@@ -11,6 +11,28 @@ final class ObdScanTest{
    }}
    public void close(){active--;if(failClose)throw new IllegalStateException("close not confirmed");}};
  };}
+ // Distinguish actual transport outcomes, and prove fallback never overlaps.
+ static ObdScan.Report terminal(String phase){
+  int[] opens={0},links={0};
+  ObdScan.Report r=ObdScan.run(()->{
+   if(links[0]!=0)throw new AssertionError("overlap");
+   opens[0]++;links[0]++;
+   return new ObdScan.Link(){
+    public void connect()throws IOException{
+     if(phase.equals("spp-timeout"))throw new java.net.SocketTimeoutException();
+     if(phase.equals("spp-io"))throw new IOException();
+    }
+    public String read(ElmWire.Cmd c)throws IOException{
+     if(phase.equals("ecu-timeout"))throw new java.net.SocketTimeoutException();
+     if(phase.equals("ecu-io"))throw new IOException();
+     return c==ElmWire.Cmd.RESET_ADAPTER?"ELM327 v1.5":c==ElmWire.Cmd.SUPPORTED?"NO DATA":"OK";
+    }
+    public void close(){links[0]--;}
+   };
+  },()->false);
+  check(links[0]==0&&opens[0]==(phase.equals("no-data")?1:2));
+  return r;
+ }
  static void check(boolean b){if(!b)throw new AssertionError();}
  public static void main(String[] a){
   ObdScan.Report r=ObdScan.run(factory(),()->false);check(r.status==ObdPilot.Kind.OK&&r.details.contains("P0133, P0300")&&r.details.contains("нет данных от ЭБУ")&&r.details.contains("2000")&&opened==1&&active==0);
@@ -24,6 +46,11 @@ final class ObdScanTest{
   check(r.status==ObdPilot.Kind.DENIED&&r.codes.isEmpty()&&opened==1);
   failClose=false;
   opened=0;r=ObdScan.run(factory(),()->true);check(r.status==ObdPilot.Kind.CANCELLED&&opened==0&&r.codes.isEmpty());
-  System.out.println("ObdScanTest PASS");
+  check(terminal("spp-timeout").details.contains("SPP: истекло"));
+  check(terminal("spp-io").details.contains("установить Bluetooth"));
+  check(terminal("ecu-timeout").details.contains("Bluetooth соединён, но"));
+  check(terminal("ecu-io").details.contains("Bluetooth был соединён"));
+  check(terminal("no-data").status==ObdPilot.Kind.NO_DATA);
+  System.out.println("ObdScanTest PASS: SPP vs ECU, bounded two attempts, NO DATA no fallback");
  }
 }

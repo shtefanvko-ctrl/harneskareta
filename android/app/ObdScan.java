@@ -28,13 +28,13 @@ final class ObdScan {
   return primary;
  }
  private static Report once(Factory f,Cancel cancel,boolean reserve){
-  Link link=null;Report result;
+  Link link=null;Report result;boolean socketConnected=false;
   if(cancel.cancelled())return new Report(ObdPilot.Kind.CANCELLED,"","Отменено");
   try{
-   link=f.open();link.connect();result=read(link,cancel,reserve);
+   link=f.open();link.connect();socketConnected=true;result=read(link,cancel,reserve);
   }catch(SecurityException e){result=new Report(ObdPilot.Kind.DENIED,"","Нет разрешения Bluetooth");}
-   catch(java.net.SocketTimeoutException e){result=new Report(ObdPilot.Kind.TIMEOUT,"","Превышено время ожидания");}
-   catch(IOException e){result=new Report(link==null?ObdPilot.Kind.DENIED:ObdPilot.Kind.CONNECTION,"","Связь не установлена или прервана");}
+   catch(java.net.SocketTimeoutException e){result=new Report(ObdPilot.Kind.TIMEOUT,"",socketConnected?"Bluetooth соединён, но адаптер/ЭБУ не ответил вовремя":"Bluetooth SPP: истекло время подключения");}
+   catch(IOException e){result=new Report(link==null?ObdPilot.Kind.DENIED:ObdPilot.Kind.CONNECTION,"",link==null?"Не удалось открыть сопряжённый Bluetooth Classic SPP":socketConnected?"Bluetooth был соединён, обмен с ELM/ЭБУ прервался":"Не удалось установить Bluetooth Classic SPP");}
    catch(RuntimeException e){result=new Report(ObdPilot.Kind.PARSE,"","Не удалось разобрать ответ");}
   if(link!=null)try{link.close();}catch(IOException|RuntimeException e){return new Report(ObdPilot.Kind.DENIED,"","Не подтверждено закрытие адаптера. Повтор отключён.");}
   return cancel.cancelled()?new Report(ObdPilot.Kind.CANCELLED,"","Отменено"):result;

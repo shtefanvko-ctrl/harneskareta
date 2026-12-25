@@ -49,6 +49,10 @@ final class WorldPane {
         if(invalid){add(content,label(host,"Не удалось прочитать сохранённые данные. Они не изменены.",14,WARNING,true),12);return;}
         if(item==null){
             add(content,action("+ Добавить "+objectName(),()->edit(false)),10);
+            if("garage".equals(category)){
+                add(content,action("Диагностика ELM327 · выбрать автомобиль",this::garageDiagnostics),8);
+                add(content,action("Стенд катушек ESP32 · Wi-Fi",()->host.startActivity(new android.content.Intent(host,IgnitionPreviewActivity.class))),8);
+            }
             int n=0;for(WorldRegistry.Item o:registry.items)if(category.equals(o.category)){n++;
                 LinearLayout row=new LinearLayout(host);row.setGravity(android.view.Gravity.CENTER_VERTICAL);pad(row,12,10);surface(row,PAPER,16,BORDER,true);
                 row.addView(new HomeStyle.Icon(host,icon(),BRAND),new LinearLayout.LayoutParams(dp(host,30),dp(host,30)));
@@ -85,6 +89,17 @@ final class WorldPane {
             add(content,label(host,"Личные записи на устройстве. Не являются подтверждёнными заказами.",12,MUTED,false),12);
         }
         scroll.post(()->scroll.scrollTo(0,0));
+    }
+    private void garageDiagnostics(){
+        java.util.ArrayList<WorldRegistry.Item> cars=new java.util.ArrayList<>();
+        for(WorldRegistry.Item item:registry.items)if("garage".equals(item.category))cars.add(item);
+        if(cars.isEmpty()){new AlertDialog.Builder(host).setTitle("Для диагностики нужен автомобиль").setMessage("Добавьте машину в гараж, чтобы отчёт хранился в её истории.").setNegativeButton("Отмена",null).setPositiveButton("Добавить",(d,w)->edit(false)).show();return;}
+        if(cars.size()==1){openDiagnostics(cars.get(0));return;}
+        String[] names=new String[cars.size()];for(int i=0;i<names.length;i++){WorldRegistry.Item car=cars.get(i);names[i]=car.title+(car.detail.isEmpty()?"":" · "+car.detail);}
+        new AlertDialog.Builder(host).setTitle("Выберите автомобиль").setItems(names,(d,w)->openDiagnostics(cars.get(w))).setNegativeButton("Отмена",null).show();
+    }
+    private void openDiagnostics(WorldRegistry.Item car){
+        android.content.Intent i=new android.content.Intent(host,ObdActivity.class);i.putExtra("car_id",car.id);host.startActivity(i);
     }
     private void editReminder(WorldRegistry.Item item){
         LinearLayout form=new LinearLayout(host);form.setOrientation(LinearLayout.VERTICAL);pad(form,20,6);
