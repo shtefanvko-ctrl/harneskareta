@@ -25,11 +25,11 @@ final class AccountSurface {
         hero.setClipChildren(false);hero.setClipToPadding(false);pad(hero,2,2);
         FrameLayout artwork=new FrameLayout(c);artwork.setClipChildren(false);artwork.setClipToPadding(false);
         View banner=new View(c);GradientDrawable gradient=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xffffd4bf,0xffffecd5,0xfff6d9d0});gradient.setCornerRadius(dp(c,24));banner.setBackground(gradient);
-        artwork.addView(banner,new FrameLayout.LayoutParams(-1,dp(c,86)));
+        artwork.addView(banner,new FrameLayout.LayoutParams(-1,dp(c,72)));
         LinearLayout badge=new LinearLayout(c);badge.setGravity(Gravity.CENTER);ceramic(badge,28,false);
-        badge.addView(new HomeStyle.Icon(c,"person",WARM),new LinearLayout.LayoutParams(dp(c,42),dp(c,42)));
-        FrameLayout.LayoutParams pos=new FrameLayout.LayoutParams(dp(c,76),dp(c,76),Gravity.TOP|Gravity.CENTER_HORIZONTAL);pos.topMargin=dp(c,43);artwork.addView(badge,pos);
-        hero.addView(artwork,new LinearLayout.LayoutParams(-1,dp(c,122)));
+        badge.addView(new HomeStyle.Icon(c,"person",WARM),new LinearLayout.LayoutParams(dp(c,36),dp(c,36)));
+        FrameLayout.LayoutParams pos=new FrameLayout.LayoutParams(dp(c,64),dp(c,64),Gravity.TOP|Gravity.CENTER_HORIZONTAL);pos.topMargin=dp(c,32);artwork.addView(badge,pos);
+        hero.addView(artwork,new LinearLayout.LayoutParams(-1,dp(c,100)));
         TextView title=label(c,"Мой аккаунт",23,INK,true);title.setGravity(Gravity.CENTER);title.setAccessibilityHeading(true);add(hero,title,2);
         TextView detail=label(c,"Локальный профиль KARETA",13,MUTED,false);detail.setGravity(Gravity.CENTER);add(hero,detail,3);
         return hero;

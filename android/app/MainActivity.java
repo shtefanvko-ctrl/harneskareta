@@ -983,7 +983,8 @@ public final class MainActivity extends Activity {
         pad(tile,2,5);
         surface(tile,PAPER,16,0,true);
         tile.addView(new HomeStyle.Icon(this,icon,BRAND),new LinearLayout.LayoutParams(dp(this,22),dp(this,22)));
-        TextView name = label(this,caption,11,GRAPHITE,false);
+        String shown=metrics.twoLineNav&&"Сообщество".equals(caption)?"Лента":caption;
+        TextView name = label(this,shown,11,GRAPHITE,false);
         name.setGravity(Gravity.CENTER);
         name.setMinLines(1);
         name.setMaxLines(metrics.twoLineNav||"Мой аккаунт".equals(caption)||"Сообщество".equals(caption)?2:1);
