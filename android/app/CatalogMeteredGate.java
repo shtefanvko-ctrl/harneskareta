@@ -42,7 +42,7 @@ final class CatalogMeteredGate {
   grantPayload(d,current,receipt,CatalogPayloadScope.FULL);
  }
  synchronized void grantPayload(Display d,CatalogNetworkLease.Route current,CatalogReceipt receipt,CatalogPayloadScope requested)throws IOException{
-  if(requested==null||requested==CatalogPayloadScope.SEED&&!explicitAll||!validDisplay(d)||d.receipt==null||receipt==null||!owner.equals(receipt.owner)||
+  if(requested==null||requested!=CatalogPayloadScope.FULL&&!explicitAll||!validDisplay(d)||d.receipt==null||receipt==null||!owner.equals(receipt.owner)||
           !allowedRoute(current)||!pinned.same(d.route)||!receipt.same(d.receipt)||!receipt.same(last))throw new IOException("stale payload consent");
   d.used=true;payload=receipt;scope=requested;remaining=requested.bytes(receipt);metadata=false;
  }

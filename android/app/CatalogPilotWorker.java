@@ -16,12 +16,12 @@ final class CatalogPilotWorker implements CatalogPilotRouteFlow.Retire {
   void closeChecked()throws IOException;
  }
  static final class Choice{
-  final long ticket;final CatalogNetworkLease.Route route;final long generation,total,starterBytes;
+  final long ticket;final CatalogNetworkLease.Route route;final long generation,total,starterBytes,obdBytes;
   final String digest;final boolean manifestVerified;
   Choice(long ticket,CatalogMeteredGate.Display d,CatalogReceipt verified){
    this.ticket=ticket;route=d.route;CatalogReceipt r=d.receipt;
    generation=r==null?0:r.generation;digest=r==null?"":r.digest;manifestVerified=r!=null&&r.same(verified);
-   long sum=0;if(r!=null)for(CatalogReceipt.Entry e:r.entries.values())sum=Math.addExact(sum,e.size);total=sum;starterBytes=r==null?0:r.entries.get("kareta-offline-seed").size;
+   long sum=0;if(r!=null)for(CatalogReceipt.Entry e:r.entries.values())sum=Math.addExact(sum,e.size);total=sum;starterBytes=r==null?0:CatalogPayloadScope.SEED.bytes(r);obdBytes=r==null?0:CatalogPayloadScope.OBD.bytes(r);
   }
  }
  private final Factory factory;

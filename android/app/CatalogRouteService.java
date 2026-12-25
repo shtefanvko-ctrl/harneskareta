@@ -104,7 +104,7 @@ public final class CatalogRouteService extends Service {
  }
  private static void putChoice(Bundle out,CatalogPilotWorker.Choice c){
   out.putLong("choice",c.ticket);out.putString("route",c.route.peerSocket);out.putString("localIp",c.route.localIpv4);out.putBoolean("metered",c.route.metered);
-  out.putLong("generation",c.generation);out.putString("digest",c.digest);out.putLong("totalBytes",c.total);out.putLong("starterBytes",c.starterBytes);out.putBoolean("manifestVerified",c.manifestVerified);
+  out.putLong("generation",c.generation);out.putString("digest",c.digest);out.putLong("totalBytes",c.total);out.putLong("starterBytes",c.starterBytes);out.putLong("obdBytes",c.obdBytes);out.putBoolean("manifestVerified",c.manifestVerified);
  }
  private static void putProgress(Bundle out,CatalogProgress p){
   out.putString("state",p.state.name());out.putLong("generation",p.generation);out.putLong("previous",p.previousGeneration);out.putLong("verifiedBytes",p.verifiedBytes);out.putLong("totalBytes",p.totalBytes);out.putBoolean("ready",p.ready);out.putLong("reusedVerifiedBytes",p.reusedVerifiedBytes);out.putLong("requestedPayloadBytes",p.requestedPayloadBytes);out.putLong("receivedPayloadBytes",p.receivedPayloadBytes);out.putLong("grantRemainingBytes",p.grantRemainingBytes);

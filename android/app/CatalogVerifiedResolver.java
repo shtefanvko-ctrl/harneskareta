@@ -18,8 +18,18 @@ final class CatalogVerifiedResolver {
         List<String> family=CatalogDatasetSpec.family(id);
         Result current=resolveGroup(family,view.highest,State.CURRENT);
         if(valid(current,check))return current;
-        if(view.highest!=null&&view.readable!=null&&view.highest.canFollow(view.readable)&&!view.highest.same(view.readable))
-            {Result previous=resolveGroup(family,view.readable,State.PREVIOUS);if(valid(previous,check))return previous;}
+        CatalogReceipt partial=view.retained(id),full=view.readable;
+        // Prefer the newest complete authenticated family, then the older full
+        // checkpoint if the retained bytes are no longer readable. No cross-generation mix.
+        CatalogReceipt first=partial,second=full;
+        if(first==null||second!=null&&second.generation>first.generation){first=full;second=partial;}
+        CatalogReceipt[] candidates={first,second};
+        for(int i=0;i<candidates.length;i++){
+            CatalogReceipt prior=candidates[i];
+            if(view.highest==null||prior==null||!view.highest.canFollow(prior)||view.highest.same(prior))continue;
+            if(i==1&&first!=null&&first.same(second))continue;
+            Result previous=resolveGroup(family,prior,State.PREVIOUS);if(valid(previous,check))return previous;
+        }
         return unavailable();
     }
     private boolean valid(Result r,FamilyCheck check){
