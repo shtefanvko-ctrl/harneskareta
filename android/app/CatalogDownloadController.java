@@ -21,7 +21,9 @@ final class CatalogDownloadController implements AutoCloseable {
     private boolean explicitAll;
     private Transport transport;private int position;private boolean scanned;
     private volatile State state=State.MANIFEST;private volatile long totalBytes,verifiedBytes;
-    private long readableGeneration;
+    private long readableGeneration,reusedVerifiedBytes,requestedPayloadBytes,receivedPayloadBytes,grantStartRequested;
+    // Full files verified without any payload request in this controller session. Partial reuse is not claimed.
+    private final Set<String> requestedEntries=new HashSet<>();
     CatalogDownloadController(CatalogTrustStore trust,CatalogPartWriter writer,NetworkProbe network,Factory factory,CatalogTrustStore.Ready semantic){
         this(trust,writer,network,factory,semantic,writer::usableSpace);
     }
@@ -34,15 +36,22 @@ final class CatalogDownloadController implements AutoCloseable {
     synchronized CatalogReceipt currentReceipt(){return current;}
     State state(){return state;}long totalBytes(){return totalBytes;}long verifiedBytes(){return verifiedBytes;}
     // Call on serial worker, then post immutable snapshot to UI.
-    synchronized CatalogProgress progress(){return new CatalogProgress(state,current==null?0:current.generation,readableGeneration,verifiedBytes,totalBytes);}
-    void allowMeteredCurrent(){consent=current;}
+    synchronized CatalogProgress progress(){return new CatalogProgress(state,current==null?0:current.generation,readableGeneration,verifiedBytes,totalBytes,reusedVerifiedBytes,requestedPayloadBytes,receivedPayloadBytes,grantRemaining());}
+    private long grantRemaining(){return explicitAll&&current!=null&&current.same(consent)?Math.max(0,totalBytes-(requestedPayloadBytes-grantStartRequested)):0;}
+    private void markVerified(CatalogReceipt.Entry e){if(verified.add(e.spec.id)){verifiedBytes+=e.size;if(!requestedEntries.contains(e.spec.id))reusedVerifiedBytes+=e.size;}}
+    synchronized void allowMeteredCurrent(){if(!explicitAll)consent=current;}
     // H3B explicit consent is accepted only for the same verified receipt that
     // is currently visible in this controller, never for a future generation.
     synchronized boolean allowMeteredExact(CatalogReceipt receipt){
         if(receipt==null||current==null||!current.same(receipt))return false;
-        consent=current;return true;
+        consent=current;metadataConsent=false;grantStartRequested=requestedPayloadBytes;return true;
     }
-    void allowMeteredMetadata(){metadataConsent=true;}
+    synchronized void allowMeteredMetadata(){
+        // A metadata-only choice is a new operation, not permission to reuse
+        // an earlier payload grant or an open transport left by corrupt-part RETRY.
+        if(explicitAll){consent=null;disconnect();}
+        metadataConsent=true;refreshRequested=true;
+    }
     // Cancel closes on the serial worker after its bounded native operation. UI must not wait here.
     void pause(){paused=true;}
     void resume(){paused=false;}
@@ -54,7 +63,7 @@ final class CatalogDownloadController implements AutoCloseable {
         if(next==null)return;
         if(!next.same(current)){
             current=next;consent=null;rejected=null;position=0;scanned=false;verified.clear();resetOnce.clear();prepared.clear();
-            verifiedBytes=0;totalBytes=0;for(CatalogReceipt.Entry e:next.entries.values())totalBytes+=e.size;
+            verifiedBytes=0;reusedVerifiedBytes=0;totalBytes=0;for(CatalogReceipt.Entry e:next.entries.values())totalBytes+=e.size;
         }
     }
     private boolean allowed(Network n,boolean metadata){
@@ -73,7 +82,7 @@ final class CatalogDownloadController implements AutoCloseable {
                 List<String> order=CatalogDatasetSpec.priority();
                 if(position<order.size()){
                     CatalogReceipt.Entry e=current.entries.get(order.get(position));
-                    if(writer.readable(e)!=null||writer.recover(e)){if(verified.add(e.spec.id))verifiedBytes+=e.size;writer.cleanupRepaired(e);}
+                    if(writer.readable(e)!=null||writer.recover(e)){markVerified(e);writer.cleanupRepaired(e);}
                     position++;return state=State.VERIFYING;
                 }
                 scanned=true;position=0;
@@ -115,13 +124,13 @@ final class CatalogDownloadController implements AutoCloseable {
                 if(verified.contains(id))continue;
                 CatalogReceipt.Entry e=current.entries.get(id);
                 // A previous publish may have completed before transient readback failed.
-                if(writer.readable(e)!=null||writer.recover(e)){verified.add(id);verifiedBytes+=e.size;writer.cleanupRepaired(e);return state=State.VERIFYING;}
+                if(writer.readable(e)!=null||writer.recover(e)){markVerified(e);writer.cleanupRepaired(e);return state=State.VERIFYING;}
                 // Do not fetch payload until a proven corrupt ready file is quarantined
                 // or there is no ready file. Unknown verifier status is a retry, not loss.
                 if(!prepared.contains(id)){writer.prepareDownload(e);prepared.add(id);}
                 long offset=writer.written(e);
                 if(offset==e.size){
-                    if(writer.publish(e)){verified.add(id);verifiedBytes+=e.size;writer.cleanupRepaired(e);return state=State.VERIFYING;}
+                    if(writer.publish(e)){markVerified(e);writer.cleanupRepaired(e);return state=State.VERIFYING;}
                     if(!resetOnce.contains(id)&&writer.resetProvenCorrupt(e)){resetOnce.add(id);return state=State.RETRY;}
                     disconnect();return state=State.RETRY;
                 }
@@ -132,15 +141,20 @@ final class CatalogDownloadController implements AutoCloseable {
                 if(usable<STORAGE_RESERVE||e.size-offset>usable-STORAGE_RESERVE){disconnect();return state=State.WAIT_STORAGE;}
                 int len=(int)Math.min(CatalogPartWriter.CHUNK,e.size-offset);
                 if(paused||!allowed(network.current(),false)){disconnect();return state=paused?State.PAUSED:State.WAIT_NETWORK_CONSENT;}
+                // Debit before the bounded request. Failure is not a free retry; one new
+                // explicitly reviewed grant is required when this snapshot-sized budget runs out.
+                if(explicitAll&&len>grantRemaining()){consent=null;metadataConsent=false;disconnect();return state=State.WAIT_NETWORK_CONSENT;}
+                requestedPayloadBytes=Math.addExact(requestedPayloadBytes,len);requestedEntries.add(id);
                 byte[] chunk=transport.chunk(current.generation,e,offset,len);
                 if(chunk==null||chunk.length!=len)throw new IOException("wrong chunk");
+                receivedPayloadBytes=Math.addExact(receivedPayloadBytes,chunk.length);
                 writer.append(e,offset,chunk);return state=State.DOWNLOADING;
             }
             throw new IOException("incomplete catalog");
         }catch(IOException|RuntimeException ex){
             disconnect();
             // A failed scan/promotion must not produce a false result or skip retry.
-            scanned=false;position=0;verified.clear();prepared.clear();verifiedBytes=0;
+            scanned=false;position=0;verified.clear();prepared.clear();verifiedBytes=0;reusedVerifiedBytes=0;
             return state=State.RETRY;
         }
     }

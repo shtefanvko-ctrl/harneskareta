@@ -28,12 +28,14 @@ final class CatalogDownloadControllerTest{
   ctl.allowMeteredCurrent();network[0]=CatalogDownloadController.Network.UNMETERED;
   for(int i=0;i<200&&offsets.isEmpty();i++)ctl.step();
   check(offsets.equals(Arrays.asList(0L)));
-  broken[0]=true;ctl.step();ctl.close();
+  CatalogProgress first=ctl.progress();check(first.receivedPayloadBytes>=65536&&first.requestedPayloadBytes==first.receivedPayloadBytes);
+  broken[0]=true;ctl.step();CatalogProgress failed=ctl.progress();check(failed.receivedPayloadBytes==first.receivedPayloadBytes&&failed.requestedPayloadBytes>first.requestedPayloadBytes);ctl.close();
   CatalogDownloadController restart=new CatalogDownloadController(trust,writer,()->network[0],f,r->true);
   restart.pause();check(restart.step()==CatalogDownloadController.State.PAUSED);restart.resume();
   for(int i=0;i<300&&restart.state()!=CatalogDownloadController.State.COMPLETE;i++)restart.step();
   check(restart.state()==CatalogDownloadController.State.COMPLETE&&offsets.equals(Arrays.asList(0L,65536L)));
   check(restart.verifiedBytes()==restart.totalBytes());
+  CatalogProgress resumed=restart.progress();check(resumed.receivedPayloadBytes==resumed.requestedPayloadBytes&&resumed.receivedPayloadBytes<resumed.totalBytes&&resumed.reusedVerifiedBytes>0&&resumed.reusedVerifiedBytes<=resumed.verifiedBytes);
   int old=chunks[0];
   network[0]=CatalogDownloadController.Network.METERED;restart.allowMeteredCurrent();restart.requestRefresh();
   String next=wire.replaceFirst("^1\\|","2|").replace("archive-extras|1|80000|"+b,"archive-extras|1|80000|"+c);
@@ -42,7 +44,7 @@ final class CatalogDownloadControllerTest{
   env[0]=new CatalogTrustStore.Envelope(next.getBytes(StandardCharsets.US_ASCII),new byte[64]);
   restart.step();
   for(int i=0;i<35;i++)restart.step();
-  check(chunks[0]==old&&restart.state()==CatalogDownloadController.State.WAIT_NETWORK_CONSENT);
+  check(chunks[0]==old&&restart.state()==CatalogDownloadController.State.WAIT_NETWORK_CONSENT);check(restart.progress().receivedPayloadBytes==resumed.receivedPayloadBytes&&restart.progress().requestedPayloadBytes==resumed.requestedPayloadBytes);
   CatalogTrustStore.View view=trust.restore();check(view.highest.generation==2&&view.readable.generation==1);
   restart.close();
   System.out.println("Controller actual IO with synthetic transport: consent, forced offset resume/restart, complete, refresh revokes consent, prior readable PASS");

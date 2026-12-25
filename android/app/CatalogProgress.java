@@ -3,11 +3,16 @@ package org.microcore.genesis.lab;
 final class CatalogProgress {
  final CatalogDownloadController.State state;
  final long generation,previousGeneration,verifiedBytes,totalBytes,remainingBytes;
+ final long reusedVerifiedBytes,requestedPayloadBytes,receivedPayloadBytes,grantRemainingBytes;
  final int percent;final boolean ready,hasPrevious;
  CatalogProgress(CatalogDownloadController.State state,long generation,long previous,long verified,long total){
-  if(state==null||generation<0||previous<0||previous>generation||verified<0||total<0||verified>total)
+  this(state,generation,previous,verified,total,0,0,0,0);
+ }
+ CatalogProgress(CatalogDownloadController.State state,long generation,long previous,long verified,long total,long reused,long requested,long received,long grantRemaining){
+  if(state==null||generation<0||previous<0||previous>generation||verified<0||total<0||verified>total||reused<0||reused>verified||requested<0||received<0||received>requested||grantRemaining<0||grantRemaining>total)
    throw new IllegalArgumentException("invalid progress");
   this.state=state;this.generation=generation;previousGeneration=previous;
+  reusedVerifiedBytes=reused;requestedPayloadBytes=requested;receivedPayloadBytes=received;grantRemainingBytes=grantRemaining;
   verifiedBytes=verified;totalBytes=total;remainingBytes=total-verified;
   percent=total==0?0:(int)Math.floor(100.0*verified/total);
   ready=state==CatalogDownloadController.State.COMPLETE&&generation>0&&generation==previous&&total>0&&verified==total;

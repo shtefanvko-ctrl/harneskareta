@@ -35,12 +35,12 @@ final class CatalogMeteredGate {
  private boolean exact(CatalogReceipt r){return r!=null&&owner.equals(r.owner)&&r.same(payload);}
  synchronized void grantMetadata(Display d,CatalogNetworkLease.Route current)throws IOException{
   if(!validDisplay(d)||!allowedRoute(current)||!pinned.same(d.route))throw new IOException("stale metadata consent");
-  d.used=true;metadata=true;
+  d.used=true;payload=null;metadata=true;
  }
  synchronized void grantPayload(Display d,CatalogNetworkLease.Route current,CatalogReceipt receipt)throws IOException{
   if(!validDisplay(d)||d.receipt==null||receipt==null||!owner.equals(receipt.owner)||
           !allowedRoute(current)||!pinned.same(d.route)||!receipt.same(d.receipt)||!receipt.same(last))throw new IOException("stale payload consent");
-  d.used=true;payload=receipt;
+  d.used=true;payload=receipt;metadata=false;
  }
  /** One explicit metadata fetch, or a bounded same-receipt reconnect under payload grant. */
  synchronized boolean consumeMetadata(CatalogNetworkLease.Route current,CatalogReceipt receipt){

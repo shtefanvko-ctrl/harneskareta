@@ -30,6 +30,7 @@ import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+    private static final ExecutorService CATALOG_GUIDE_IO=Executors.newSingleThreadExecutor();
     private static native String nativeStatus(String stateDirectory, boolean append);
     private static native String nativeExchange(String stateDirectory, String peer, String address, boolean sending);
     private static native String nativeRecover(String directory, String peer, String oldRoute);
@@ -95,6 +96,8 @@ public final class MainActivity extends Activity {
     private final ReconnectPlan retry = new ReconnectPlan();
     private final Runnable reconnect = this::autoPull;
     private boolean visible,refreshReferencesAfterStop;
+    private final RegistryQueryEpoch catalogGuideEpoch=new RegistryQueryEpoch();
+    private TextView catalogGuideCaption,catalogGuideButton;
     private boolean busy;
     private String localId;
     private String trustedId;
@@ -168,6 +171,7 @@ public final class MainActivity extends Activity {
         add(connectionCard, checkConnection, 6);
         add(menuContent, connectionCard, 14);
         TextView storage=label(this,"Хранилище справочников",15,ACCENT,true);pad(storage,14,12);surface(storage,PAPER,14,BORDER,true);storage.setMinHeight(dp(this,48));storage.setOnClickListener(v->ReferenceStorageDialog.show(this));add(menuContent,storage,8);
+        add(menuContent,homeLink("route","Справочники Linux","Подключение, загрузка и обновление",this::openCatalogSetup),6);
 
         diagnosticToggle = label(this, "Диагностика  ▾", 15, ACCENT, true);
         pad(diagnosticToggle, 14, 14);
@@ -215,11 +219,7 @@ public final class MainActivity extends Activity {
         diagnostics.addView(forget);
         Button catalogRoute = new Button(this);
         catalogRoute.setText("Разрешить загрузку справочников (пилот)");
-        catalogRoute.setOnClickListener(view -> {
-            if (!busy && localId != null && trustedId != null)
-                startActivity(new Intent(this, CatalogRouteActivity.class));
-            else Toast.makeText(this, "Сначала завершите сопряжение с Linux", Toast.LENGTH_SHORT).show();
-        });
+        catalogRoute.setOnClickListener(view -> openCatalogSetup());
         diagnostics.addView(catalogRoute);
         add(diagnostics, hermesAction("route", "Учебный пример на телефоне", false,
             () -> startActivity(new Intent(this, OrderLabActivity.class))), 8);
@@ -344,7 +344,7 @@ public final class MainActivity extends Activity {
 
     private void showFirstAccess(){
         new AlertDialog.Builder(this).setTitle("Доступы Кареты")
-            .setMessage("Камера — QR. Контакты — локальный список; отправка в KARETA требует отдельного согласия. Приблизительная геолокация — определить город на телефоне, без отправки координат. Уведомления — разрешение Android для будущих сообщений; серверная доставка пока не подключена. Вход планируется через WhatsApp, читать SMS и чаты не требуется. Можно отказаться и пользоваться приложением.")
+            .setMessage("Камера — QR. Контакты — локальный список; отправка в KARETA требует отдельного согласия. Приблизительная геолокация — определить город на телефоне, без отправки координат. Уведомления — разрешение Android для будущих сообщений; серверная доставка пока не подключена. Вход планируется через WhatsApp, читать SMS и чаты не требуется. Можно отказаться и пользоваться приложением. Справочники из Linux подключаются отдельно на главной; сначала сопряжение, затем подтверждение списка и объёма.")
             .setPositiveButton("Настроить доступы",(dialog,which)->{
                 cityPrefs().edit().putBoolean("first_access_v2",true).apply();
                 java.util.ArrayList<String> missing=new java.util.ArrayList<>();
@@ -466,8 +466,61 @@ public final class MainActivity extends Activity {
             .setNegativeButton("Закрыть",null).show();
     }
 
+    private void addCatalogSetupGuide(LinearLayout column){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);pad(box,12,9);surface(box,PAPER,16,BORDER,false);
+        add(box,label(this,"Справочники на телефоне",15,INK,true),0);
+        catalogGuideCaption=label(this,"Проверяю локальное состояние…",12,MUTED,false);catalogGuideCaption.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);add(box,catalogGuideCaption,4);
+        catalogGuideButton=label(this,"Проверка…",14,ACCENT,true);catalogGuideButton.setMinHeight(dp(this,48));pad(catalogGuideButton,10,8);surface(catalogGuideButton,TINT,12,0,true);catalogGuideButton.setFocusable(true);catalogGuideButton.setOnClickListener(v->openCatalogSetup());add(box,catalogGuideButton,4);
+        catalogGuideButton.setEnabled(false);add(column,box,6);
+    }
+    private void showCatalogGuideState(CatalogSetupGuide.State state){
+        if(catalogGuideCaption!=null)catalogGuideCaption.setText(state.status);
+        if(catalogGuideButton!=null){catalogGuideButton.setText(state.button);catalogGuideButton.setEnabled(state.action!=CatalogSetupGuide.Action.NONE);catalogGuideButton.setAlpha(state.action==CatalogSetupGuide.Action.NONE?.6f:1f);}
+    }
+    private CatalogSetupGuide.State catalogGuideProbe(){
+        CatalogSetupGuide.Pin pin=CatalogSetupGuide.Pin.NONE;boolean verified=false;
+        try{
+            CatalogPairPin p=CatalogPairPin.read(getApplicationContext());
+            if(p!=null){
+                // A failed or revoked ordinary trust record cannot be presented as paired.
+                SharedPreferences prefs=trustPrefs();boolean agrees=p.owner.equals(prefs.getString("peer",""))&&p.route.equals(prefs.getString("route",""));
+                pin=agrees?CatalogSetupGuide.Pin.CONFIRMED:CatalogSetupGuide.Pin.INVALID;
+                if(agrees)try{
+                    CatalogReaderBridge bridge=new CatalogReaderBridge(this);
+                    CatalogReadSelection.Selected selected=bridge.select(CatalogSeedReader.ID);
+                    if(selected.source==CatalogReadSelection.Source.SIGNED_CURRENT||selected.source==CatalogReadSelection.Source.SIGNED_PREVIOUS){
+                        bridge.requireStillSelected(selected,CatalogSeedReader.ID);verified=true;
+                    }
+                }catch(Exception seedUnavailable){verified=false;} // Missing data does not invalidate a valid pair.
+                CatalogPairPin after=CatalogPairPin.read(getApplicationContext());
+                if(after==null||!p.owner.equals(after.owner)||!p.route.equals(after.route)||!p.owner.equals(prefs.getString("peer",""))||!p.route.equals(prefs.getString("route",""))){pin=CatalogSetupGuide.Pin.INVALID;verified=false;}
+            }
+        }catch(Exception failure){pin=CatalogSetupGuide.Pin.INVALID;verified=false;}
+        return CatalogSetupGuide.resolve(android.os.Build.VERSION.SDK_INT,false,false,pin,verified);
+    }
+    private void checkCatalogGuide(boolean clicked){
+        if(!visible||isFinishing()||isDestroyed())return;
+        if(android.os.Build.VERSION.SDK_INT<31){showCatalogGuideState(CatalogSetupGuide.resolve(android.os.Build.VERSION.SDK_INT,false,false,CatalogSetupGuide.Pin.NONE,false));if(clicked)Toast.makeText(this,"Пилот доступен с Android 12.",Toast.LENGTH_SHORT).show();return;}
+        if(clicked&&busy){Toast.makeText(this,"Дождитесь текущей операции.",Toast.LENGTH_SHORT).show();return;}
+        int ticket=catalogGuideEpoch.advance();showCatalogGuideState(CatalogSetupGuide.resolve(android.os.Build.VERSION.SDK_INT,true,false,CatalogSetupGuide.Pin.NONE,false));
+        CATALOG_GUIDE_IO.execute(()->{
+            if(!catalogGuideEpoch.isCurrent(ticket))return;
+            CatalogSetupGuide.State next=catalogGuideProbe();
+            handler.post(()->{
+                if(!catalogGuideEpoch.isCurrent(ticket)||!visible||isDestroyed()||isFinishing())return;
+                showCatalogGuideState(next);
+                if(!clicked)return;
+                if(busy){Toast.makeText(this,"Дождитесь текущей операции.",Toast.LENGTH_SHORT).show();return;}
+                if(next.action==CatalogSetupGuide.Action.PAIR_QR)startScan();
+                else if(next.action==CatalogSetupGuide.Action.OPEN_ROUTE)startActivity(new Intent(this,CatalogRouteActivity.class));
+            });
+        });
+    }
+    void openCatalogSetup(){checkCatalogGuide(true);}
+
     private void renderHermes(LinearLayout column) {
         add(column,homeLink("search","Каталоги","Услуги · мастера · товары · запчасти и другие",this::openCatalogDirectory),0);
+        addCatalogSetupGuide(column);
         TextView heading = label(this, "Мой мир", 19, INK, true);
         heading.setAccessibilityHeading(true);
         add(column, heading, 12);
@@ -1277,6 +1330,7 @@ public final class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         visible = true;
+        checkCatalogGuide(false);
         if(refreshReferencesAfterStop){refreshReferencesAfterStop=false;refreshVisibleReference();}
         if(cityPrefs().getBoolean("city_auto",false))detectCity();
         if(currentTab==ACCOUNT_TAB&&contactsPane!=null)contactsPane.refresh();
@@ -1298,7 +1352,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
-        visible = false;refreshReferencesAfterStop=true;
+        visible = false;refreshReferencesAfterStop=true;catalogGuideEpoch.advance();
         if(cityLocation!=null)cityLocation.cancel();
         generation++;
         handler.removeCallbacks(reconnect);
@@ -1386,6 +1440,7 @@ public final class MainActivity extends Activity {
     private void applySavedTrust(String id, String route) {
         trustedId = id;
         trustedRoute = route;
+        checkCatalogGuide(false);
         generation++;
         retry.reset();
         connection("Узел сохранён", INK, route);
@@ -1409,6 +1464,7 @@ public final class MainActivity extends Activity {
         generation++;
         handler.removeCallbacks(reconnect);
         trustedId = null;
+        checkCatalogGuide(false);
         trustedRoute = null;
         retry.reset();
         connection("Нет подключённого узла", INK, "Автоподключение выключено.");

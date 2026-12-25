@@ -68,7 +68,7 @@ public final class CatalogRouteActivity extends Activity {
   prepare.setVisibility(approved()?View.VISIBLE:View.GONE);prepare.setEnabled(idle&&approved());
   metadata.setVisibility(approved()&&choice>0?View.VISIBLE:View.GONE);metadata.setEnabled(idle&&approved()&&choice>0);
   payload.setVisibility(approved()&&choiceVerified?View.VISIBLE:View.GONE);payload.setEnabled(idle&&approved()&&choiceVerified&&choice>0&&flow.phase()==CatalogTransferUiPolicy.Phase.STOPPED);
-  if(choiceVerified)payload.setText("Разрешить загрузку · до "+bytes(choiceBytes));
+  if(choiceVerified)payload.setText("Разрешить данные · "+bytes(choiceBytes));
   close.setEnabled(active&&gate.state()!=CatalogRouteReplyGate.State.CLOSING);
  }
  private void open(){
@@ -164,22 +164,22 @@ public final class CatalogRouteActivity extends Activity {
   }catch(IOException|RuntimeException e){fail("Запрос отклонён или связь изменилась. Закрытие допуска запрошено, файлы сохранены.");}
  }
  private void showChoice(Bundle b)throws IOException{
-  long id=b.getLong("choice",0),gen=b.getLong("generation",-1),size=b.getLong("totalBytes",-1);
+  long id=b.getLong("choice",0),gen=b.getLong("generation",-1),size=b.getLong("totalBytes",-1),starter=b.getLong("starterBytes",-1);
   String route=b.getString("route"),local=b.getString("localIp"),digest=b.getString("digest","");
   boolean verified=b.getBoolean("manifestVerified",false);
-  if(id<=0||gen<0||size<0||!approvedRoute.equals(route)||local==null||local.length()>15||!CatalogLanRoute.parse(local+":1").socket.equals(local+":1")||size>28L*512*1024*1024||
-     gen==0&&(size!=0||!digest.isEmpty()||verified)||gen>0&&(size<=0||!CatalogDatasetSpec.digest(digest)))throw new IOException("invalid preview");
+  if(id<=0||gen<0||size<0||starter<0||starter>size||!approvedRoute.equals(route)||local==null||local.length()>15||!CatalogLanRoute.parse(local+":1").socket.equals(local+":1")||size>28L*512*1024*1024||
+     gen==0&&(size!=0||starter!=0||!digest.isEmpty()||verified)||gen>0&&(size<=0||starter<=0||!CatalogDatasetSpec.digest(digest)))throw new IOException("invalid preview");
   choice=id;choiceGen=gen;choiceBytes=size;choiceDigest=digest;choiceVerified=verified;choiceMetered=b.getBoolean("metered",true);
   if(verified&&flow.phase()==CatalogTransferUiPolicy.Phase.NONE)flow.pause();
   network.setText("Wi-Fi: "+(choiceMetered?"с тарификацией":"без тарификации по данным Android")+"\nЛокальный адрес: "+local+"\nLinux: "+route+"\n"+
-   (gen==0?"Подписанный список ещё не получен.":(verified?"Проверенный список":"Сохранённый список · требуется новая проверка")+"\nПоколение "+gen+" · полный объём "+bytes(size)+"\nХэш снимка: "+digest));
-  status.setText(verified?"Проверьте поколение и объём. Загрузка только после отдельного согласия.":"Разрешите получение списка; базы ещё не загружаются.");
+   (gen==0?"Подписанный список ещё не получен.":(verified?"Проверенный список":"Сохранённый список · требуется новая проверка")+"\nПоколение "+gen+" · полный объём "+bytes(size)+"\nПервый в очереди: стартовый справочник "+bytes(starter)+"; остальные "+bytes(size-starter)+"\nЛимит запросов данных за одно разрешение: "+size+" Б (≈ "+bytes(size)+"). Служебный трафик отдельно; повторы расходуют лимит.\nХэш снимка: "+digest));
+  status.setText(verified?"Проверьте поколение и объём. Повторное разрешение требуется при исчерпании лимита. Загрузка только после согласия.":"Разрешите получение списка; базы ещё не загружаются.");
  }
  private void handleProgress(Bundle b)throws IOException{
   CatalogDownloadController.State s=CatalogDownloadController.State.valueOf(b.getString("state",""));
-  CatalogProgress p=new CatalogProgress(s,b.getLong("generation",-1),b.getLong("previous",-1),b.getLong("verifiedBytes",-1),b.getLong("totalBytes",-1));
+  CatalogProgress p=new CatalogProgress(s,b.getLong("generation",-1),b.getLong("previous",-1),b.getLong("verifiedBytes",-1),b.getLong("totalBytes",-1),b.getLong("reusedVerifiedBytes",-1),b.getLong("requestedPayloadBytes",-1),b.getLong("receivedPayloadBytes",-1),b.getLong("grantRemainingBytes",-1));
   if(p.ready!=b.getBoolean("ready",false))throw new IOException("progress mismatch");
-  progress.setText("Поколение "+p.generation+" · проверено "+bytes(p.verifiedBytes)+" / "+bytes(p.totalBytes)+"\n"+(p.previousGeneration>0?"Сохранённый снимок: "+p.previousGeneration:"Предыдущий снимок не подтверждён"));
+  progress.setText("Поколение "+p.generation+" · проверено "+bytes(p.verifiedBytes)+" / "+bytes(p.totalBytes)+"\nПолностью проверено без новых запросов в сеансе: "+bytes(p.reusedVerifiedBytes)+"\nВ этом сеансе: запрошено "+bytes(p.requestedPayloadBytes)+", получено проверенных блоков "+bytes(p.receivedPayloadBytes)+"\nОстаток лимита запросов: "+bytes(p.grantRemainingBytes)+" (без служебного трафика)\n"+(p.previousGeneration>0?"Сохранённый снимок: "+p.previousGeneration:"Предыдущий снимок не подтверждён"));
   CatalogTransferUiPolicy.Next next=flow.progress(p);
   switch(next){
    case CONTINUE:ui.post(stepTask);break;
