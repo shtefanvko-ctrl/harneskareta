@@ -90,14 +90,22 @@ done
 "$adb" shell svc wifi disable
 "$adb" shell svc data disable
 "$adb" install "$smoke/ui-test.apk"
+# New release identity must coexist with, not replace, the legacy .85 package.
+"$tools/aapt2" dump badging "$apk" > "$smoke/badging.txt"
+grep -E "^package: name='org.microcore.genesis.kareta' versionCode='[0-9]+' versionName='[^']+'" "$smoke/badging.txt"
+"$adb" shell dumpsys package org.microcore.genesis.kareta > "$smoke/package.txt"
+version_code=$(sed -nE "s/^package: .*versionCode='([0-9]+)'.*/\1/p" "$smoke/badging.txt")
+[[ "$version_code" =~ ^[0-9]+$ ]]
+grep -E "^ *versionCode=$version_code( |$)" "$smoke/package.txt"
+echo 'Separate installed release package and matching versionCode PASS.'
 "$adb" logcat -c
-"$adb" shell am start -W -n org.microcore.genesis.lab/.MainActivity | tee "$smoke/start.txt"
+"$adb" shell am start -W -n org.microcore.genesis.kareta/org.microcore.genesis.lab.MainActivity | tee "$smoke/start.txt"
 sleep 5
-"$adb" shell pidof org.microcore.genesis.lab
+"$adb" shell pidof org.microcore.genesis.kareta
 "$adb" shell dumpsys activity activities > "$smoke/activity.txt"
-grep -E 'topResumedActivity|mResumedActivity' "$smoke/activity.txt" | grep -F 'org.microcore.genesis.lab/.MainActivity'
+grep -E 'topResumedActivity|mResumedActivity' "$smoke/activity.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.MainActivity'
 "$adb" logcat -d -s AndroidRuntime:E >"$smoke/runtime.txt"
-if grep -q 'Process: org.microcore.genesis.lab' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
+if grep -q 'Process: org.microcore.genesis.kareta' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
 "$adb" shell uiautomator dump /sdcard/kareta-ui.xml >/dev/null
 "$adb" pull /sdcard/kareta-ui.xml "$smoke/ui.xml" >/dev/null
 grep -Eiq 'карета|kareta|гермес|каталоги|мой мир|разрешен|первый запуск' "$smoke/ui.xml"
@@ -142,17 +150,17 @@ done
 grep -Fq 'Подключить Linux по QR' "$smoke/ui.xml"
 grep -Fq 'Никакие базы ещё не загружаются.' "$smoke/ui.xml"
 "$adb" shell dumpsys activity activities > "$smoke/setup-guide-activity.txt"
-grep -E 'topResumedActivity|mResumedActivity' "$smoke/setup-guide-activity.txt" | grep -F 'org.microcore.genesis.lab/.MainActivity'
+grep -E 'topResumedActivity|mResumedActivity' "$smoke/setup-guide-activity.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.MainActivity'
 "$adb" logcat -d -s AndroidRuntime:E > "$smoke/runtime.txt"
-if grep -q 'Process: org.microcore.genesis.lab' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
-if "$adb" shell pidof org.microcore.genesis.lab:catalog;then echo "Unexpected catalog worker before consent";exit 1;fi
+if grep -q 'Process: org.microcore.genesis.kareta' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
+if "$adb" shell pidof org.microcore.genesis.kareta:catalog;then echo "Unexpected catalog worker before consent";exit 1;fi
 echo 'First-run catalog guide unpaired/offline PASS; no consent or payload transfer initiated.'
 tap_label 'Мой аккаунт'
 ui_dump
 tap_label 'Активировать аккаунт'
 sleep 3
 "$adb" shell dumpsys activity activities > "$smoke/auth-activity.txt"
-grep -E 'topResumedActivity|mResumedActivity' "$smoke/auth-activity.txt" | grep -F 'org.microcore.genesis.lab/.WhatsAppActivationActivity'
+grep -E 'topResumedActivity|mResumedActivity' "$smoke/auth-activity.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.WhatsAppActivationActivity'
 ui_dump
 python3 - "$smoke/ui.xml" <<'PY'
 import sys,xml.etree.ElementTree as E
@@ -176,9 +184,9 @@ grep -Fq 'Сервер активации недоступен' "$smoke/ui.xml"
 "$adb" shell input keyevent 4
 sleep 2
 "$adb" shell dumpsys activity activities > "$smoke/returned.txt"
-grep -E 'topResumedActivity|mResumedActivity' "$smoke/returned.txt" | grep -F 'org.microcore.genesis.lab/.MainActivity'
+grep -E 'topResumedActivity|mResumedActivity' "$smoke/returned.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.MainActivity'
 "$adb" logcat -d -s AndroidRuntime:E > "$smoke/runtime.txt"
-if grep -q 'Process: org.microcore.genesis.lab' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
+if grep -q 'Process: org.microcore.genesis.kareta' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
 echo 'Account activation offline UI PASS; no OTP sent, no real server verification.'
 
 # Compact client lab APK has no seed or catalog snapshot; absence must not
@@ -208,9 +216,9 @@ then
   done
   grep -Fq 'Подключить справочники к Linux' "$smoke/ui.xml"
   "$adb" shell dumpsys activity activities > "$smoke/catalog-missing-activity.txt"
-  grep -E 'topResumedActivity|mResumedActivity' "$smoke/catalog-missing-activity.txt" | grep -F 'org.microcore.genesis.lab/.MainActivity'
+  grep -E 'topResumedActivity|mResumedActivity' "$smoke/catalog-missing-activity.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.MainActivity'
   "$adb" logcat -d -s AndroidRuntime:E > "$smoke/runtime.txt"
-  if grep -q 'Process: org.microcore.genesis.lab' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
+  if grep -q 'Process: org.microcore.genesis.kareta' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
   echo 'Catalog screen without bundled seed PASS; unavailable is not zero.'
 fi
 
@@ -229,7 +237,7 @@ ui_dump
 tap_label 'Стенд катушек ESP32 · Wi-Fi'
 ui_dump
 "$adb" shell dumpsys activity activities > "$smoke/esp32-preview.txt"
-grep -E 'topResumedActivity|mResumedActivity' "$smoke/esp32-preview.txt" | grep -F 'org.microcore.genesis.lab/.IgnitionPreviewActivity'
+grep -E 'topResumedActivity|mResumedActivity' "$smoke/esp32-preview.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.IgnitionPreviewActivity'
 grep -Fq 'Силовое питание и катушка должны быть отключены' "$smoke/ui.xml"
 tap_label 'Проверить связь с ESP32'
 sleep 2
@@ -260,7 +268,7 @@ ui_dump
 tap_label 'Диагностика ELM327 · выбрать автомобиль'
 ui_dump
 "$adb" shell dumpsys activity activities > "$smoke/obd-direct-activity.txt"
-grep -E 'topResumedActivity|mResumedActivity' "$smoke/obd-direct-activity.txt" | grep -F 'org.microcore.genesis.lab/.ObdActivity'
+grep -E 'topResumedActivity|mResumedActivity' "$smoke/obd-direct-activity.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.ObdActivity'
 grep -Fq 'CI-Test-Car' "$smoke/ui.xml"
 # Material Button may expose its all-caps transformed text in accessibility.
 # Match exact label case-insensitively and verify a visible, enabled control.
@@ -285,7 +293,7 @@ ui_dump
 tap_label 'Диагностика ELM327'
 sleep 2
 "$adb" shell dumpsys activity activities > "$smoke/obd-activity.txt"
-grep -E 'topResumedActivity|mResumedActivity' "$smoke/obd-activity.txt" | grep -F 'org.microcore.genesis.lab/.ObdActivity'
+grep -E 'topResumedActivity|mResumedActivity' "$smoke/obd-activity.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.ObdActivity'
 ui_dump
 # The map must not be enabled with no decoded code report.
 # Bounded swipes only if the button is below the viewport.
@@ -306,5 +314,5 @@ for n in nodes:
 else:raise AssertionError('Map gate missing')
 PY
 "$adb" logcat -d -s AndroidRuntime:E > "$smoke/runtime.txt"
-if grep -q 'Process: org.microcore.genesis.lab' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
+if grep -q 'Process: org.microcore.genesis.kareta' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
 echo 'Diagnostic screen without adapter PASS; no codes or engine geometry fabricated.'
