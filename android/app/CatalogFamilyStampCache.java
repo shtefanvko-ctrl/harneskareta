@@ -8,13 +8,13 @@ import java.util.*;
 final class CatalogFamilyStampCache{
  interface Stamp{String read(Path p);}
  interface Verify{boolean verify(CatalogVerifiedResolver.Result r)throws IOException;}
- private static final class Entry{
+ private static final class CachedFamily{
   final String owner,digest;final long generation;final Map<String,Path> paths;final Map<String,String> stamps;
-  Entry(CatalogVerifiedResolver.Result r,Map<String,String> s){owner=r.owner;digest=r.manifestDigest;generation=r.generation;paths=new LinkedHashMap<>(r.files);stamps=new LinkedHashMap<>(s);}
+  CachedFamily(CatalogVerifiedResolver.Result r,Map<String,String> s){owner=r.owner;digest=r.manifestDigest;generation=r.generation;paths=new LinkedHashMap<>(r.files);stamps=new LinkedHashMap<>(s);}
   boolean same(CatalogVerifiedResolver.Result r,Map<String,String> s){return generation==r.generation&&owner.equals(r.owner)&&digest.equals(r.manifestDigest)&&paths.equals(r.files)&&stamps.equals(s);}
  }
  private final Stamp stamp;
- private final LinkedHashMap<String,Entry> successful=new LinkedHashMap<String,Entry>(32,0.75f,true){protected boolean removeEldestEntry(Map.Entry<String,Entry> e){return size()>28;}};
+ private final LinkedHashMap<String,CachedFamily> successful=new LinkedHashMap<String,CachedFamily>(32,0.75f,true){@Override protected boolean removeEldestEntry(Map.Entry<String,CachedFamily> e){return size()>28;}};
  CatalogFamilyStampCache(Stamp stamp){this.stamp=Objects.requireNonNull(stamp);}
  private Map<String,String> snapshot(CatalogVerifiedResolver.Result r){
   try{Map<String,String> s=new LinkedHashMap<>();for(Map.Entry<String,Path> e:r.files.entrySet()){
@@ -27,7 +27,7 @@ final class CatalogFamilyStampCache{
      !r.files.keySet().equals(new LinkedHashSet<>(CatalogDatasetSpec.family(id)))||r.files.containsValue(null))return false;
   // One entry per canonical family; aliases cannot bypass invalidation.
   String key=CatalogDatasetSpec.family(id).get(0);
-  Map<String,String> before=snapshot(r);Entry old=successful.get(key);
+  Map<String,String> before=snapshot(r);CachedFamily old=successful.get(key);
   if(before!=null&&old!=null&&old.same(r,before)){
    Map<String,String> after=snapshot(r);if(before.equals(after))return true;
    successful.remove(key);return false; // evidence changed during the fast gate
@@ -38,7 +38,7 @@ final class CatalogFamilyStampCache{
   Map<String,String> after=snapshot(r);
   if(before!=null&&after!=null){
    if(!before.equals(after))return false;
-   successful.put(key,new Entry(r,after));
+   successful.put(key,new CachedFamily(r,after));
   }else if(before!=null||after!=null)return false; // changing availability is ambiguity
   return true;
  }
