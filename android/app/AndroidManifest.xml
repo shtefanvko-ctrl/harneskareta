@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.microcore.genesis.kareta" android:versionCode="125" android:versionName="0.125">
+    package="org.microcore.genesis.kareta" android:versionCode="126" android:versionName="0.126">
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Normal permissions for observing Wi-Fi and binding only the dedicated catalog process. -->

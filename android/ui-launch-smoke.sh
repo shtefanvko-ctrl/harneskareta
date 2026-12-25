@@ -250,6 +250,54 @@ nav_action tap 'Главная'
 ui_dump
 echo 'Community filters: four complete targets, selection and content headings PASS.'
 
+# Native master search stays editable and preserves the current query across tabs.
+# Only synthetic input is used, and emulator networking is disabled above.
+nav_action tap 'Мастера'
+ui_dump
+coords="$(python3 - "$smoke/ui.xml" <<'PYMASTERSEARCH'
+import sys,re,xml.etree.ElementTree as E
+for n in E.parse(sys.argv[1]).getroot().iter('node'):
+ a=n.attrib
+ if a.get('class')!='android.widget.EditText' or a.get('enabled')!='true':continue
+ m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',a['bounds'])
+ if m:
+  x,y,r,b=map(int,m.groups())
+  if r>x and b>y:print((x+r)//2,(y+b)//2);break
+else:raise AssertionError('Master search edit field absent')
+PYMASTERSEARCH
+)"
+read -r x y <<< "$coords"
+"$adb" shell input tap "$x" "$y"
+"$adb" shell input text 'CIQA'
+ui_dump
+grep -Fq 'text="CIQA"' "$smoke/ui.xml"
+"$adb" shell dumpsys input_method > "$smoke/master-ime.txt"
+if grep -Eq 'mInputShown=true|mIsInputViewShown=true' "$smoke/master-ime.txt";then "$adb" shell input keyevent 4;fi
+sleep 1
+ui_dump
+nav_action tap 'Главная'
+ui_dump
+nav_action tap 'Мастера'
+ui_dump
+grep -Fq 'text="CIQA"' "$smoke/ui.xml"
+"$adb" exec-out screencap -p > "$visual_dir/masters-search-state.png"
+tap_label 'CIQA'
+"$adb" shell input keyevent 123
+"$adb" shell input keyevent 67 67 67 67
+"$adb" shell dumpsys input_method > "$smoke/master-ime.txt"
+if grep -Eq 'mInputShown=true|mIsInputViewShown=true' "$smoke/master-ime.txt";then "$adb" shell input keyevent 4;fi
+sleep 1
+ui_dump
+if grep -Fq 'text="CIQA"' "$smoke/ui.xml";then echo 'Synthetic master query was not cleared';exit 1;fi
+tap_label 'Мастерские на карте'
+ui_dump
+grep -Fq 'Все каталоги' "$smoke/ui.xml"
+nav_action tap 'Главная'
+ui_dump
+nav_action assert 'Главная'
+echo 'Master search edit and tab continuity, map directory entry PASS.'
+
+
 
 # Theme selection on actual views, a real process cold restart, and same-theme
 # confirmation. The same route must survive the cosmetic Activity recreation.
