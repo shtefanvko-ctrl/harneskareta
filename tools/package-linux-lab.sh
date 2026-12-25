@@ -18,6 +18,10 @@ bundle="$tmp/$name"
 mkdir -p -- "$bundle/third-party"
 install -m 0755 "$binary" "$bundle/microcore-node"
 install -m 0755 tools/linux-lab-prebuilt.sh "$bundle/start.sh"
+# Operator helpers are reference-only, no key or dataset comes with them.
+mkdir -p "$bundle/catalog-tools"
+install -m 0755 docs/stage-catalog-generation.py docs/validate-catalog-reader-schema.py "$bundle/catalog-tools/"
+install -m 0644 docs/validate-catalog-snapshot.py docs/prepare-catalog-snapshot.py docs/export-catalog-envelope.py android/app/CatalogSchemaSpec.java "$bundle/catalog-tools/"
 install -m 0644 "${MUSL_COPYRIGHT:-/usr/share/doc/musl/copyright}" "$bundle/third-party/musl-copyright.txt"
 # Reject builds with an ELF interpreter or shared-library requirements.
 LC_ALL=C readelf -hl -d "$bundle/microcore-node" > "$tmp/elf"
@@ -67,6 +71,8 @@ MicroCore · тестовый узел Linux x86_64
 Прежняя лабораторная пара: ~/microcore-linux-lab/state
 Cargo, sudo и установка службы не нужны. Для вывода QR требуется qrencode.
 Не запускайте оба режима на одном порту одновременно.
+Проверка и подготовка справочников: python3 catalog-tools/stage-catalog-generation.py --help
+Подготовка только создаёт отдельное проверенное поколение; не подписывает и не открывает сеть.
 EOF_README
-(cd -- "$bundle"; sha256sum microcore-node > SHA256SUMS; bash start.sh --help; ./microcore-node lab-help)
+(cd -- "$bundle"; sha256sum microcore-node catalog-tools/* > SHA256SUMS; bash start.sh --help; ./microcore-node lab-help)
 tar -C "$tmp" -czf "$output" -- "$name"
