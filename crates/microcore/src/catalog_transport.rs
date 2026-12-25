@@ -40,6 +40,12 @@ impl CatalogNode{
  }
  #[cfg(target_os="linux")]
  pub async fn serve_snapshot(&mut self,snapshot:&CatalogSnapshot,signature:&Signature)->io::Result<usize>{
+  self.serve_snapshot_checked(snapshot,signature,||Ok(())).await
+ }
+ #[cfg(target_os="linux")]
+ pub(crate) async fn serve_snapshot_checked<F>(&mut self,snapshot:&CatalogSnapshot,signature:&Signature,check:F)->io::Result<usize>
+ where F:Fn()->io::Result<()> {
+  check()?;
   let owner=VerifyingKey::from_bytes(self.id().as_bytes()).map_err(failure)?;
   if !snapshot.manifest().verify_trusted(&owner,signature,None){return Err(invalid());}
   let manifest_reply=encode_manifest(snapshot.manifest(),signature)?;
@@ -47,14 +53,17 @@ impl CatalogNode{
   let result=timeout(SESSION_TIMEOUT,async{
    let mut served=0;
    for i in 0..SESSION_LIMIT{
+    check()?;
     let (mut send,mut recv)=match timeout(EXCHANGE_TIMEOUT,conn.accept_bi()).await?{
       Ok(s)=>s,Err(ConnectionError::ApplicationClosed(c)) if served>0&&c.error_code==VarInt::from_u32(0)=>return Ok(served),Err(e)=>return Err(failure(e)),
     };
     timeout(EXCHANGE_TIMEOUT,async{
       let req=recv.read_to_end(MAX_REQUEST).await.map_err(failure)?;
+      check()?;
       let answer=if i==0{if req!=MANIFEST_REQUEST{return Err(invalid());}manifest_reply.clone()}
       else{snapshot.read_chunk(&ChunkRequest::decode(&req).ok_or_else(invalid)?)?};
       if answer.len()>MAX_REPLY{return Err(invalid());}
+      check()?; // recheck actual approved peer before releasing any new data
       send.write_all(&answer).await.map_err(failure)?;send.finish().map_err(failure)?;Ok::<(),io::Error>(())
     }).await??;served+=1;
    }
@@ -121,6 +130,13 @@ mod tests{
    let b=c.chunk(&ChunkRequest::new(1,e,65536,24464).unwrap()).await.unwrap();c.close();b};
   let(sent,tail)=tokio::join!(serve,read);assert_eq!(sent.unwrap(),2);data.extend(tail);
   assert!(e.matches(data.as_slice()).unwrap());
+  // Revocation between manifest and chunk prevents release in the same session.
+  let allowed=std::sync::atomic::AtomicBool::new(true);
+  use std::sync::atomic::Ordering;
+  let serve=server.serve_snapshot_checked(&snapshot,&sig,||if allowed.load(Ordering::SeqCst){Ok(())}else{Err(io::Error::new(io::ErrorKind::PermissionDenied,"revoked"))});
+  let read=async{let mut c=client.connect(route.clone(),owner_key).await.unwrap();c.manifest(Some(m.checkpoint())).await.unwrap();
+   allowed.store(false,Ordering::SeqCst);assert!(c.chunk(&ChunkRequest::new(1,e,0,1).unwrap()).await.is_err());c.close();};
+  let(sent,_)=tokio::join!(serve,read);assert!(sent.is_err());
   // After the source changes, a fresh authorized connection can fetch only the signed descriptor, never changed bytes.
   fs::write(root.join("kareta-offline-seed.json"),vec![4;90000]).unwrap();
   let serve=server.serve_snapshot(&snapshot,&sig);
