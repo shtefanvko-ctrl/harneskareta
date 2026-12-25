@@ -9,6 +9,7 @@ final class CatalogPilotWorker implements CatalogPilotRouteFlow.Retire {
   CatalogMeteredGate.Display display()throws IOException;
   void metadata(CatalogMeteredGate.Display d)throws IOException;
   void payload(CatalogMeteredGate.Display d)throws IOException;
+  default void payload(CatalogMeteredGate.Display d,CatalogPayloadScope scope)throws IOException{if(scope!=CatalogPayloadScope.FULL)throw new IOException("scope unsupported");payload(d);}
   CatalogProgress step()throws IOException;
   CatalogReceipt currentReceipt()throws IOException;
   void signal();
@@ -47,9 +48,13 @@ final class CatalogPilotWorker implements CatalogPilotRouteFlow.Retire {
   displayed=s.display();return new Choice(++generation,displayed,manifestSeen);
  }
  synchronized void consent(long ticket,boolean payload)throws IOException{
+  consent(ticket,payload,payload?CatalogPayloadScope.FULL:null);
+ }
+ synchronized void consent(long ticket,boolean payload,CatalogPayloadScope scope)throws IOException{
+  if(payload!=(scope!=null))throw new IOException("consent scope mismatch");
   check();if(session==null||displayed==null||generation!=ticket)throw new IOException("stale worker consent");
   CatalogMeteredGate.Display d=displayed;displayed=null;
-  if(payload){if(d.receipt==null||!d.receipt.same(manifestSeen))throw new IOException("fresh signed manifest required");session.payload(d);}else session.metadata(d);
+  if(payload){if(d.receipt==null||!d.receipt.same(manifestSeen))throw new IOException("fresh signed manifest required");session.payload(d,scope);}else session.metadata(d);
  }
  synchronized CatalogProgress step()throws IOException{
   check();if(session==null)throw new IOException("no worker");

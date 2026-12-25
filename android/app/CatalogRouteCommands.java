@@ -45,6 +45,7 @@ final class CatalogRouteCommands {
  synchronized CatalogPilotWorker.Choice prepareWorker(Object caller,long ticket)throws IOException{check(caller,ticket);return pilot.prepareWorker();}
  synchronized CatalogPilotWorker.Choice workerDisplay(Object caller,long ticket)throws IOException{check(caller,ticket);return pilot.workerDisplay();}
  synchronized void workerConsent(Object caller,long ticket,long choice,boolean payload)throws IOException{check(caller,ticket);pilot.workerConsent(choice,payload);}
+ synchronized void workerConsent(Object caller,long ticket,long choice,boolean payload,CatalogPayloadScope scope)throws IOException{check(caller,ticket);pilot.workerConsent(choice,payload,scope);}
  synchronized CatalogProgress workerStep(Object caller,long ticket)throws IOException{check(caller,ticket);return pilot.workerStep();}
  void signalDisconnected(Object caller){Signal s=signal;if(s!=null&&s.owner==caller)s.pilot.signalWorker();}
  synchronized void cancel(Object caller,long ticket)throws IOException{check(caller,ticket);close();}

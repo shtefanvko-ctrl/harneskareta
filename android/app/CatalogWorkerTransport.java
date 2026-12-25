@@ -65,15 +65,19 @@ final class CatalogWorkerTransport implements CatalogDownloadController.Factory,
   syncReceipt();gate.grantMetadata(d,route());
  }
  synchronized void grantPayload(CatalogMeteredGate.Display d,CatalogReceipt receipt)throws IOException{
-  syncReceipt();gate.grantPayload(d,route(),receipt);
+  grantPayload(d,receipt,CatalogPayloadScope.FULL);
+ }
+ synchronized void grantPayload(CatalogMeteredGate.Display d,CatalogReceipt receipt,CatalogPayloadScope scope)throws IOException{
+  syncReceipt();gate.grantPayload(d,route(),receipt,scope);
  }
  // Network callbacks call this without waiting for an active native exchange.
  void invalidate(){
   invalid.set(true);gate.invalidate();
   NativeSession n=activeNative.get();if(n!=null)n.cancel();
  }
- private void payload(CatalogReceipt expected)throws IOException{
-  syncReceipt();if(!same(current,expected)||!gate.allowsPayload(route(),expected))
+ synchronized void revokePayload(){gate.revokePayload();}
+ private void payload(CatalogReceipt expected,String id)throws IOException{
+  syncReceipt();if(!same(current,expected)||!gate.allowsPayload(route(),expected,id))
    throw new IOException("catalog payload consent required");
  }
  private CatalogSessionRotator.Session openSession()throws IOException{
@@ -103,8 +107,10 @@ final class CatalogWorkerTransport implements CatalogDownloadController.Factory,
     if(expected==null||expected.generation!=generation||!expected.entries.containsKey(entry.spec.id))throw new IOException("catalog snapshot changed");
     CatalogReceipt.Entry exact=expected.entries.get(entry.spec.id);
     if(!exact.digest.equals(entry.digest)||exact.size!=entry.size)throw new IOException("catalog entry changed");
-    payload(expected);lease.guard();byte[] b=n.chunk(generation,entry,offset,length);
-    lease.guard();payload(expected);return b;
+    payload(expected,entry.spec.id);lease.guard();
+    if(!gate.reservePayload(route(),expected,entry.spec.id,length))throw new IOException("payload budget or scope refused");
+    byte[] b=n.chunk(generation,entry,offset,length);
+    lease.guard();payload(expected,entry.spec.id);return b;
    }
    public void closeChecked()throws IOException{
     if(ended)return;ended=true;
@@ -125,7 +131,7 @@ final class CatalogWorkerTransport implements CatalogDownloadController.Factory,
    public byte[] chunk(long generation,CatalogReceipt.Entry e,long offset,int len)throws IOException{
     synchronized(CatalogWorkerTransport.this){if(ended)throw new IOException("catalog transport closed");syncReceipt();
      CatalogReceipt r=current;if(r==null||r.generation!=generation)throw new IOException("catalog receipt changed");
-     payload(r);return rotate.chunk(generation,e,offset,len);}
+     payload(r,e.spec.id);return rotate.chunk(generation,e,offset,len);}
    }
    public void close(){
     synchronized(CatalogWorkerTransport.this){if(ended)return;ended=true;rotate.close();if(transport==rotate)transport=null;}

@@ -81,7 +81,13 @@ public final class CatalogRouteService extends Service {
    case CONFIRM:out.putString("route",commands.confirm(session,epoch));break;
    case PREPARE:putChoice(out,commands.prepareWorker(session,epoch));break;
    case DISPLAY:putChoice(out,commands.workerDisplay(session,epoch));break;
-   case CONSENT:if(!(data.get("payload") instanceof Boolean))throw new IOException("missing consent type");commands.workerConsent(session,epoch,data.getLong("choice",0),data.getBoolean("payload",false));break;
+   case CONSENT:{
+    if(!(data.get("payload") instanceof Boolean))throw new IOException("missing consent type");
+    boolean payload=data.getBoolean("payload",false);
+    CatalogPayloadScope scope=payload?CatalogPayloadScope.parse(data.getString("scope")):null;
+    if(!payload&&data.containsKey("scope"))throw new IOException("metadata cannot approve scope");
+    commands.workerConsent(session,epoch,data.getLong("choice",0),payload,scope);break;
+   }
    case STEP:putProgress(out,commands.workerStep(session,epoch));break;
    case CANCEL:commands.cancel(session,epoch);unwatch(session);break;
    default:throw new IOException("unknown command");

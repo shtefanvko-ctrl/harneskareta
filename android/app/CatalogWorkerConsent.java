@@ -16,9 +16,12 @@ final class CatalogWorkerConsent {
   worker.grantMetadata(displayed);controller.allowMeteredMetadata();
  }
  void acceptPayload(CatalogMeteredGate.Display displayed)throws IOException{
-  if(displayed==null||displayed.receipt==null)throw new IOException("no displayed catalog receipt");
-  worker.grantPayload(displayed,displayed.receipt);
-  if(!controller.allowMeteredExact(displayed.receipt)){
+  acceptPayload(displayed,CatalogPayloadScope.FULL);
+ }
+ void acceptPayload(CatalogMeteredGate.Display displayed,CatalogPayloadScope scope)throws IOException{
+  if(scope==null||displayed==null||displayed.receipt==null)throw new IOException("no displayed catalog receipt");
+  worker.grantPayload(displayed,displayed.receipt,scope);
+  if(!controller.allowMeteredExact(displayed.receipt,scope)){
    worker.invalidate();throw new IOException("controller catalog receipt changed");
   }
  }
