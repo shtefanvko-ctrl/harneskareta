@@ -1,11 +1,29 @@
 //! Operator-only private LAN serving. No listener without preflight-signed envelope and approval.
-use crate::{catalog_manifest::{Manifest,ManifestCheckpoint},catalog_snapshot::CatalogSnapshot,catalog_transport::CatalogNode,
+use crate::{catalog_manifest::{Manifest,ManifestCheckpoint},catalog_snapshot::CatalogSnapshot,catalog_transport::{CatalogNode,CatalogServeError},
  device::DeviceIdentity,lan_trial::{ipv4,peer_id}};
 use ed25519_dalek::Signature;
 use rustix::{fs::{open,flock,FlockOperation,Mode,OFlags},process::geteuid};
 use std::{fs::File,io::{self,Read,Write},net::SocketAddr,os::unix::fs::MetadataExt,path::Path,time::{Duration,Instant}};
 const MAX_ENVELOPE:usize=2*8192+512;
 const MAX_WINDOW:Duration=Duration::from_secs(600);
+// A complete 543 MB catalog uses about 70 successful 127-chunk sessions.
+// Retryable failures are independently capped; the absolute window never extends.
+const MAX_RETRYABLE_FAILURES:usize=64;
+const RETRY_PAUSE:Duration=Duration::from_millis(100);
+#[derive(Default)]struct RetryBudget{failures:usize}
+impl RetryBudget{
+ fn record(&mut self,error:CatalogServeError)->io::Result<Duration>{
+  match error{
+   CatalogServeError::Idle=>Ok(Duration::ZERO),
+   CatalogServeError::Fatal(e)=>Err(e),
+   CatalogServeError::Retryable(e)=>{
+    self.failures=self.failures.saturating_add(1);
+    if self.failures>=MAX_RETRYABLE_FAILURES{return Err(io::Error::new(io::ErrorKind::ConnectionAborted,format!("catalog retry budget exhausted: {e}")));}
+    Ok(RETRY_PAUSE)
+   }
+  }
+ }
+}
 const CHECKPOINT:&str="catalog-serving-v1";
 const LOCK:&str="catalog-serving-v1.lock";
 const MAGIC:&[u8;8]=b"MCCAT1\0\0";
@@ -103,6 +121,7 @@ where F:FnOnce(SocketAddr)->io::Result<()>{
  if let Err(e)=bound.ok_or_else(invalid).and_then(on_bound){node.close().await;return Err(e);}
  let end=Instant::now()+Duration::from_secs(seconds);
  let mut report=CatalogServingReport{sessions:0,requests:0};
+ let mut retries=RetryBudget::default();
  let result=loop{
   if let Err(e)=guard(){break Err(e);}
   if Instant::now()>=end{break Ok(report);}
@@ -111,13 +130,17 @@ where F:FnOnce(SocketAddr)->io::Result<()>{
   // or a stream; per-response guard independently prevents new bytes after revocation.
   let monitor=async{loop{tokio::time::sleep(Duration::from_millis(250)).await;if let Err(e)=guard(){return e;}}};
   let served=tokio::select!{
-    r=tokio::time::timeout(budget,node.serve_snapshot_checked(&snapshot,&signature,&guard))=>r,
+    r=tokio::time::timeout(budget,node.serve_snapshot_classified(&snapshot,&signature,&guard))=>r,
     e=monitor=>{break Err(e);}
   };
   match served{
    Ok(Ok(n))=>{report.sessions+=1;report.requests+=n;}
-   Ok(Err(e)) if e.kind()==io::ErrorKind::TimedOut=>continue,
-   Ok(Err(e))=>break Err(e),
+   Ok(Err(e))=>{
+    // Fatal errors stop immediately; idle does not spend a peer-failure slot.
+    let delay=match retries.record(e){Ok(d)=>d,Err(e)=>break Err(e)};
+    if let Err(e)=guard(){break Err(e);}
+    if !delay.is_zero(){tokio::time::sleep(delay.min(end.saturating_duration_since(Instant::now()))).await;}
+   }
    Err(_)=>break Ok(report),
   }
  };
@@ -126,6 +149,19 @@ where F:FnOnce(SocketAddr)->io::Result<()>{
 #[cfg(test)]
 mod tests{
  use super::*;use std::{fs,os::unix::fs::PermissionsExt};
+ #[test]fn retry_budget_is_bounded_and_idle_free(){
+  let mut b=RetryBudget::default();
+  let peer=||CatalogServeError::Retryable(io::Error::new(io::ErrorKind::ConnectionReset,"peer disconnected"));
+  for _ in 0..MAX_RETRYABLE_FAILURES-1{
+   assert_eq!(b.record(CatalogServeError::Idle).unwrap(),Duration::ZERO);
+   assert_eq!(b.record(peer()).unwrap(),RETRY_PAUSE);
+  }
+  assert_eq!(b.failures,MAX_RETRYABLE_FAILURES-1);
+  let e=b.record(peer()).unwrap_err();assert_eq!(e.kind(),io::ErrorKind::ConnectionAborted);
+  let mut fresh=RetryBudget::default();
+  assert_eq!(fresh.record(CatalogServeError::Fatal(denied())).unwrap_err().kind(),io::ErrorKind::PermissionDenied);
+  assert_eq!(fresh.failures,0);
+ }
  fn cp(g:u64,d:u8)->ManifestCheckpoint{ManifestCheckpoint{generation:g,digest:[d;32]}}
  #[test]fn checkpoint_monotonic_and_window_lock(){
   let dir=tempfile::tempdir().unwrap();fs::set_permissions(dir.path(),fs::Permissions::from_mode(0o700)).unwrap();
@@ -175,10 +211,19 @@ mod tests{
   assert!(serve_paired_window(&state,&root,"8.8.8.8:9933",&path,1).await.is_err());
   assert!(checkpoint(&state,owner_key.as_bytes()).unwrap().is_none());
   let (tx,rx)=tokio::sync::oneshot::channel();
-  let serve=serve_window_at(&state,&root,"127.0.0.1:0".parse().unwrap(),&path,15,move|addr|tx.send(addr).map_err(|_|invalid()));
+  let serve=serve_window_at(&state,&root,"127.0.0.1:0".parse().unwrap(),&path,60,move|addr|tx.send(addr).map_err(|_|invalid()));
   let mut client=CatalogNode::bind(&peer,"127.0.0.1:0".parse().unwrap(),vec![owner_id],None).await.unwrap();
   let read=async{
-   let addr=rx.await.unwrap();let mut session=client.connect(EndpointAddr::new(owner_id).with_ip_addr(addr),owner_key).await.unwrap();
+   let addr=rx.await.unwrap();
+   let route=EndpointAddr::new(owner_id).with_ip_addr(addr);
+   let stranger=DeviceIdentity::load_or_create(&dir.path().join("stranger")).unwrap();
+   let mut stranger_node=CatalogNode::bind(&stranger,"127.0.0.1:0".parse().unwrap(),vec![owner_id],None).await.unwrap();
+   if let Ok(mut s)=stranger_node.connect(route.clone(),owner_key).await {assert!(s.manifest(None).await.is_err());}
+   stranger_node.close().await;
+   let mut interrupted=client.connect(route.clone(),owner_key).await.unwrap();
+   assert_eq!(interrupted.manifest(None).await.unwrap().0,m);
+   interrupted.abort_for_test();
+   let mut session=client.connect(route,owner_key).await.unwrap();
    let(received,_)=session.manifest(None).await.unwrap();assert_eq!(received,m);
    let e=m.entries().iter().find(|e|e.id()=="kareta-offline-seed").unwrap();
    assert_eq!(session.chunk(&ChunkRequest::new(2,e,0,7).unwrap()).await.unwrap().as_slice(),b"fixture");
