@@ -139,6 +139,61 @@ PY
 }
 ui_dump
 if tap_label 'Не сейчас';then ui_dump;fi
+# Visual regression evidence for synthetic-only UI (no private owner assets).
+visual_dir="${KARETA_UI_SCREENSHOTS:-$smoke/screenshots}"
+mkdir -p "$visual_dir"
+# Distinguish the bottom bar from identical captions in body cards.
+nav_action(){
+  local result density
+  density=$("$adb" shell wm density | tail -1 | grep -oE '[0-9]+' | tail -1)
+  result="$(python3 - "$smoke/ui.xml" "$1" "$2" "$density" <<'PYNAV'
+import sys,re,xml.etree.ElementTree as E
+names=["Главная","Мастера","Услуги","Сообщество","Мой аккаунт"]
+nodes=list(E.parse(sys.argv[1]).getroot().iter("node"))
+found=[]
+for n in nodes:
+ a=n.attrib
+ if a.get("content-desc") not in names or a.get("clickable")!="true":continue
+ m=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",a.get("bounds",""))
+ if m:
+  x,y,r,b=map(int,m.groups())
+  if r>x and b>y:found.append((a,x,y,r,b))
+assert found,"no navigation candidates"
+bottom=max(row[4] for row in found)
+bar=sorted((row for row in found if abs(row[4]-bottom)<=4),key=lambda r:r[1])
+assert len(bar)==5 and [row[0]["content-desc"] for row in bar]==names,[(row[0].get("content-desc"),row[1:]) for row in bar]
+minpx=48*int(sys.argv[4])/160
+for i,(a,x,y,r,b) in enumerate(bar):
+ assert r-x>=minpx-2 and b-y>=minpx-2,("touch bounds",a["content-desc"],r-x,b-y,minpx)
+ if i:assert x>=bar[i-1][3],("overlap",a["content-desc"])
+ if sys.argv[2]=="assert":assert a.get("selected")==("true" if a["content-desc"]==sys.argv[3] else "false"),(a["content-desc"],a.get("selected"))
+ if sys.argv[2]=="tap" and a["content-desc"]==sys.argv[3]:print((x+r)//2,(y+b)//2)
+PYNAV
+)" || return 1
+  if [[ "$1" == tap ]];then
+    read -r x y <<< "$result"
+    "$adb" shell input tap "$x" "$y"
+    sleep 1
+  fi
+}
+nav_action assert 'Главная'
+"$adb" exec-out screencap -p > "$visual_dir/home.png"
+for pair in 'Мастера|masters' 'Услуги|services' 'Сообщество|community' 'Мой аккаунт|account';do
+  label="${pair%|*}";file="${pair#*|}"
+  nav_action tap "$label"
+  ui_dump
+  nav_action assert "$label"
+  "$adb" exec-out screencap -p > "$visual_dir/$file.png"
+  if [[ "$label" != Мастера ]];then
+    nav_action tap "$label"
+    ui_dump
+    nav_action assert "$label"
+  fi
+  nav_action tap 'Главная'
+  ui_dump
+  nav_action assert 'Главная'
+done
+echo 'Navigation repeat and selected-state invariants PASS; five unique controls.'
 # Clean install, no trusted pin and both Wi-Fi/mobile deliberately disabled.
 # Verify the guide is visible and offers setup, not automatic payload transfer.
 for attempt in 1 2 3;do

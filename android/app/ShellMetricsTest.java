@@ -4,7 +4,7 @@ final class ShellMetricsTest {
         for(int width:new int[]{240,280,320,360,390,480,720}){
             for(float scale:new float[]{1f,1.3f,1.5f,2f}){
                 ShellMetrics s=ShellMetrics.of(width,scale);
-                if(s.tabWidth()<48||s.button!=48)throw new AssertionError("touch budget "+width);
+                if(s.tabWidth()<48||s.button!=48||s.navGap()<0||s.navGap()>2)throw new AssertionError("touch budget "+width);
                 if(width-2*s.outer-2*s.headerPad<ShellMetrics.HEADER_ACTIONS*s.button)throw new AssertionError("header action budget");
                 if(!s.stackedHeader&&width-2*s.outer-2*s.headerPad-ShellMetrics.HEADER_ACTIONS*s.button<100)
                     throw new AssertionError("logo budget");
@@ -17,6 +17,7 @@ final class ShellMetricsTest {
         if(!narrow.stackedHeader||!narrow.stackedHermes||!narrow.twoLineNav)throw new AssertionError("narrow fallback");
         ShellMetrics normal=ShellMetrics.of(390,1f);
         if(normal.stackedHeader||normal.stackedHermes||normal.twoLineNav)throw new AssertionError("normal layout");
+        if(narrow.navGap()!=0||normal.navGap()!=2)throw new AssertionError("navigation gap adapts to touch budget");
         System.out.println("ShellMetricsTest passed");
     }
 }

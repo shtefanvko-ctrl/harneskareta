@@ -102,16 +102,21 @@ final class HomeStyle {
     static class Icon extends View {
         final String kind;
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final android.graphics.drawable.Drawable material;
         Icon(Context c, String kind, int color) {
             super(c);
             this.kind = kind;
+            int id=c.getResources().getIdentifier("ms_"+kind,"drawable",c.getPackageName());
+            material=id==0?null:c.getDrawable(id).mutate();
             p.setColor(HomePalette.icon(color));
+            if(material!=null)material.setTint(p.getColor());
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(1.7f);
             p.setStrokeCap(Paint.Cap.ROUND);
             p.setStrokeJoin(Paint.Join.ROUND);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
+        void setMenuColor(int color){p.setColor(color);if(material!=null)material.setTint(color);invalidate();}
         private void line(Canvas c,float... xy) {
             Path path=new Path();
             path.moveTo(xy[0],xy[1]);
@@ -120,6 +125,12 @@ final class HomeStyle {
         }
         @Override protected void onDraw(Canvas c) {
             super.onDraw(c);
+            if(material!=null){
+                int size=Math.min(getWidth(),getHeight());int inset=Math.round(size*.03f);
+                int x=(getWidth()-size)/2,y=(getHeight()-size)/2;
+                material.setBounds(x+inset,y+inset,x+size-inset,y+size-inset);
+                material.draw(c);return;
+            }
             float scale = Math.min(getWidth(), getHeight())/32f;
             c.save();
             c.translate((getWidth()-32*scale)/2f,(getHeight()-32*scale)/2f);

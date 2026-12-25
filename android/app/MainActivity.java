@@ -279,7 +279,8 @@ public final class MainActivity extends Activity {
     private View bottomNavigation() {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        pad(bar, metrics.navPad, 3);
+        pad(bar, metrics.navPad, 6);
+        bar.setClipChildren(false);bar.setClipToPadding(false);
         surface(bar,PAPER,20,BORDER,false);
         bar.setElevation(dp(this,3));
         for(int i=0;i<MainTabModel.COUNT;i++){
@@ -289,7 +290,9 @@ public final class MainActivity extends Activity {
                 if(tab==MASTERS_TAB&&currentTab==MASTERS_TAB&&catalogPane==null&&archivePane==null&&masterPane!=null&&masterPane.back())return;
                 showTab(tab);
             });
-            bar.addView(navTabs[i],tileParams(false));
+            LinearLayout.LayoutParams tabSize=tileParams(false);
+            if(i>0)tabSize.leftMargin=dp(this,metrics.navGap());
+            bar.addView(navTabs[i],tabSize);
         }
         selectNav();
         return bar;
@@ -448,14 +451,18 @@ public final class MainActivity extends Activity {
     private void openAccountActivation(){startActivity(new Intent(this,WhatsAppActivationActivity.class));}
     private View accountContent(){
         ScrollView scroll=new ScrollView(this);LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);pad(body,16,8);scroll.addView(body);
-        TextView title=label(this,"Мой аккаунт",20,INK,true);title.setAccessibilityHeading(true);add(body,title,4);
-        add(body,label(this,"Локальный профиль. Активация через WhatsApp требует доступного сервера KARETA.",13,MUTED,false),8);
-        add(body,homeLink("contact","Активировать аккаунт","Проверка сервера · подтверждение номера через WhatsApp",this::openAccountActivation),5);
-        add(body,homeLink("contact","Контакты","Локальная адресная книга и согласие на сверку",this::chooseContact),5);
-        add(body,homeLink("orders","Мои заявки","Черновики и подтверждённые состояния",()->startActivity(new Intent(this,ServiceDraftActivity.class))),5);
-        add(body,homeLink("pin","Город","Выбор или автоопределение",this::showCityChoice),5);
-        add(body,homeLink("activity","Доступы приложения","Камера, контакты, геолокация, уведомления",this::showFirstAccess),5);
-        add(body,homeLink("activity","Связь и настройки","Устройства, площадки и диагностика",this::openMenu),5);
+        body.setClipChildren(false);body.setClipToPadding(false);
+        add(body,AccountSurface.profile(this),4);
+        TextView quick=label(this,"Быстрый доступ",16,INK,true);quick.setAccessibilityHeading(true);add(body,quick,15);
+        add(body,AccountSurface.pair(this,
+            AccountSurface.tile(this,"contact","Активировать аккаунт","Через WhatsApp",this::openAccountActivation),
+            AccountSurface.tile(this,"orders","Мои заявки","Черновики и статусы",()->startActivity(new Intent(this,ServiceDraftActivity.class)))),8);
+        add(body,AccountSurface.pair(this,
+            AccountSurface.tile(this,"people","Контакты","Локальная адресная книга",this::chooseContact),
+            AccountSurface.tile(this,"pin","Город","Выбор или автоопределение",this::showCityChoice)),10);
+        TextView settings=label(this,"Настройки",16,INK,true);settings.setAccessibilityHeading(true);add(body,settings,16);
+        add(body,AccountSurface.setting(this,"activity","Доступы приложения","Камера, контакты, геолокация, уведомления",this::showFirstAccess),6);
+        add(body,AccountSurface.setting(this,"grid","Связь и настройки","Устройства, площадки и диагностика",this::openMenu),3);
         return scroll;
     }
 
@@ -553,8 +560,7 @@ public final class MainActivity extends Activity {
 
     private void selectNav(){
         for(int i=0;i<navTabs.length;i++)if(navTabs[i]!=null){
-            surface(navTabs[i],i==currentTab?TINT:PAPER,14,0,true);
-            navTabs[i].setSelected(i==currentTab);
+            MenuSurface.apply((LinearLayout)navTabs[i],i==currentTab);
         }
     }
 
@@ -973,8 +979,8 @@ public final class MainActivity extends Activity {
         LinearLayout tile = new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);
-        tile.setMinimumHeight(dp(this,48));
-        pad(tile,2,3);
+        tile.setMinimumHeight(dp(this,52));
+        pad(tile,2,5);
         surface(tile,PAPER,16,0,true);
         tile.addView(new HomeStyle.Icon(this,icon,BRAND),new LinearLayout.LayoutParams(dp(this,22),dp(this,22)));
         TextView name = label(this,caption,11,GRAPHITE,false);

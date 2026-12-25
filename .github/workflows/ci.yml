@@ -111,4 +111,12 @@ jobs:
           name: MicroCore-Test-arm64
           path: target/android-ui-smoke
       - name: Open the actual Java UI in Android emulator
+        env:
+          KARETA_UI_SCREENSHOTS: ${{ runner.temp }}/kareta-ui-screenshots
         run: bash android/ui-launch-smoke.sh target/android-ui-smoke/MicroCore-Test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KARETA-synthetic-UI-screenshots
+          path: ${{ runner.temp }}/kareta-ui-screenshots/*.png
+          if-no-files-found: error
+          retention-days: 7

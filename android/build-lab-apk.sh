@@ -118,7 +118,7 @@ done
 mapfile -d '' classes < <(find "$work/classes" -type f -name '*.class' -print0)
 "$tools/d8" --min-api 28 --lib "$android" --output "$work/payload" "$zxing" "$pires" "${classes[@]}"
 cp android/zxing-LICENSE.txt "$work/payload/assets/zxing-LICENSE.txt"
-cp android/licenses/{pires-obd-java-api-LICENSE.txt,Tomiwa-obd-LICENSE.txt,Tomiwa-obd-NOTICE.txt} "$work/payload/assets/"
+cp android/licenses/{pires-obd-java-api-LICENSE.txt,Tomiwa-obd-LICENSE.txt,Tomiwa-obd-NOTICE.txt,Google-Material-Symbols-LICENSE.txt} "$work/payload/assets/"
 cp android/assets/osk-overview.png "$work/payload/assets/osk-overview.png"
 # Package only the approved local artwork. The app never fetches branding at runtime.
 brand=android/assets/brand
@@ -151,7 +151,7 @@ if [[ -n ${MICROCORE_REFERENCE_ART_DIR:-} ]]; then
     res+=(-R "$work/reference.zip")
 fi
 "$tools/aapt2" link -I "$android" --manifest "$manifest" -o "$work/raw.apk" "${res[@]}"
-(cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt assets/osk-overview.png assets/pires-obd-java-api-LICENSE.txt assets/Tomiwa-obd-LICENSE.txt assets/Tomiwa-obd-NOTICE.txt)
+(cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt assets/osk-overview.png assets/pires-obd-java-api-LICENSE.txt assets/Tomiwa-obd-LICENSE.txt assets/Tomiwa-obd-NOTICE.txt assets/Google-Material-Symbols-LICENSE.txt)
 "$tools/zipalign" -f -P 16 4 "$work/raw.apk" "$work/aligned.apk"
 
 # Explicitly lab-only signing key. Keep this file to update an installed lab APK

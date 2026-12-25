@@ -22,5 +22,9 @@ final class ShellMetrics {
         twoLineNav=this.width<360||scale>1.2f;
     }
     static ShellMetrics of(int width,float fontScale){return new ShellMetrics(width,fontScale);}
-    int tabWidth(){return (width-2*navMargin-2*navPad)/MainTabModel.COUNT;}
+    int navGap(){
+        int available=width-2*navMargin-2*navPad;
+        return Math.min(2,Math.max(0,(available-MainTabModel.COUNT*48)/(MainTabModel.COUNT-1)));
+    }
+    int tabWidth(){return (width-2*navMargin-2*navPad-(MainTabModel.COUNT-1)*navGap())/MainTabModel.COUNT;}
 }
