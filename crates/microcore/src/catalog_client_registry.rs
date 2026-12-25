@@ -28,11 +28,36 @@ impl Control{
  fn clear(&self){self.word.store(0,Ordering::SeqCst);}
 }
 static CONTROL:Control=Control{word:AtomicU64::new(0)};
-struct Lease{handle:u64,net:u64,state:PathBuf,owner:String,route:String,approval:[u8;32],bound:Bound}
+// Attempt ticket exists before Java binds the network, independent of the
+// session handle. A cancelled ticket is never reactivated; stale callbacks
+// cannot cancel a newer one. No registry mutex on the callback path.
+struct Attempts{issued:AtomicU64,cancelled:AtomicU64,started:AtomicU64}
+impl Attempts{
+ const fn new()->Self{Self{issued:AtomicU64::new(0),cancelled:AtomicU64::new(0),started:AtomicU64::new(0)}}
+ fn reserve(&self)->io::Result<u64>{
+  self.issued.fetch_update(Ordering::SeqCst,Ordering::SeqCst,|i|i.checked_add(1).filter(|n|*n<=i64::MAX as u64))
+   .map(|old|old+1).map_err(|_|denied())
+ }
+ fn current(&self,t:u64)->bool{t>0&&self.issued.load(Ordering::SeqCst)==t&&self.cancelled.load(Ordering::SeqCst)<t&&self.issued.load(Ordering::SeqCst)==t}
+ // An attempt can enter open exactly once, even if opening failed or the
+ // prior socket was confirmed closed. Never reset the monotonic watermark.
+ fn begin(&self,t:u64)->bool{
+  if !self.current(t){return false;}
+  self.started.fetch_update(Ordering::SeqCst,Ordering::SeqCst,|old|(old<t).then_some(t)).is_ok()&&self.current(t)
+ }
+ fn cancel(&self,t:u64)->bool{
+  if t==0||self.issued.load(Ordering::SeqCst)!=t{return false;}
+  self.cancelled.fetch_max(t,Ordering::SeqCst)<t
+ }
+}
+static ATTEMPTS:Attempts=Attempts::new();
+pub fn reserve_attempt()->io::Result<u64>{ATTEMPTS.reserve()}
+pub fn cancel_attempt(t:u64)->bool{ATTEMPTS.cancel(t)}
+struct Lease{attempt:u64,handle:u64,net:u64,state:PathBuf,owner:String,route:String,approval:[u8;32],bound:Bound}
 impl Lease {
  fn check(&self)->io::Result<()>{
-  if !CONTROL.authorized(self.handle)||self.net==0||!(self.bound)(self.net){return Err(denied());}
-  if crate::catalog_route_authority::approved(&self.state,&self.owner,&self.route)?!=self.approval{return Err(denied());}Ok(())
+  if !ATTEMPTS.current(self.attempt)||!CONTROL.authorized(self.handle)||self.net==0||!(self.bound)(self.net){return Err(denied());}
+  if crate::catalog_route_authority::approved(&self.state,&self.owner,&self.route)?!=self.approval||!ATTEMPTS.current(self.attempt)||!CONTROL.authorized(self.handle){return Err(denied());}Ok(())
  }
 }
 async fn monitor(lease:&Lease)->io::Result<()>{loop{tokio::time::sleep(CHECK).await;lease.check()?;}}
@@ -54,9 +79,10 @@ fn local_addr(text:&str)->io::Result<Ipv4Addr>{
  let a:Ipv4Addr=text.parse().map_err(|_|denied())?;
  if !a.is_private()||a.octets()[3]==255||a.to_string()!=text{return Err(denied());}Ok(a)
 }
-pub fn open_session(state:&Path,owner:&str,route:&str,local:&str,net:u64,prior_gen:i64,prior_digest:&str,expected_approval:&str,bound:Bound)->io::Result<u64>{
+pub fn open_session(attempt:u64,state:&Path,owner:&str,route:&str,local:&str,net:u64,prior_gen:i64,prior_digest:&str,expected_approval:&str,bound:Bound)->io::Result<u64>{
+ if !ATTEMPTS.begin(attempt){return Err(denied());}
  let mut r=registry().lock().map_err(|_|unavailable())?;
- if !matches!(r.slot,Slot::Idle)||r.next>i64::MAX as u64/2||net==0||!bound(net){return Err(denied());}
+ if !ATTEMPTS.current(attempt)||!matches!(r.slot,Slot::Idle)||r.next>i64::MAX as u64/2||net==0||!bound(net){return Err(denied());}
  let key=VerifyingKey::from_bytes(&hex32(owner)?).map_err(|_|denied())?;
  let peer=peer_id(owner)?;let addr=ipv4(route)?;
  if addr.to_string()!=route{return Err(denied());}
@@ -66,8 +92,9 @@ pub fn open_session(state:&Path,owner:&str,route:&str,local:&str,net:u64,prior_g
  let device=DeviceIdentity::load_existing(state)?;if device.public_key()==key{return Err(denied());}
  let prior=if prior_gen==0&&prior_digest.is_empty(){None}else if prior_gen>0{Some(ManifestCheckpoint{generation:prior_gen as u64,digest:hex32(prior_digest)?})}else{return Err(denied());};
  let runtime=tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+ if !ATTEMPTS.current(attempt){return Err(denied());}
  let handle=r.next;r.next+=1;r.slot=Slot::Poisoned;CONTROL.start(handle);
- let lease=Lease{handle,net,state:state.to_path_buf(),owner:owner.into(),route:route.into(),approval,bound};
+ let lease=Lease{attempt,handle,net,state:state.to_path_buf(),owner:owner.into(),route:route.into(),approval,bound};
  // Ambiguous open stays poisoned; no new endpoint or unbind. Explicit close
  // is attempted if the endpoint exists and a later connect/guard fails.
  let mut node=match runtime.block_on(guarded(&lease,CatalogNode::bind(&device,SocketAddrV4::new(local,0).into(),vec![peer],None))){
@@ -122,6 +149,18 @@ mod tests{
   let c=Control::default();c.start(1);assert!(c.authorized(1));assert!(c.cancel(1));assert!(!c.authorized(1));
   c.start(2);assert!(!c.cancel(1));assert!(c.authorized(2));assert!(c.cancel(2));
   c.clear();assert!(!c.authorized(2));assert!(!c.cancel(0));
+ }
+ #[test]fn precancel_and_stale_ticket(){
+  let a=Attempts::new();let first=a.reserve().unwrap();
+  assert!(a.current(first));assert!(a.begin(first));assert!(!a.begin(first));assert!(a.cancel(first));assert!(!a.current(first));
+  let second=a.reserve().unwrap();assert!(a.current(second));assert!(!a.cancel(first));
+  assert!(!a.cancel(second+1));assert!(a.current(second));
+  std::thread::scope(|scope|{
+   let (tx,rx)=std::sync::mpsc::channel();
+   let snapshot=&a;let t=scope.spawn(move||{rx.recv().unwrap();assert!(!snapshot.current(second));});
+   assert!(a.cancel(second));tx.send(()).unwrap();t.join().unwrap();
+  });
+  let next=a.reserve().unwrap();assert!(a.current(next));assert!(a.begin(next));assert!(!a.begin(next));assert!(!a.cancel(second));
  }
  #[test]fn strict_private_route_and_digest(){
   assert!(local_addr("192.168.1.11").is_ok());assert!(local_addr("8.8.8.8").is_err());

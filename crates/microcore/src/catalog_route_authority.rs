@@ -127,7 +127,8 @@ pub fn approved(state:&Path,owner_hex:&str,route:&str)->io::Result<[u8;32]>{
  // Once a check observes loss, restoring an old file or pair cannot revive it.
  if result.is_err(){a.approved=None;}result
 }
-pub fn revoke(){if let Ok(mut a)=auth().lock(){a.pending=None;a.approved=None;}}
+pub fn revoke_checked()->io::Result<()>{let mut a=auth().lock().map_err(|_|denied())?;a.pending=None;a.approved=None;Ok(())}
+pub fn revoke(){let _=revoke_checked();}
 #[cfg(all(test,target_os="linux"))]
 mod tests{
  use super::*;use std::{fs,os::unix::fs::PermissionsExt};
@@ -179,11 +180,23 @@ mod tests{
   accept(&phone_state,&grant).unwrap();
   // Wrong nonce or missing process binding must fail before the socket opens.
   let mut bad_nonce=request_parts(&req).unwrap().2;bad_nonce[0]^=1;
-  let r=crate::catalog_client_registry::open_session(&phone_state,&owner_hex,"192.168.1.1:9934","192.168.1.2",1,0,"",&hex(&bad_nonce),|_|true);
+  let attempt=crate::catalog_client_registry::reserve_attempt().unwrap();
+  let r=crate::catalog_client_registry::open_session(attempt,&phone_state,&owner_hex,"192.168.1.1:9934","192.168.1.2",1,0,"",&hex(&bad_nonce),|_|true);
   assert_eq!(r.unwrap_err().kind(),io::ErrorKind::PermissionDenied);
-  let r=crate::catalog_client_registry::open_session(&phone_state,&owner_hex,"192.168.1.1:9934","192.168.1.2",1,0,"",&hex(&request_parts(&req).unwrap().2),|_|false);
+  let attempt=crate::catalog_client_registry::reserve_attempt().unwrap();
+  let r=crate::catalog_client_registry::open_session(attempt,&phone_state,&owner_hex,"192.168.1.1:9934","192.168.1.2",1,0,"",&hex(&request_parts(&req).unwrap().2),|_|false);
+  assert_eq!(r.unwrap_err().kind(),io::ErrorKind::PermissionDenied);
+  // A prior opening rejected for missing binding has already consumed its ticket;
+  // retry with otherwise valid route and binding must not reach a socket.
+  let r=crate::catalog_client_registry::open_session(attempt,&phone_state,&owner_hex,"192.168.1.1:9934","192.168.1.2",1,0,"",&hex(&request_parts(&req).unwrap().2),|_|true);
+  assert_eq!(r.unwrap_err().kind(),io::ErrorKind::PermissionDenied);
+  // Exact valid route + binding would otherwise allow a socket; cancelled
+  // pre-handle attempt must refuse before bind, no network is touched.
+  let attempt=crate::catalog_client_registry::reserve_attempt().unwrap();
+  assert!(crate::catalog_client_registry::cancel_attempt(attempt));
+  let r=crate::catalog_client_registry::open_session(attempt,&phone_state,&owner_hex,"192.168.1.1:9934","192.168.1.2",1,0,"",&hex(&request_parts(&req).unwrap().2),|_|true);
   assert_eq!(r.unwrap_err().kind(),io::ErrorKind::PermissionDenied);
   fs::remove_file(&pin).unwrap();assert!(approved(&phone_state,&owner_hex,"192.168.1.1:9934").is_err());
-  revoke();assert!(approved(&phone_state,&owner_hex,"192.168.1.1:9934").is_err());
+  revoke_checked().unwrap();assert!(approved(&phone_state,&owner_hex,"192.168.1.1:9934").is_err());
  }
 }

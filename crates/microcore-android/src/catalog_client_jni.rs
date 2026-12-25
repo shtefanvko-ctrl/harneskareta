@@ -39,12 +39,22 @@ pub extern "system" fn Java_org_microcore_genesis_lab_CatalogCheckedNative_nativ
 }
 #[allow(unsafe_code)]
 #[no_mangle]
+pub extern "system" fn Java_org_microcore_genesis_lab_CatalogCheckedNative_nativeReserveAttempt(_env:JNIEnv,_class:JClass)->jlong{
+ std::panic::catch_unwind(registry::reserve_attempt).ok().and_then(Result::ok).map_or(0,|t|t as jlong)
+}
+#[allow(unsafe_code)]
+#[no_mangle]
+pub extern "system" fn Java_org_microcore_genesis_lab_CatalogCheckedNative_nativeCancelAttempt(_env:JNIEnv,_class:JClass,t:jlong)->jboolean{
+ truth(handle(t).is_some_and(registry::cancel_attempt))
+}
+#[allow(unsafe_code)]
+#[no_mangle]
 pub extern "system" fn Java_org_microcore_genesis_lab_CatalogCheckedNative_nativeOpen(
- mut env:JNIEnv,_class:JClass,state:JString,owner:JString,route:JString,local:JString,network:jlong,prior:jlong,digest:JString,approval:JString)->jlong{
+ mut env:JNIEnv,_class:JClass,attempt:jlong,state:JString,owner:JString,route:JString,local:JString,network:jlong,prior:jlong,digest:JString,approval:JString)->jlong{
  std::panic::catch_unwind(std::panic::AssertUnwindSafe(||->Option<u64>{
   let state=string(&mut env,&state,4096)?;let owner=string(&mut env,&owner,64)?;
   let route=string(&mut env,&route,21)?;let local=string(&mut env,&local,15)?;let digest=string(&mut env,&digest,64)?;let approval=string(&mut env,&approval,64)?;
-  registry::open_session(Path::new(&state),&owner,&route,&local,network as u64,prior,&digest,&approval,platform::bound).ok()
+  registry::open_session(handle(attempt)?,Path::new(&state),&owner,&route,&local,network as u64,prior,&digest,&approval,platform::bound).ok()
  })).ok().flatten().map_or(0,|h|h as jlong)
 }
 #[allow(unsafe_code)]

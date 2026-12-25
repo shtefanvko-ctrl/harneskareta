@@ -1,5 +1,5 @@
 //! Candidate JNI bridge. No native socket operation.
-use jni::{JNIEnv,objects::{JByteArray,JClass,JString},sys::{jbyteArray,jstring}};
+use jni::{JNIEnv,objects::{JByteArray,JClass,JString},sys::{jboolean,jbyteArray,jstring,JNI_TRUE,JNI_FALSE}};
 use std::{path::Path,ptr};
 use microcore::catalog_route_authority as authority;
 fn string(env:&mut JNIEnv,s:&JString,limit:usize)->Option<String>{
@@ -39,6 +39,6 @@ pub extern "system" fn Java_org_microcore_genesis_lab_CatalogRouteApproval_nativ
 
 #[allow(unsafe_code)]
 #[no_mangle]
-pub extern "system" fn Java_org_microcore_genesis_lab_CatalogRouteApproval_nativeRevoke(_env:JNIEnv,_class:JClass){
- let _=std::panic::catch_unwind(authority::revoke);
+pub extern "system" fn Java_org_microcore_genesis_lab_CatalogRouteApproval_nativeRevoke(_env:JNIEnv,_class:JClass)->jboolean{
+ match std::panic::catch_unwind(authority::revoke_checked){Ok(Ok(()))=>JNI_TRUE,_=>JNI_FALSE}
 }
