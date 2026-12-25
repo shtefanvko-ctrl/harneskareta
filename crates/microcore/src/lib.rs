@@ -6,6 +6,10 @@ pub mod catalog_file_verify;
 pub mod catalog_chunk;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod catalog_transport;
+#[cfg(any(target_os = "linux", target_os = "android"))]
+pub mod catalog_route_authority;
+#[cfg(any(target_os = "linux", target_os = "android"))]
+pub mod catalog_client_registry;
 #[cfg(target_os = "linux")]
 pub mod catalog_operator;
 #[cfg(target_os = "linux")]

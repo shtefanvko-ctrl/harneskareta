@@ -5,6 +5,10 @@
 mod catalog_verify_jni;
 #[cfg(target_os = "android")]
 mod catalog_file_verify_jni;
+#[cfg(target_os = "android")]
+mod catalog_route_jni;
+#[cfg(target_os = "android")]
+mod catalog_client_jni;
 
 #[cfg(any(all(test, target_os = "linux"), target_os = "android"))]
 mod lab {
