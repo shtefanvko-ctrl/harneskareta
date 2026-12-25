@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 pub mod catalog_manifest;
 pub mod catalog_chunk;
+#[cfg(any(target_os = "linux", target_os = "android"))]
+pub mod catalog_transport;
 #[cfg(target_os = "linux")]
 pub mod catalog_snapshot;
 #[cfg(target_os = "linux")]
