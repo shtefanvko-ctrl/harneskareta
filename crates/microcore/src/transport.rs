@@ -17,6 +17,13 @@ pub(crate) const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(10);
 const WAIT_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_PEERS: usize = 64;
 
+#[cfg(target_os = "linux")]
+pub(crate) enum CatalogAcceptError {
+    Idle,
+    Peer(io::Error),
+    Closed(io::Error),
+}
+
 pub struct ProbeNode {
     endpoint: Endpoint,
     allowed: Vec<EndpointId>,
@@ -118,6 +125,32 @@ impl ProbeNode {
         Ok(connection)
     }
 
+    // Catalog-only: distinguish an idle listen timeout from a peer/handshake
+    // failure. Preserve the existing probe/pair/journal APIs and behavior.
+    #[cfg(target_os = "linux")]
+    pub(crate) async fn accept_catalog(&mut self) -> Result<Connection, CatalogAcceptError> {
+        self.accept_catalog_with_wait(WAIT_TIMEOUT).await
+    }
+
+    #[cfg(target_os = "linux")]
+    async fn accept_catalog_with_wait(&mut self, wait: Duration) -> Result<Connection, CatalogAcceptError> {
+        let incoming = match timeout(wait, self.endpoint.accept()).await {
+            Err(_) => return Err(CatalogAcceptError::Idle),
+            Ok(None) => return Err(CatalogAcceptError::Closed(io::Error::new(
+                io::ErrorKind::NotConnected, "endpoint closed"))),
+            Ok(Some(incoming)) => incoming,
+        };
+        let connection = timeout(EXCHANGE_TIMEOUT, incoming)
+            .await
+            .map_err(|e| CatalogAcceptError::Peer(e.into()))?
+            .map_err(|e| CatalogAcceptError::Peer(failure(e)))?;
+        if !self.allowed.contains(&connection.remote_id()) {
+            connection.close(1u32.into(), b"peer not allowed");
+            return Err(CatalogAcceptError::Peer(denied()));
+        }
+        Ok(connection)
+    }
+
     // Only pairing calls this directly, on its separate ALPN; no journal is exposed.
     pub(crate) async fn accept_identity_only(&mut self) -> io::Result<Connection> {
         let incoming = timeout(WAIT_TIMEOUT, self.endpoint.accept())
@@ -187,5 +220,19 @@ impl ProbeNode {
 
     pub async fn close(self) {
         self.endpoint.close().await;
+    }
+}
+
+
+#[cfg(all(test,target_os="linux"))]
+mod catalog_accept_tests {
+    use super::*;
+    #[tokio::test]
+    async fn idle_catalog_accept_is_distinct() {
+        let dir=tempfile::tempdir().unwrap();
+        let owner=DeviceIdentity::load_or_create(&dir.path().join("owner")).unwrap();
+        let mut node=ProbeNode::bind_for(&owner,"127.0.0.1:0".parse().unwrap(),vec![],None,crate::catalog_transport::ALPN).await.unwrap();
+        assert!(matches!(node.accept_catalog_with_wait(Duration::from_millis(5)).await,Err(CatalogAcceptError::Idle)));
+        node.close().await;
     }
 }

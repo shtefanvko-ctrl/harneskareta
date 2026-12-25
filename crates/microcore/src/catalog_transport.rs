@@ -4,7 +4,7 @@ use ed25519_dalek::{Signature,VerifyingKey};
 use iroh::{endpoint::{Connection,ConnectionError,VarInt},EndpointAddr,EndpointId};
 use std::{io,net::SocketAddr,time::{Duration,Instant}};
 use tokio::time::timeout;
-#[cfg(target_os="linux")] use crate::catalog_snapshot::CatalogSnapshot;
+#[cfg(target_os="linux")] use crate::{catalog_snapshot::CatalogSnapshot,transport::CatalogAcceptError};
 pub(crate) const ALPN:&[u8]=b"microcore/catalog/1";
 const MANIFEST_REQUEST:&[u8]=b"microcore:catalog-manifest-request:v1\0";
 const MANIFEST_REPLY:&[u8]=b"microcore:catalog-signed:v1\0";
@@ -22,6 +22,14 @@ fn decode_manifest(raw:&[u8],owner:&VerifyingKey,previous:Option<ManifestCheckpo
  let m=Manifest::decode(&body[2..2+n]).ok_or_else(invalid)?;
  let sig=Signature::from_bytes(body[2+n..].try_into().map_err(|_|invalid())?);
  if m.generation()>i64::MAX as u64||m.encode()!=body[2..2+n]||!m.verify_trusted(owner,&sig,previous){return Err(invalid());}Ok((m,sig))
+}
+// The retry decision belongs to the typed failure boundary, not the io::Error kind
+// returned by business guards or the pinned source.
+#[cfg(target_os="linux")]
+pub(crate) enum CatalogServeError{Idle,Retryable(io::Error),Fatal(io::Error)}
+#[cfg(target_os="linux")]
+impl CatalogServeError{
+ fn into_io(self)->io::Error{match self{Self::Idle=>io::Error::new(io::ErrorKind::TimedOut,"catalog listener idle"),Self::Retryable(e)|Self::Fatal(e)=>e}}
 }
 pub struct CatalogNode(ProbeNode);
 pub struct CatalogSession{conn:Connection,owner:VerifyingKey,manifest:Option<Manifest>,remaining:usize,deadline:Instant,failed:bool}
@@ -45,33 +53,51 @@ impl CatalogNode{
  #[cfg(target_os="linux")]
  pub(crate) async fn serve_snapshot_checked<F>(&mut self,snapshot:&CatalogSnapshot,signature:&Signature,check:F)->io::Result<usize>
  where F:Fn()->io::Result<()> {
-  check()?;
-  let owner=VerifyingKey::from_bytes(self.id().as_bytes()).map_err(failure)?;
-  if !snapshot.manifest().verify_trusted(&owner,signature,None){return Err(invalid());}
-  let manifest_reply=encode_manifest(snapshot.manifest(),signature)?;
-  let conn=self.0.accept_authorized().await?;
+  self.serve_snapshot_classified(snapshot,signature,check).await.map_err(CatalogServeError::into_io)
+ }
+ #[cfg(target_os="linux")]
+ pub(crate) async fn serve_snapshot_classified<F>(&mut self,snapshot:&CatalogSnapshot,signature:&Signature,check:F)->Result<usize,CatalogServeError>
+ where F:Fn()->io::Result<()> {
+  use CatalogServeError::{Fatal,Retryable};
+  check().map_err(Fatal)?;
+  let owner=VerifyingKey::from_bytes(self.id().as_bytes()).map_err(|e|Fatal(failure(e)))?;
+  if !snapshot.manifest().verify_trusted(&owner,signature,None){return Err(Fatal(invalid()));}
+  let manifest_reply=encode_manifest(snapshot.manifest(),signature).map_err(Fatal)?;
+  let conn=self.0.accept_catalog().await.map_err(|e|match e{
+   CatalogAcceptError::Idle=>CatalogServeError::Idle,
+   CatalogAcceptError::Peer(e)=>Retryable(e),
+   CatalogAcceptError::Closed(e)=>Fatal(e),
+  })?;
   let result=timeout(SESSION_TIMEOUT,async{
    let mut served=0;
    for i in 0..SESSION_LIMIT{
-    check()?;
-    let (mut send,mut recv)=match timeout(EXCHANGE_TIMEOUT,conn.accept_bi()).await?{
-      Ok(s)=>s,Err(ConnectionError::ApplicationClosed(c)) if served>0&&c.error_code==VarInt::from_u32(0)=>return Ok(served),Err(e)=>return Err(failure(e)),
+    check().map_err(Fatal)?;
+    let (mut send,mut recv)=match timeout(EXCHANGE_TIMEOUT,conn.accept_bi()).await.map_err(|e|Retryable(e.into()))?{
+      Ok(s)=>s,Err(ConnectionError::ApplicationClosed(c)) if served>0&&c.error_code==VarInt::from_u32(0)=>return Ok(served),
+      Err(e)=>return Err(Retryable(failure(e))),
     };
     timeout(EXCHANGE_TIMEOUT,async{
-      let req=recv.read_to_end(MAX_REQUEST).await.map_err(failure)?;
-      check()?;
-      let answer=if i==0{if req!=MANIFEST_REQUEST{return Err(invalid());}manifest_reply.clone()}
-      else{snapshot.read_chunk(&ChunkRequest::decode(&req).ok_or_else(invalid)?)?};
-      if answer.len()>MAX_REPLY{return Err(invalid());}
-      check()?; // recheck actual approved peer before releasing any new data
-      send.write_all(&answer).await.map_err(failure)?;send.finish().map_err(failure)?;Ok::<(),io::Error>(())
-    }).await??;served+=1;
+      let req=recv.read_to_end(MAX_REQUEST).await.map_err(|e|Retryable(failure(e)))?;
+      check().map_err(Fatal)?;
+      let answer=if i==0{if req!=MANIFEST_REQUEST{return Err(Retryable(invalid()));}manifest_reply.clone()}
+      else{
+       let request=ChunkRequest::decode(&req).ok_or_else(||Retryable(invalid()))?;
+       if request.matching_entry(snapshot.manifest()).is_none(){return Err(Retryable(invalid()));}
+       // Only a valid request reaches the pinned source. Source failure must
+       // terminate the window, including metadata changes, missing assets or I/O.
+       snapshot.read_chunk(&request).map_err(Fatal)?
+      };
+      if answer.len()>MAX_REPLY{return Err(Fatal(invalid()));}
+      check().map_err(Fatal)?;
+      send.write_all(&answer).await.map_err(|e|Retryable(failure(e)))?;
+      send.finish().map_err(|e|Retryable(failure(e)))?;Ok::<(),CatalogServeError>(())
+    }).await.map_err(|e|Retryable(e.into()))??;served+=1;
    }
-   match timeout(EXCHANGE_TIMEOUT,conn.closed()).await?{
-    ConnectionError::ApplicationClosed(c) if c.error_code==VarInt::from_u32(0)=>Ok(served),e=>Err(failure(e)),
+   match timeout(EXCHANGE_TIMEOUT,conn.closed()).await.map_err(|e|Retryable(e.into()))?{
+    ConnectionError::ApplicationClosed(c) if c.error_code==VarInt::from_u32(0)=>Ok(served),e=>Err(Retryable(failure(e))),
    }
   }).await;
-  match result{Ok(Ok(n))=>Ok(n),Ok(Err(e))=>{conn.close(2u32.into(),b"catalog refused");Err(e)},Err(e)=>{conn.close(2u32.into(),b"catalog timeout");Err(e.into())}}
+  match result{Ok(Ok(n))=>Ok(n),Ok(Err(e))=>{conn.close(2u32.into(),b"catalog refused");Err(e)},Err(e)=>{conn.close(2u32.into(),b"catalog timeout");Err(Retryable(e.into()))}}
  }
 }
 impl CatalogSession{
@@ -97,6 +123,8 @@ impl CatalogSession{
   self.remaining-=1;let bytes=self.exchange(&req.encode()).await?;
   match decode_response(req,&bytes){Some(b)=>Ok(b.to_vec()),None=>{self.failed=true;self.conn.close(2u32.into(),b"catalog chunk refused");Err(invalid())}}
  }
+ #[cfg(all(test,target_os="linux"))]
+ pub(crate) fn abort_for_test(self){self.conn.close(9u32.into(),b"test interrupted session");}
  pub fn close(self){if !self.failed{self.conn.close(0u32.into(),b"catalog session closed");}}
 }
 #[cfg(all(test,target_os="linux"))]
@@ -133,15 +161,15 @@ mod tests{
   // Revocation between manifest and chunk prevents release in the same session.
   let allowed=std::sync::atomic::AtomicBool::new(true);
   use std::sync::atomic::Ordering;
-  let serve=server.serve_snapshot_checked(&snapshot,&sig,||if allowed.load(Ordering::SeqCst){Ok(())}else{Err(io::Error::new(io::ErrorKind::PermissionDenied,"revoked"))});
+  let serve=server.serve_snapshot_classified(&snapshot,&sig,||if allowed.load(Ordering::SeqCst){Ok(())}else{Err(io::Error::new(io::ErrorKind::PermissionDenied,"revoked"))});
   let read=async{let mut c=client.connect(route.clone(),owner_key).await.unwrap();c.manifest(Some(m.checkpoint())).await.unwrap();
    allowed.store(false,Ordering::SeqCst);assert!(c.chunk(&ChunkRequest::new(1,e,0,1).unwrap()).await.is_err());c.close();};
-  let(sent,_)=tokio::join!(serve,read);assert!(sent.is_err());
+  let(sent,_)=tokio::join!(serve,read);assert!(matches!(sent,Err(CatalogServeError::Fatal(_))));
   // After the source changes, a fresh authorized connection can fetch only the signed descriptor, never changed bytes.
   fs::write(root.join("kareta-offline-seed.json"),vec![4;90000]).unwrap();
-  let serve=server.serve_snapshot(&snapshot,&sig);
+  let serve=server.serve_snapshot_classified(&snapshot,&sig,||Ok(()));
   let read=async{let mut c=client.connect(route,owner_key).await.unwrap();c.manifest(Some(m.checkpoint())).await.unwrap();
    assert!(c.chunk(&ChunkRequest::new(1,e,0,1).unwrap()).await.is_err());c.close();};
-  let(sent,_)=tokio::join!(serve,read);assert!(sent.is_err());client.close().await;server.close().await;
+  let(sent,_)=tokio::join!(serve,read);assert!(matches!(sent,Err(CatalogServeError::Fatal(_))));client.close().await;server.close().await;
  }
 }
