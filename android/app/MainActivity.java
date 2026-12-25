@@ -336,8 +336,7 @@ public final class MainActivity extends ThemedActivity {
         hero.setOrientation(metrics.stackedHermes?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
         hero.setGravity(Gravity.CENTER_VERTICAL);
         pad(hero,metrics.heroPad,6);
-        surface(hero,PAPER,24,0,false);
-        hero.setElevation(dp(this,3));
+        DashboardSurface.card(hero,24,false);
         hero.addView(searchSurface("Расскажите Гермесу",true),metrics.stackedHermes?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
         LinearLayout shortcuts=new LinearLayout(this);
         shortcuts.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
@@ -794,8 +793,7 @@ public final class MainActivity extends ThemedActivity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(this,52));
         pad(row, 10, 8);
-        surface(row, PAPER, 20, 0, true);
-        row.setElevation(dp(this,2));
+        DashboardSurface.card(row,20,true);
         row.addView(new HomeStyle.Icon(this, icon, detail == null ? GRAPHITE : BRAND),
             new LinearLayout.LayoutParams(dp(this,28),dp(this,28)));
         LinearLayout copy = new LinearLayout(this);
@@ -816,7 +814,7 @@ public final class MainActivity extends ThemedActivity {
     private View heroShortcut(String icon, String caption, Runnable action) {
         LinearLayout control = new LinearLayout(this);
         control.setGravity(Gravity.CENTER);
-        surface(control, TINT, 24, 0, true);
+        DashboardSurface.badge(control,24,true);
         control.setContentDescription(caption);
         control.setFocusable(true);
         control.addView(new HomeStyle.Icon(this, icon, BRAND), new LinearLayout.LayoutParams(dp(this,28),dp(this,28)));
@@ -849,10 +847,9 @@ public final class MainActivity extends ThemedActivity {
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER_HORIZONTAL);
         pad(tile, 6, 6);
-        surface(tile, PAPER, 18, 0, true);
-        tile.setElevation(dp(this,2));
+        DashboardSurface.card(tile,18,true);
         LinearLayout badge=new LinearLayout(this);badge.setGravity(Gravity.CENTER);
-        surface(badge,TINT,15,0,false);
+        DashboardSurface.badge(badge,15,false);
         badge.addView(new HomeStyle.Icon(this,icon,BRAND),new LinearLayout.LayoutParams(dp(this,30),dp(this,30)));
         tile.addView(badge,new LinearLayout.LayoutParams(dp(this,48),dp(this,48)));
         TextView text = label(this, caption, 13, INK, true);
@@ -908,8 +905,7 @@ public final class MainActivity extends ThemedActivity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         pad(card, 8, 8);
-        surface(card, PAPER, 18, 0, false);
-        card.setElevation(dp(this,2));
+        DashboardSurface.card(card,18,false);
         surface(photo, SOFT, 16, 0, false);
         photo.setClipToOutline(true);
         card.addView(photo, new LinearLayout.LayoutParams(-1, dp(this, 84)));
@@ -932,8 +928,7 @@ public final class MainActivity extends ThemedActivity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         pad(card, 8, 8);
-        surface(card, PAPER, 20, 0, false);
-        card.setElevation(dp(this,2));
+        DashboardSurface.card(card,20,false);
         TextView nearby = label(this, "Мир вокруг меня", 19, INK, true);
         nearby.setAccessibilityHeading(true);
         add(column, nearby, 12);

@@ -307,6 +307,18 @@ nav_action assert 'Мой аккаунт'
 nav_contrast 'ceramic'
 theme_dialog
 theme_assert 'Светлая керамика'
+theme_select 'Гармония · малахит'
+nav_action assert 'Мой аккаунт'
+"$adb" exec-out screencap -p > "$visual_dir/account-malachite.png"
+nav_contrast 'malachite'
+theme_dialog
+theme_assert 'Гармония · малахит'
+theme_select 'Гармония · фиалка'
+nav_action assert 'Мой аккаунт'
+"$adb" exec-out screencap -p > "$visual_dir/account-violet.png"
+nav_contrast 'violet'
+theme_dialog
+theme_assert 'Гармония · фиалка'
 theme_select 'Фирменная Карета'
 nav_action tap 'Главная'
 ui_dump
@@ -423,6 +435,7 @@ for attempt in 1 2 3 4;do
 done
 [[ "$garage_open" == 1 ]]
 ui_dump
+"$adb" exec-out screencap -p > "$visual_dir/garage-empty.png"
 tap_scrolled 'Диагностика ELM327 · выбрать автомобиль'
 ui_dump
 grep -Fq 'Для диагностики нужен автомобиль' "$smoke/ui.xml"
@@ -515,6 +528,7 @@ grep -Fq 'Владелец' "$smoke/ui.xml"
 tap_label 'Закрыть'
 ui_dump
 echo 'Garage local odometer and history UI PASS (manual reading).'
+"$adb" exec-out screencap -p > "$visual_dir/garage-manual-mileage.png"
 # The new mileage controls can move diagnosis below the viewport.
 diag_open=0
 for attempt in 1 2 3;do
@@ -546,3 +560,35 @@ PY
 "$adb" logcat -d -s AndroidRuntime:E > "$smoke/runtime.txt"
 if grep -q 'Process: org.microcore.genesis.kareta' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
 echo 'Diagnostic screen without adapter PASS; no codes or engine geometry fabricated.'
+
+# Dashboard design on a normal-size phone and the original narrow view with
+# enlarged fonts. Only the disposable test emulator is altered; no real data.
+"$adb" shell input keyevent 4
+sleep 1
+ui_dump
+nav_action tap 'Главная'
+ui_dump
+nav_action assert 'Главная'
+"$adb" shell wm size 480x800
+sleep 3
+ui_dump
+nav_action assert 'Главная'
+"$adb" exec-out screencap -p > "$visual_dir/home-480.png"
+nav_action tap 'Мой аккаунт'
+ui_dump
+nav_action assert 'Мой аккаунт'
+"$adb" exec-out screencap -p > "$visual_dir/account-480.png"
+nav_action tap 'Главная'
+"$adb" shell wm size 320x640
+"$adb" shell settings put system font_scale 1.30
+sleep 3
+ui_dump
+nav_action assert 'Главная'
+"$adb" exec-out screencap -p > "$visual_dir/home-large-font.png"
+nav_action tap 'Мой аккаунт'
+ui_dump
+nav_action assert 'Мой аккаунт'
+"$adb" exec-out screencap -p > "$visual_dir/account-large-font.png"
+"$adb" shell settings put system font_scale 1.00
+"$adb" shell wm size reset
+echo 'Responsive dashboard: 480dp and narrow 1.30 font-scale five-control checks PASS.'
