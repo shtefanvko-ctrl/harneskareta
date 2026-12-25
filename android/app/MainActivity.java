@@ -520,7 +520,6 @@ public final class MainActivity extends Activity {
 
     private void renderHermes(LinearLayout column) {
         add(column,homeLink("search","Каталоги","Услуги · мастера · товары · запчасти и другие",this::openCatalogDirectory),0);
-        addCatalogSetupGuide(column);
         TextView heading = label(this, "Мой мир", 19, INK, true);
         heading.setAccessibilityHeading(true);
         add(column, heading, 12);
@@ -535,6 +534,7 @@ public final class MainActivity extends Activity {
         addReferencePromotions(column);
         add(column, homeLink("orders", "Мои заявки", "Черновик и состояние обмена",
             () -> startActivity(new Intent(this, ServiceDraftActivity.class))), 12);
+        addCatalogSetupGuide(column); // Connection is secondary to the user’s main screen.
     }
 
     /** Build only after onCreate has constructed the diagnostics parent. */
