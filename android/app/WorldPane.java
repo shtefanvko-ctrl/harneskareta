@@ -39,7 +39,7 @@ final class WorldPane {
     View view(){return scroll;}
     boolean back(){if(selected==null)return false;selected=null;render();return true;}
     private TextView action(String caption,Runnable run){
-        TextView t=label(host,caption,15,ACCENT,true);pad(t,14,12);t.setMinHeight(dp(host,48));surface(t,TINT,16,0,true);
+        TextView t=label(host,caption,15,ACCENT,true);pad(t,14,12);t.setMinHeight(dp(host,48));DashboardSurface.badge(t,16,true);
         t.setGravity(android.view.Gravity.CENTER);t.setFocusable(true);t.setOnClickListener(v->run.run());return t;
     }
     private void render(){
@@ -55,7 +55,7 @@ final class WorldPane {
                 add(content,action("Стенд катушек ESP32 · Wi-Fi",()->host.startActivity(new android.content.Intent(host,IgnitionPreviewActivity.class))),8);
             }
             int n=0;for(WorldRegistry.Item o:registry.items)if(category.equals(o.category)){n++;
-                LinearLayout row=new LinearLayout(host);row.setGravity(android.view.Gravity.CENTER_VERTICAL);pad(row,12,10);surface(row,PAPER,16,BORDER,true);
+                LinearLayout row=new LinearLayout(host);row.setGravity(android.view.Gravity.CENTER_VERTICAL);pad(row,12,10);DashboardSurface.card(row,16,true);
                 row.addView(new HomeStyle.Icon(host,icon(),BRAND),new LinearLayout.LayoutParams(dp(host,30),dp(host,30)));
                 LinearLayout labels=new LinearLayout(host);labels.setOrientation(LinearLayout.VERTICAL);pad(labels,10,2);
                 add(labels,label(host,o.title,16,INK,true),0);if(!o.detail.isEmpty())add(labels,label(host,o.detail,13,MUTED,false),3);if(o.reminder!=null)add(labels,label(host,o.reminder.status(java.time.LocalDate.now())+" · "+o.reminder.day,12,ACCENT,true),3);
@@ -86,7 +86,7 @@ final class WorldPane {
             add(content,action("+ Добавить запись",()->edit(true)),8);
             if(item.notes.isEmpty())add(content,label(host,"История ещё пуста.",14,MUTED,false),8);
             for(int i=item.notes.size()-1;i>=0;i--){WorldRegistry.Note note=item.notes.get(i);
-                LinearLayout entry=new LinearLayout(host);entry.setOrientation(LinearLayout.VERTICAL);pad(entry,12,10);surface(entry,PAPER,12,BORDER,false);
+                LinearLayout entry=new LinearLayout(host);entry.setOrientation(LinearLayout.VERTICAL);pad(entry,12,10);DashboardSurface.card(entry,12,false);
                 String stamp=note.recordedAt==0?"Дата записи неизвестна":"Записано "+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(note.recordedAt));
                 add(entry,label(host,stamp,12,MUTED,false),0);add(entry,label(host,note.text,14,INK,false),4);add(content,entry,8);}
             add(content,label(host,"Личные записи на устройстве. Не являются подтверждёнными заказами.",12,MUTED,false),12);
@@ -97,7 +97,7 @@ final class WorldPane {
         LinearLayout row=new LinearLayout(host);row.setGravity(android.view.Gravity.CENTER);row.setClipChildren(false);
         String objectLabel="garage".equals(category)?"Автомобили":"home".equals(category)?"Объекты":"Устройства";
         String[] names={objectLabel,"garage".equals(category)?"ТО сейчас":"Обслуживание","В работе"};String[] values={Integer.toString(s.objects),Integer.toString(s.due),"—"};String[] icons={icon(),"activity","orders"};
-        for(int i=0;i<3;i++){LinearLayout tile=new LinearLayout(host);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(android.view.Gravity.CENTER);pad(tile,5,9);surface(tile,PAPER,16,BORDER,false);tile.setElevation(dp(host,2));
+        for(int i=0;i<3;i++){LinearLayout tile=new LinearLayout(host);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(android.view.Gravity.CENTER);pad(tile,5,9);DashboardSurface.card(tile,16,false);
             tile.addView(new HomeStyle.Icon(host,icons[i],i==1&&s.due>0?WARNING:BRAND),new LinearLayout.LayoutParams(dp(host,24),dp(host,24)));
             TextView value=label(host,values[i],22,i==1&&s.due>0?WARNING:INK,true);value.setGravity(android.view.Gravity.CENTER);add(tile,value,2);
             TextView caption=label(host,names[i],12,MUTED,false);caption.setGravity(android.view.Gravity.CENTER);add(tile,caption,2);
@@ -105,7 +105,7 @@ final class WorldPane {
         }return row;
     }
     private View mileageCard(WorldRegistry.Item item){
-        LinearLayout row=new LinearLayout(host);row.setGravity(android.view.Gravity.CENTER_VERTICAL);pad(row,12,10);surface(row,PAPER,16,BORDER,true);
+        LinearLayout row=new LinearLayout(host);row.setGravity(android.view.Gravity.CENTER_VERTICAL);pad(row,12,10);DashboardSurface.card(row,16,true);
         row.addView(new HomeStyle.Icon(host,"activity",BRAND),new LinearLayout.LayoutParams(dp(host,32),dp(host,32)));
         LinearLayout labels=new LinearLayout(host);labels.setOrientation(LinearLayout.VERTICAL);pad(labels,10,2);WorldRegistry.Mileage reading=item.latestMileage();
         String title=reading==null?"Пробег не указан":java.text.NumberFormat.getIntegerInstance().format(reading.km)+" км";

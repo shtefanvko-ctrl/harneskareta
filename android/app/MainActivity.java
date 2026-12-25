@@ -336,8 +336,7 @@ public final class MainActivity extends ThemedActivity {
         hero.setOrientation(metrics.stackedHermes?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
         hero.setGravity(Gravity.CENTER_VERTICAL);
         pad(hero,metrics.heroPad,6);
-        surface(hero,PAPER,24,0,false);
-        hero.setElevation(dp(this,3));
+        DashboardSurface.card(hero,24,false);
         hero.addView(searchSurface("Расскажите Гермесу",true),metrics.stackedHermes?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
         LinearLayout shortcuts=new LinearLayout(this);
         shortcuts.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
@@ -794,8 +793,7 @@ public final class MainActivity extends ThemedActivity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(this,52));
         pad(row, 10, 8);
-        surface(row, PAPER, 20, 0, true);
-        row.setElevation(dp(this,2));
+        DashboardSurface.card(row,20,true);
         row.addView(new HomeStyle.Icon(this, icon, detail == null ? GRAPHITE : BRAND),
             new LinearLayout.LayoutParams(dp(this,28),dp(this,28)));
         LinearLayout copy = new LinearLayout(this);
@@ -816,7 +814,7 @@ public final class MainActivity extends ThemedActivity {
     private View heroShortcut(String icon, String caption, Runnable action) {
         LinearLayout control = new LinearLayout(this);
         control.setGravity(Gravity.CENTER);
-        surface(control, TINT, 24, 0, true);
+        DashboardSurface.badge(control,24,true);
         control.setContentDescription(caption);
         control.setFocusable(true);
         control.addView(new HomeStyle.Icon(this, icon, BRAND), new LinearLayout.LayoutParams(dp(this,28),dp(this,28)));
@@ -849,10 +847,9 @@ public final class MainActivity extends ThemedActivity {
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER_HORIZONTAL);
         pad(tile, 6, 6);
-        surface(tile, PAPER, 18, 0, true);
-        tile.setElevation(dp(this,2));
+        DashboardSurface.card(tile,18,true);
         LinearLayout badge=new LinearLayout(this);badge.setGravity(Gravity.CENTER);
-        surface(badge,TINT,15,0,false);
+        DashboardSurface.badge(badge,15,false);
         badge.addView(new HomeStyle.Icon(this,icon,BRAND),new LinearLayout.LayoutParams(dp(this,30),dp(this,30)));
         tile.addView(badge,new LinearLayout.LayoutParams(dp(this,48),dp(this,48)));
         TextView text = label(this, caption, 13, INK, true);
@@ -908,8 +905,7 @@ public final class MainActivity extends ThemedActivity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         pad(card, 8, 8);
-        surface(card, PAPER, 18, 0, false);
-        card.setElevation(dp(this,2));
+        DashboardSurface.card(card,18,false);
         surface(photo, SOFT, 16, 0, false);
         photo.setClipToOutline(true);
         card.addView(photo, new LinearLayout.LayoutParams(-1, dp(this, 84)));
@@ -932,8 +928,7 @@ public final class MainActivity extends ThemedActivity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         pad(card, 8, 8);
-        surface(card, PAPER, 20, 0, false);
-        card.setElevation(dp(this,2));
+        DashboardSurface.card(card,20,false);
         TextView nearby = label(this, "Мир вокруг меня", 19, INK, true);
         nearby.setAccessibilityHeading(true);
         add(column, nearby, 12);
@@ -987,6 +982,12 @@ public final class MainActivity extends ThemedActivity {
         add(column,card,8);
     }
 
+    private String navCaption(String caption){
+        if(metrics.twoLineNav&&"Сообщество".equals(caption))return "Лента";
+        if(metrics.twoLineNav&&"Мой аккаунт".equals(caption))return "Мой\nаккаунт";
+        return caption;
+    }
+
     private View mapShortcut(String icon, String caption, Runnable action) {
         LinearLayout tile = new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
@@ -995,12 +996,35 @@ public final class MainActivity extends ThemedActivity {
         pad(tile,2,5);
         surface(tile,PAPER,16,0,true);
         tile.addView(new HomeStyle.Icon(this,icon,BRAND),new LinearLayout.LayoutParams(dp(this,22),dp(this,22)));
-        String shown=metrics.twoLineNav&&"Сообщество".equals(caption)?"Лента":caption;
+        String shown=navCaption(caption);
         TextView name = label(this,shown,11,GRAPHITE,false);
+        // Reserve full words at large font scales. All five use the same measured
+        // size rather than allowing Russian labels to wrap in the middle of a word.
+        // Account is the only intentional two-line caption on the narrow shell.
+        float available=Math.max(1,dp(this,metrics.tabWidth())-2*dp(this,2)-dp(this,1));
+        float widest=1;
+        for(int i=0;i<MainTabModel.COUNT;i++){
+            for(String line:navCaption(MainTabModel.name(i)).split("\n"))
+                widest=Math.max(widest,name.getPaint().measureText(line));
+        }
+        if(widest>available)name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                name.getTextSize()*available/widest);
         name.setGravity(Gravity.CENTER);
-        name.setMinLines(1);
-        name.setMaxLines(metrics.twoLineNav||"Мой аккаунт".equals(caption)||"Сообщество".equals(caption)?2:1);
+        name.setMinLines(metrics.twoLineNav?2:1);
+        name.setMaxLines(metrics.twoLineNav?2:1);
+        name.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        // Optional CI diagnostic for the actual TextView Layout, no user data.
+        name.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            if(!android.util.Log.isLoggable("KaretaNavLayout",android.util.Log.DEBUG))return;
+            android.text.Layout layout=name.getLayout();
+            if(layout==null)return;
+            int expected=shown.indexOf('\n')>=0?2:1;
+            boolean complete=layout.getLineCount()==expected;
+            for(int i=0;i<layout.getLineCount();i++)complete&=layout.getEllipsisCount(i)==0;
+            android.util.Log.d("KaretaNavLayout","font="+getResources().getConfiguration().fontScale+
+                    " tab="+caption+" complete="+complete);
+        });
         add(tile,name,2);
         tile.setFocusable(true);
         tile.setContentDescription(caption);
