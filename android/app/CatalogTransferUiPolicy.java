@@ -4,7 +4,7 @@ import java.io.IOException;
  * schedule network operations, it decides whether a further explicit STEP is safe. */
 final class CatalogTransferUiPolicy {
  enum Phase{NONE,METADATA,PAYLOAD,STOPPED,CLOSED}
- enum Next{CONTINUE,SHOW_RECEIPT,READY,SEED_READY,OBD_READY,STOP,IGNORE}
+ enum Next{CONTINUE,SHOW_RECEIPT,READY,SEED_READY,OBD_READY,GEO_READY,STOP,IGNORE}
  private Phase phase=Phase.NONE;
  private long approvedGeneration;private CatalogPayloadScope scope;
  private String approvedDigest="";
@@ -36,6 +36,7 @@ final class CatalogTransferUiPolicy {
    case COMPLETE:phase=Phase.STOPPED;return scope==CatalogPayloadScope.FULL&&p.ready?Next.READY:Next.STOP;
    case SEED_COMPLETE:phase=Phase.STOPPED;return scope==CatalogPayloadScope.SEED&&!p.ready?Next.SEED_READY:Next.STOP;
    case OBD_COMPLETE:phase=Phase.STOPPED;return scope==CatalogPayloadScope.OBD&&!p.ready?Next.OBD_READY:Next.STOP;
+   case GEO_COMPLETE:phase=Phase.STOPPED;return scope==CatalogPayloadScope.GEO&&!p.ready?Next.GEO_READY:Next.STOP;
    case WAIT_NETWORK_CONSENT:phase=Phase.STOPPED;return Next.SHOW_RECEIPT;
    default:phase=Phase.STOPPED;return Next.STOP;
   }
