@@ -268,11 +268,18 @@ PYMASTERSEARCH
 )"
 read -r x y <<< "$coords"
 "$adb" shell input tap "$x" "$y"
+ui_dump
+python3 - "$smoke/ui.xml" <<'PYMASTERFOCUS'
+import sys,xml.etree.ElementTree as E
+nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+assert any(n.get('class')=='android.widget.EditText' and n.get('focused')=='true' for n in nodes),'focused input disappeared when IME opened'
+PYMASTERFOCUS
 "$adb" shell input text 'CIQA'
 ui_dump
 grep -Fq 'text="CIQA"' "$smoke/ui.xml"
+"$adb" exec-out screencap -p > "$visual_dir/masters-keyboard.png"
 "$adb" shell dumpsys input_method > "$smoke/master-ime.txt"
-if grep -Eq 'mInputShown=true|mIsInputViewShown=true' "$smoke/master-ime.txt";then "$adb" shell input keyevent 4;fi
+if grep -Eq 'mInputShown=true|mIsInputViewShown=true|mShowRequested=true' "$smoke/master-ime.txt";then "$adb" shell input keyevent 4;fi
 sleep 1
 ui_dump
 nav_action tap 'Главная'
@@ -285,7 +292,7 @@ tap_label 'CIQA'
 "$adb" shell input keyevent 123
 "$adb" shell input keyevent 67 67 67 67
 "$adb" shell dumpsys input_method > "$smoke/master-ime.txt"
-if grep -Eq 'mInputShown=true|mIsInputViewShown=true' "$smoke/master-ime.txt";then "$adb" shell input keyevent 4;fi
+if grep -Eq 'mInputShown=true|mIsInputViewShown=true|mShowRequested=true' "$smoke/master-ime.txt";then "$adb" shell input keyevent 4;fi
 sleep 1
 ui_dump
 if grep -Fq 'text="CIQA"' "$smoke/ui.xml";then echo 'Synthetic master query was not cleared';exit 1;fi

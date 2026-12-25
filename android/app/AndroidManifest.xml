@@ -35,7 +35,7 @@
         <activity android:name="org.microcore.genesis.lab.ScanActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name="org.microcore.genesis.lab.CatalogRouteActivity" android:exported="false" />
         <service android:name="org.microcore.genesis.lab.CatalogRouteService" android:process=":catalog" android:exported="false" android:stopWithTask="true" />
-        <activity android:name="org.microcore.genesis.lab.MainActivity" android:exported="true">
+        <activity android:name="org.microcore.genesis.lab.MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
