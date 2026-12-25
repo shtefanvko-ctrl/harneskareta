@@ -4,6 +4,15 @@ import java.io.*;import java.nio.file.*;import java.nio.charset.StandardCharsets
 final class CatalogGeoScopeTest {
  static final CatalogPayloadScope GEO=CatalogPayloadScope.GEO;
  static void check(boolean yes,String message){if(!yes)throw new AssertionError(message);}
+ // Alter a complete PNG with a legal ancillary tEXt chunk before IEND.
+ // CRC/container validation alone still accepts it; known projection guard must not.
+ static byte[] unknownProjection(byte[] png)throws IOException{
+  byte[] type="tEXt".getBytes(StandardCharsets.US_ASCII),data="Comment\0unknown projection proof".getBytes(StandardCharsets.US_ASCII);
+  java.util.zip.CRC32 crc=new java.util.zip.CRC32();crc.update(type);crc.update(data);
+  ByteArrayOutputStream b=new ByteArrayOutputStream();DataOutputStream out=new DataOutputStream(b);
+  out.write(png,0,png.length-12);out.writeInt(data.length);out.write(type);out.write(data);out.writeInt((int)crc.getValue());out.write(png,png.length-12,12);
+  return b.toByteArray();
+ }
  static CatalogReceipt parse(byte[] raw){return CatalogReceipt.parseNative(new String(raw,StandardCharsets.US_ASCII));}
  static long run(CatalogTrustStore t,CatalogPartWriter w,Map<String,byte[]> data,String wire,CatalogReceipt expected,boolean valid)throws Exception{
   long[] sent={0};int[] semantic={0},closed={0};Set<String> requests=new HashSet<>();
@@ -28,6 +37,9 @@ final class CatalogGeoScopeTest {
  }
  public static void main(String[] args)throws Exception{
   check(GEO.members().equals(CatalogDatasetSpec.family(GEO.GEO_ID))&&GEO.members().size()==5&&CatalogPayloadScope.parse("GEO")==GEO,"five fixed dependencies");
+  byte[] validUnknown=Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMQUDAAAACkAGE0Zn1yAAAAAElFTkSuQmCC");
+  CatalogCompanionSpec.png(validUnknown);
+  check(!CatalogMapProjectionGuard.known(validUnknown),"valid PNG is not proof of map projection");
   Path root=Files.createTempDirectory("geo-scope");String owner=CatalogReceiptTest.hex('a');
   try{
    Map<String,byte[]> data=new HashMap<>();for(CatalogDatasetSpec s:CatalogDatasetSpec.ALL.values())data.put(s.id,new byte[(int)s.min]);
@@ -70,6 +82,19 @@ final class CatalogGeoScopeTest {
    for(int k=0;k<4;k++){int n=in.readInt();if(n!=0)check(in.skipBytes(n+64)==n+64,"envelope skip");}
    int prefix=good.length-bytesIn.available();byte[] noGeo=Arrays.copyOf(good,prefix+4);Arrays.fill(noGeo,prefix,prefix+4,(byte)0);
    Files.write(file,noGeo);refused=false;try{reopened.restore();}catch(IOException e){refused=true;}check(refused,"V3 cannot silently drop GEO envelope");Files.write(file,good);
+   if(args.length==1){
+    byte[] known=data.get("osk-overview"),unknown=unknownProjection(known);
+    CatalogCompanionSpec.png(unknown);
+    check(!CatalogMapProjectionGuard.known(unknown),"valid PNG but unknown projection");
+    data.put("osk-overview",unknown);
+    String four=CatalogSemanticGateFixTest.receipt(4,owner,CatalogReceiptTest.hex('e'),data);
+    CatalogReceipt r4=reopened.adopt(CatalogSemanticGateFixTest.envelope(four)).highest;
+    check(run(reopened,w,data,four,r4,false)==unknown.length,"invalid projection downloaded only requested file");
+    check(resolver.resolve("national-geo",reopened.restore()).generation==4,"baseline bytes-only resolver shadows prior");
+    CatalogVerifiedResolver.Result safe=resolver.resolveValidated("national-geo",reopened.restore(),f->CatalogMapProjectionGuard.known(Files.readAllBytes(f.files.get("osk-overview"))));
+    check(safe.state==CatalogVerifiedResolver.State.PREVIOUS&&safe.generation==3&&reopened.restore().retained("national-geo").same(r3),"semantic known-projection fallback retains prior");
+    System.out.println("PASS valid CRC replacement with unknown projection rejected; prior GEO remains selected");
+   }
    System.out.println("PASS GEO five files "+bytes+" B, V2→V3, retained independent families, metadata preserves previous, semantic rejection, changed companion only "+next.length+" B, no unrelated payload or full promotion, exact budget and corruption refusal.");
   }finally{try(java.util.stream.Stream<Path>s=Files.walk(root)){for(Path p:(Iterable<Path>)s.sorted(Comparator.reverseOrder())::iterator)Files.delete(p);}}
  }

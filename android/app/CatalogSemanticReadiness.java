@@ -61,6 +61,9 @@ final class CatalogSemanticReadiness implements CatalogTrustStore.Ready {
     if(files.containsKey(id))require(!utf8(files.get(id),65536).trim().isEmpty());
    if(files.containsKey("osk-overview")){
     byte[] png=content(files.get("osk-overview"),1048576);CatalogCompanionSpec.png(png);
+    // The existing map reader has fixed projection bounds. A merely decodable
+    // replacement must not shadow the retained older usable GEO family.
+    require(CatalogMapProjectionGuard.known(png));
     android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();
     options.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeByteArray(png,0,png.length,options);
     require(options.outWidth>0&&options.outHeight>0&&(long)options.outWidth*options.outHeight<=CatalogCompanionSpec.MAX_PIXELS);
