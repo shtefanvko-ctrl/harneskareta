@@ -99,10 +99,22 @@ if grep -nE 'new[[:space:]]+WebView|\.loadUrl\(|ACTION_VIEW.*https?://' android/
     echo 'Unexpected website navigation in native APK' >&2
     exit 1
 fi
-javac --release 8 -encoding UTF-8 -cp "$android:$zxing:$pires" -d "$work/classes" \
-    android/app/{MainActivity,ReferenceCacheInspector,ReferenceStorageDialog,CityLocation,CityBoundary,CityPicker,CityPickerQuery,HomeStyle,HomePalette,HermesGesture,ArchiveCatalog,UnifiedCatalogSearch,UnifiedSourceQuery,UnifiedReferenceSection,CatalogDirectory,ArchivePane,TsbRegistryPane,TsbPackedLinks,RegistryQueryEpoch,RawVehiclePane,RawVehicleQuery,NationalRegistryPane,NationalRegistryQuery,GeoCityScope,PriceRegistryPane,ProductRegistryPane,KnowledgeRegistryPane,RecallRegistryPane,EpaRegistryPane,HistoricalFuelPane,HistoricalFuelQuery,PackedBarcode,PackedBarcodeShard,PackedBarcodePane,ObdPilot,ElmWire,ElmBluetooth,TomiwaReadDecoder,ObdDecode,ObdScan,ObdActivity,ObdLive,ObdTelemetry,ObdTelemetryPlot,ObdTelemetryView,DiagnosticLocalization,DiagnosticHypotheses,DiagnosticLocalizationPane,DtcReferenceActivity,DtcReferencePane,DtcReferenceQuery,WhatsAppActivationActivity,WhatsAppActivationState,WhatsAppActivationContract,WhatsAppActivationHttp,WhatsAppSessionStore,WorldPane,WorldRegistry,WorldReferenceRoute,ShellMetrics,CatalogPane,CatalogPaneState,ScanActivity,ReconnectPlan,QrInvite,PlatformActivity,PlatformPolicy,CatalogActivity,CatalogDetailActivity,CatalogSnapshot,CatalogRefreshState,CatalogStore,CityProjection,CityMapActivity,ContactsActivity,MasterPane,MainTabModel,ContactDiscoveryConsent,ContactDiscoveryBatch,ContactDiscoveryResult,ContactDiscoveryProgress,ContactDiscoveryDelta,ContactDiscoverySession,ServiceDraft,ServiceDraftActivity,OrderLabActivity,OrderLabStatus,OrderStatusRetry}.java
-# Compile passive Android hybrid foundation against actual SDK; no permission or reader changes.
-javac --release 8 -encoding UTF-8 -cp "$android:$work/classes" -d "$work/classes" android/app/CatalogDatasetSpec.java android/app/CatalogReceipt.java android/app/CatalogPartWriter.java android/app/CatalogTrustStore.java android/app/CatalogVerifiedResolver.java android/app/CatalogDownloadController.java android/app/CatalogNativeTransport.java android/app/CatalogNativeFileVerifier.java android/app/CatalogStampVerifier.java android/app/CatalogOffIndex.java android/app/CatalogSchemaSpec.java android/app/CatalogProgress.java android/app/CatalogCompanionSpec.java android/app/CatalogLocalCache.java android/app/CatalogNetworkProbe.java android/app/CatalogOffLookup.java android/app/CatalogOffSqliteStats.java android/app/CatalogPairPin.java android/app/CatalogSemanticReadiness.java
+# Compile the complete explicit Android pilot and existing app as one source set.
+# Tests are deliberately excluded from the DEX payload.
+runtime_sources=()
+for src in android/app/*.java; do
+    case "$src" in *Test.java) continue;; esac
+    runtime_sources+=("$src")
+done
+javac --release 8 -encoding UTF-8 -cp "$android:$zxing:$pires" -d "$work/classes" "${runtime_sources[@]}"
+mkdir -p "$work/pilot-tests"
+pilot_tests=(CatalogCheckedNativeTest CatalogClientWatchTest CatalogCommandSequenceTest CatalogExplicitAllConsentTest CatalogLanRouteTest CatalogLifecycleGateTest CatalogMeteredGateTest CatalogNetworkLeaseTest CatalogPairMutationTest CatalogPilotLifecycleTest CatalogPilotRouteFlowTest CatalogPilotWorkerTest CatalogPreOpenCancelTest CatalogPriorityTest CatalogRouteCommandsTest CatalogRouteEpochTest CatalogRouteReplyGateTest CatalogRouteTokenTest CatalogSessionRotatorTest CatalogTransferUiPolicyTest CatalogWorkerTransportTest CatalogReceiptTest)
+pilot_sources=()
+for test_name in "${pilot_tests[@]}"; do pilot_sources+=("android/app/$test_name.java"); done
+javac --release 8 -encoding UTF-8 -cp "$work/classes:$android:$json" -d "$work/pilot-tests" "${pilot_sources[@]}"
+for test_name in "${pilot_tests[@]}"; do
+    java -cp "$work/pilot-tests:$work/classes:$json" "org.microcore.genesis.lab.$test_name"
+done
 mapfile -d '' classes < <(find "$work/classes" -type f -name '*.class' -print0)
 "$tools/d8" --min-api 28 --lib "$android" --output "$work/payload" "$zxing" "$pires" "${classes[@]}"
 cp android/zxing-LICENSE.txt "$work/payload/assets/zxing-LICENSE.txt"

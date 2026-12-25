@@ -18,6 +18,7 @@ final class CatalogDownloadController implements AutoCloseable {
     private final CatalogTrustStore trust;private final CatalogPartWriter writer;private final NetworkProbe network;private final Factory factory;
     private final CatalogVerifiedResolver resolver;private final CatalogTrustStore.Ready semantic;private final SpaceProbe space;private final Set<String> verified=new HashSet<>(),resetOnce=new HashSet<>(),prepared=new HashSet<>();
     private volatile CatalogReceipt current,consent;private CatalogReceipt rejected;private volatile boolean paused,refreshRequested=true,metadataConsent;
+    private boolean explicitAll;
     private Transport transport;private int position;private boolean scanned;
     private volatile State state=State.MANIFEST;private volatile long totalBytes,verifiedBytes;
     private long readableGeneration;
@@ -28,10 +29,19 @@ final class CatalogDownloadController implements AutoCloseable {
         this.trust=trust;this.writer=writer;this.network=network;this.factory=factory;
         resolver=new CatalogVerifiedResolver(writer::readable);this.semantic=Objects.requireNonNull(semantic);this.space=Objects.requireNonNull(space);
     }
+    /** Pilot explicitly requests metadata then the exact payload on any network. */
+    synchronized void requireExplicitConsent(){if(current!=null||transport!=null)throw new IllegalStateException("controller already started");explicitAll=true;}
+    synchronized CatalogReceipt currentReceipt(){return current;}
     State state(){return state;}long totalBytes(){return totalBytes;}long verifiedBytes(){return verifiedBytes;}
     // Call on serial worker, then post immutable snapshot to UI.
     synchronized CatalogProgress progress(){return new CatalogProgress(state,current==null?0:current.generation,readableGeneration,verifiedBytes,totalBytes);}
     void allowMeteredCurrent(){consent=current;}
+    // H3B explicit consent is accepted only for the same verified receipt that
+    // is currently visible in this controller, never for a future generation.
+    synchronized boolean allowMeteredExact(CatalogReceipt receipt){
+        if(receipt==null||current==null||!current.same(receipt))return false;
+        consent=current;return true;
+    }
     void allowMeteredMetadata(){metadataConsent=true;}
     // Cancel closes on the serial worker after its bounded native operation. UI must not wait here.
     void pause(){paused=true;}
@@ -48,8 +58,8 @@ final class CatalogDownloadController implements AutoCloseable {
         }
     }
     private boolean allowed(Network n,boolean metadata){
-        if(n==Network.UNMETERED)return true;
-        if(n!=Network.METERED)return false;
+        if(n==Network.UNMETERED&&!explicitAll)return true;
+        if(n!=Network.METERED&&n!=Network.UNMETERED)return false;
         return metadata?metadataConsent||current!=null&&current.same(consent):current!=null&&current.same(consent);
     }
     synchronized State step(){
@@ -92,6 +102,8 @@ final class CatalogDownloadController implements AutoCloseable {
             if(n==Network.OFFLINE){disconnect();return state=State.OFFLINE;}
             if(transport==null){
                 if(!allowed(n,true))return state=State.WAIT_NETWORK_CONSENT;
+                // Metadata permission is one attempt, even when factory/open fails.
+                metadataConsent=false;
                 transport=factory.open();CatalogTrustStore.Envelope env=transport.manifest();
                 // Recheck after network operation before allowing any payload. A new generation revokes earlier consent.
                 CatalogTrustStore.View next=trust.adopt(env);adopt(next);

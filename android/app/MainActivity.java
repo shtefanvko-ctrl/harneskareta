@@ -213,6 +213,14 @@ public final class MainActivity extends Activity {
         forget.setText("Отключить автоподключение");
         forget.setOnClickListener(view -> clearTrust());
         diagnostics.addView(forget);
+        Button catalogRoute = new Button(this);
+        catalogRoute.setText("Разрешить загрузку справочников (пилот)");
+        catalogRoute.setOnClickListener(view -> {
+            if (!busy && localId != null && trustedId != null)
+                startActivity(new Intent(this, CatalogRouteActivity.class));
+            else Toast.makeText(this, "Сначала завершите сопряжение с Linux", Toast.LENGTH_SHORT).show();
+        });
+        diagnostics.addView(catalogRoute);
         add(diagnostics, hermesAction("route", "Учебный пример на телефоне", false,
             () -> startActivity(new Intent(this, OrderLabActivity.class))), 8);
         renderLabReceipt(diagnostics);
@@ -1182,25 +1190,66 @@ public final class MainActivity extends Activity {
         connection("Подтверди телефон на Linux", INK, "Сверь ID на двух экранах и введи на Linux yes.");
         final String dir = stateDirectory();
         WORKER.execute(() -> {
-            final boolean accepted = nativePair(dir, invite.peer, invite.route, invite.token);
-            runOnUiThread(() -> {
-                if (isDestroyed() || isFinishing()) return;
-                busy = false;
-                controls();
-                if (ticket != generation) {
-                    schedule(0);
-                    return;
-                }
-                if (!accepted) {
-                    connection("Сопряжение не завершено", WARNING, "Запусти новое приглашение на Linux и повтори.");
-                    schedule(2000);
-                    return;
-                }
-                peer.setText(invite.peer);
-                address.setText(invite.route);
-                saveTrust();
-            });
+            CatalogPairMutation mutation = null;
+            boolean accepted = false;
+            try {
+                // Retire the old catalog pin before native pairing; the lease
+                // spans the actual native call and current UI trust commit.
+                mutation = CatalogAndroidPairMutation.begin(getApplicationContext());
+                accepted = nativePair(dir, invite.peer, invite.route, invite.token);
+            } catch (java.io.IOException | RuntimeException | LinkageError unavailable) {
+                // No new catalog trust is established by a failed operation.
+            }
+            final CatalogPairMutation held = mutation;
+            final boolean paired = accepted;
+            if (!handler.post(() -> finishPair(invite, ticket, held, paired))) {
+                closePairMutation(held);
+            }
         });
+    }
+
+    private static boolean closePairMutation(CatalogPairMutation mutation) {
+        if (mutation == null) return true;
+        try { mutation.close(); return true; }
+        catch (java.io.IOException | RuntimeException unavailable) { return false; }
+    }
+
+    private void finishPair(QrInvite invite, long ticket, CatalogPairMutation mutation, boolean accepted) {
+        final boolean current = visible && !isDestroyed() && !isFinishing() && ticket == generation;
+        final boolean[] saved = {false};
+        boolean confirmed = false;
+        boolean retired;
+        try {
+            if (current && mutation != null && accepted) {
+                try {
+                    confirmed = mutation.finishPair(true, true, invite.peer, invite.route, () -> {
+                        saved[0] = commitTrustValues(invite.peer, invite.route);
+                        return saved[0];
+                    });
+                } catch (java.io.IOException | RuntimeException unavailable) {
+                    // Ordinary trust may have committed; catalog pin is not confirmed.
+                }
+            }
+        } finally {
+            // Always release even on unexpected failure, without suppressing it.
+            retired = closePairMutation(mutation);
+        }
+        if (isDestroyed() || isFinishing()) return;
+        busy = false;
+        controls();
+        if (!current) { schedule(0); return; }
+        if (saved[0]) {
+            peer.setText(invite.peer);
+            address.setText(invite.route);
+            applySavedTrust(invite.peer, invite.route);
+            if (!confirmed || !retired)
+                autoStatus.setText("Узел сохранён. Разрешение справочников не подтверждено; повторите сопряжение после закрытия сеанса.");
+        } else {
+            connection("Сопряжение не завершено", WARNING,
+                mutation == null ? "Закройте сеанс справочников и повторите."
+                                 : "Запустите новое приглашение Linux и повторите.");
+            schedule(2000);
+        }
     }
 
     private static Set<String> append(Set<String> sites, String domain) {
@@ -1300,11 +1349,24 @@ public final class MainActivity extends Activity {
             autoStatus.setText("Проверь ID другого узла и его частный IPv4:порт.");
             return;
         }
-        if (!trustPrefs().edit().putString("peer", id).putString("route", route)
-                .putString("local", localId).commit()) {
-            autoStatus.setText("Не удалось сохранить узел.");
-            return;
+        boolean saved = false;
+        boolean retired = true;
+        try (CatalogPairMutation mutation = CatalogAndroidPairMutation.begin(getApplicationContext())) {
+            saved = mutation.finishManual(() -> commitTrustValues(id, route));
+        } catch (java.io.IOException | RuntimeException unavailable) {
+            retired = false;
         }
+        if (saved) applySavedTrust(id, route);
+        if (!retired) autoStatus.setText("Закрытие допуска справочников не подтверждено. Закройте сеанс и повторите.");
+        else if (!saved) autoStatus.setText("Не удалось сохранить узел.");
+    }
+
+    private boolean commitTrustValues(String id, String route) {
+        return trustPrefs().edit().putString("peer", id).putString("route", route)
+            .putString("local", localId).commit();
+    }
+
+    private void applySavedTrust(String id, String route) {
         trustedId = id;
         trustedRoute = route;
         generation++;
@@ -1316,8 +1378,15 @@ public final class MainActivity extends Activity {
     }
 
     private void clearTrust() {
-        if (!trustPrefs().edit().clear().commit()) {
-            autoStatus.setText("Не удалось удалить узел. Закрой приложение, чтобы остановить попытки.");
+        boolean cleared = false;
+        boolean retired = true;
+        try (CatalogPairMutation mutation = CatalogAndroidPairMutation.begin(getApplicationContext())) {
+            cleared = mutation.finishManual(() -> trustPrefs().edit().clear().commit());
+        } catch (java.io.IOException | RuntimeException unavailable) {
+            retired = false;
+        }
+        if (!cleared) {
+            autoStatus.setText("Отключение не подтверждено. Закройте сеанс справочников и повторите.");
             return;
         }
         generation++;
@@ -1326,6 +1395,7 @@ public final class MainActivity extends Activity {
         trustedRoute = null;
         retry.reset();
         connection("Нет подключённого узла", INK, "Автоподключение выключено.");
+        if (!retired) autoStatus.setText("Узел удалён. Закрытие допуска справочников не подтверждено.");
         refreshLabReceipt();
         controls();
     }

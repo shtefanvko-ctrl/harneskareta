@@ -38,7 +38,10 @@ final class CatalogRecoveryAdversarialTest {
   };
   CatalogDownloadController ctl=new CatalogDownloadController(trust,w,()->CatalogDownloadController.Network.UNMETERED,f,r->true);
   // First read-only scan fails on an already durable file. Same manifest must rescan it.
-  failSyncId[0]=seed.spec.id;check(ctl.step()==CatalogDownloadController.State.RETRY&&faultSeen[0],"scan fault not caught");
+  failSyncId[0]=seed.spec.id;
+  // Essential seed is scanned first; the OBD evidence fault must still be caught.
+  for(int i=0;i<CatalogDatasetSpec.priority().size()&&!faultSeen[0];i++)ctl.step();
+  check(ctl.state()==CatalogDownloadController.State.RETRY&&faultSeen[0],"scan fault not caught");
   faultSeen[0]=false;
   // Fail exactly after a subsequent new file's marker was published.
   failSyncId[0]="obdex-license-data";failAfterMarker[0]=true;
