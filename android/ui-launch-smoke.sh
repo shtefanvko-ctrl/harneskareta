@@ -130,6 +130,23 @@ PY
 }
 ui_dump
 if tap_label 'Не сейчас';then ui_dump;fi
+# Clean install, no trusted pin and both Wi-Fi/mobile deliberately disabled.
+# Verify the guide is visible and offers setup, not automatic payload transfer.
+for attempt in 1 2 3;do
+  if grep -Fq 'Подключить Linux по QR' "$smoke/ui.xml";then break;fi
+  dimensions="$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')"
+  width="${dimensions%x*}";height="${dimensions#*x}"
+  "$adb" shell input swipe "$((width/2))" "$((height*8/10))" "$((width/2))" "$((height*4/10))" 400
+  ui_dump
+done
+grep -Fq 'Подключить Linux по QR' "$smoke/ui.xml"
+grep -Fq 'Никакие базы ещё не загружаются.' "$smoke/ui.xml"
+"$adb" shell dumpsys activity activities > "$smoke/setup-guide-activity.txt"
+grep -E 'topResumedActivity|mResumedActivity' "$smoke/setup-guide-activity.txt" | grep -F 'org.microcore.genesis.lab/.MainActivity'
+"$adb" logcat -d -s AndroidRuntime:E > "$smoke/runtime.txt"
+if grep -q 'Process: org.microcore.genesis.lab' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
+if "$adb" shell pidof org.microcore.genesis.lab:catalog;then echo "Unexpected catalog worker before consent";exit 1;fi
+echo 'First-run catalog guide unpaired/offline PASS; no consent or payload transfer initiated.'
 tap_label 'Мой аккаунт'
 ui_dump
 tap_label 'Активировать аккаунт'

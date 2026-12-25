@@ -27,11 +27,11 @@ final class CatalogPilotWorkerTest{
  }
  public static void main(String[] args)throws Exception{
   Session s=new Session();CatalogPilotWorker w=new CatalogPilotWorker(route->{check(ROUTE.peerSocket.equals(route));return s;});
-  refused(w::step);CatalogPilotWorker.Choice first=w.prepare(ROUTE.peerSocket);check(first.generation==0&&first.total==0&&!first.manifestVerified&&s.steps==0);
+  refused(w::step);CatalogPilotWorker.Choice first=w.prepare(ROUTE.peerSocket);check(first.generation==0&&first.total==0&&first.starterBytes==0&&!first.manifestVerified&&s.steps==0);
   // Worker may not fetch metadata on metered route absent explicit grant.
   refused(w::step);refused(()->w.consent(first.ticket,false));
   CatalogPilotWorker.Choice meta=w.display();w.consent(meta.ticket,false);refused(()->w.consent(meta.ticket,false));
-  check(w.step().generation==1);CatalogPilotWorker.Choice data=w.display();check(data.generation==1&&data.total>0&&data.manifestVerified);
+  check(w.step().generation==1);CatalogPilotWorker.Choice data=w.display();check(data.generation==1&&data.total>0&&data.starterBytes>0&&data.starterBytes<data.total&&data.manifestVerified);
   refused(w::step);final long stale=data.ticket;refused(()->w.consent(stale,true));data=w.display();w.consent(data.ticket,true);check(w.step().generation==1);
   // A durable cached receipt alone, or a changed receipt after previous metadata,
   // never grants payload without freshly verified exact manifest in this ceremony.

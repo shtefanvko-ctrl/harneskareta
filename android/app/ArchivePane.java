@@ -235,7 +235,8 @@ final class ArchivePane {
         add(content,action("Подключить справочники к Linux",()->{
             if(closed)return;
             if(android.os.Build.VERSION.SDK_INT<31){Toast.makeText(host,"Пилот загрузки доступен с Android 12.",Toast.LENGTH_LONG).show();return;}
-            host.startActivity(new android.content.Intent(host,CatalogRouteActivity.class));
+            if(host instanceof MainActivity)((MainActivity)host).openCatalogSetup();
+            else Toast.makeText(host,"Откройте настройку справочников на главной.",Toast.LENGTH_LONG).show();
         }),7);
     }
     private String icon(String k){return ArchiveCatalog.SERVICES.equals(k)||ArchiveCatalog.WORKSHOPS.equals(k)?"tools":ArchiveCatalog.STORES.equals(k)?"shop":ArchiveCatalog.OEM.equals(k)?"search":"car";}

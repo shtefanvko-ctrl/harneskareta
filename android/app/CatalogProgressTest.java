@@ -11,6 +11,10 @@ final class CatalogProgressTest{
   check(done.ready&&!done.hasPrevious);
   check(!new CatalogProgress(CatalogDownloadController.State.COMPLETE,2,1,100,100).ready);
   check(!new CatalogProgress(CatalogDownloadController.State.MANIFEST,0,0,0,0).ready);
+  CatalogProgress counted=new CatalogProgress(CatalogDownloadController.State.DOWNLOADING,2,1,25,100,20,80,55,20);
+  check(counted.reusedVerifiedBytes==20&&counted.requestedPayloadBytes==80&&counted.receivedPayloadBytes==55&&counted.grantRemainingBytes==20&&counted.remainingBytes==75);
+  try{new CatalogProgress(CatalogDownloadController.State.DOWNLOADING,2,1,25,100,26,80,55,20);throw new AssertionError();}catch(IllegalArgumentException expected){}
+  try{new CatalogProgress(CatalogDownloadController.State.DOWNLOADING,2,1,25,100,20,55,80,20);throw new AssertionError();}catch(IllegalArgumentException expected){}
   System.out.println("Progress: 100% verified != ready, exact old generation, conservative space estimate PASS");
  }
 }
