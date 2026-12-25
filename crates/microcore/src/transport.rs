@@ -85,6 +85,13 @@ impl ProbeNode {
             .transport_config(transport)
             .secret_key(identity.transport_key())
             .alpns(vec![protocol.to_vec()]);
+        if catalog && literal_routes_only {
+            // Catalog LAN service must not initiate gateway port mapping or optional
+            // external connectivity probes. Other ALPNs retain existing behaviour.
+            builder = builder
+                .portmapper_config(iroh::endpoint::PortmapperConfig::Disabled)
+                .net_report_config(iroh::endpoint::NetReportConfig::minimal());
+        }
         if literal_routes_only {
             // No hostname lookup or public fallback for literal IP-only routes.
             // Android does not need a JVM context to read DNS in this mode.
