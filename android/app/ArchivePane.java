@@ -23,7 +23,11 @@ final class ArchivePane {
     private String kind,query="",selected,categoryId="";
     private int limit=ArchiveCatalog.PAGE;
     private boolean closed,loading=true,directory,directoryParent,contextReturn,unified,unifiedReturn;
-    private String issue="";
+    private String seedIssue="",geoIssue="",seedSource="",geoSource="",seedKey="",geoKey="",geoAttribution="";
+    private static boolean geoKind(String k){return ArchiveCatalog.STORES.equals(k)||ArchiveCatalog.WORKSHOPS.equals(k);}
+    private String issue(String k){return geoKind(k)?geoIssue:seedIssue;}
+    private String source(String k){return geoKind(k)?geoSource:seedSource;}
+    private String key(String k){return geoKind(k)?geoKey:seedKey;}
     private ArchiveCatalog catalog=ArchiveCatalog.empty();
     private LinearLayout root,content,filters;
     private FrameLayout frame;
@@ -48,7 +52,7 @@ final class ArchivePane {
     View view(){return frame;}
     void close(){closed=true;if(dtcPane!=null)dtcPane.close();if(barcodePane!=null)barcodePane.close();if(referenceSection!=null)referenceSection.cancel();if(historyPane!=null)historyPane.close();if(tsbPane!=null)tsbPane.close();if(rawPane!=null)rawPane.close();if(nationalPane!=null)nationalPane.close();if(pricePane!=null)pricePane.close();if(productPane!=null)productPane.close();if(knowledgePane!=null)knowledgePane.close();if(recallPane!=null)recallPane.close();if(epaPane!=null)epaPane.close();}
     boolean back(){if(dtcPane!=null){String last=dtcPane.save().getString("query");dtcPane.close();dtcPane=null;restoreSearch(last);returnRoot();return true;}if(barcodePane!=null){String last=barcodePane.save().getString("query");barcodePane.close();barcodePane=null;restoreSearch(last);returnRoot();return true;}if(historyPane!=null){String last=historyPane.save().getString("query");historyPane.close();historyPane=null;restoreSearch(last);returnRoot();return true;}if(tsbPane!=null){if(tsbPane.back())return true;String last=tsbPane.save().getString("query");tsbPane.close();tsbPane=null;restoreSearch(last);returnRoot();return true;}if(epaPane!=null){String last=epaPane.save().getString("query");epaPane.close();epaPane=null;restoreSearch(last);returnRoot();return true;}if(recallPane!=null){String last=recallPane.save().getString("query");recallPane.close();recallPane=null;restoreSearch(last);returnRoot();return true;}if(knowledgePane!=null){String last=knowledgePane.save().getString("query");knowledgePane.close();knowledgePane=null;restoreSearch(last);returnRoot();return true;}if(productPane!=null){String last=productPane.save().getString("query");productPane.close();productPane=null;restoreSearch(last);returnRoot();return true;}if(pricePane!=null){String last=pricePane.save().getString("query");pricePane.close();pricePane=null;restoreSearch(last);returnRoot();return true;}if(nationalPane!=null){String last=nationalPane.save().getString("query");nationalPane.close();nationalPane=null;restoreSearch(last);returnRoot();return true;}if(rawPane!=null){String last=rawPane.save().getString("query");rawPane.close();rawPane=null;restoreSearch(last);returnRoot();return true;}if(selected!=null){selected=null;render();return true;}if(!directory&&directoryParent){showSources();return true;}if(unifiedReturn){unifiedReturn=false;unified=true;directory=false;directoryParent=false;selected=null;categoryId="";render();return true;}return false;}
-    Bundle saveState(){Bundle b=new Bundle();b.putBoolean("directory",directory);b.putBoolean("unified",unified);b.putBoolean("unified_return",unifiedReturn);b.putBoolean("directory_parent",directoryParent);b.putBoolean("context_return",contextReturn);b.putString("category_id",categoryId);b.putString("kind",kind);b.putString("query",query);b.putString("selected",selected);b.putInt("limit",limit);b.putInt("scroll",scroll==null?0:scroll.getScrollY());if(rawPane!=null)b.putBundle("raw",rawPane.save());if(nationalPane!=null)b.putBundle("national",nationalPane.save());if(pricePane!=null)b.putBundle("prices",pricePane.save());if(productPane!=null)b.putBundle("products",productPane.save());if(knowledgePane!=null)b.putBundle("knowledge",knowledgePane.save());if(recallPane!=null)b.putBundle("recall",recallPane.save());if(epaPane!=null)b.putBundle("epa",epaPane.save());if(tsbPane!=null)b.putBundle("tsb",tsbPane.save());if(historyPane!=null)b.putBundle("historical_fuel",historyPane.save());if(barcodePane!=null)b.putBundle("packed_barcode",barcodePane.save());if(dtcPane!=null)b.putBundle("dtc_reference",dtcPane.save());return b;}
+    Bundle saveState(){Bundle b=new Bundle();b.putBoolean("directory",directory);b.putBoolean("unified",unified);b.putBoolean("unified_return",unifiedReturn);b.putBoolean("directory_parent",directoryParent);b.putBoolean("context_return",contextReturn);b.putString("category_id",categoryId);b.putString("kind",kind);b.putString("query",query);b.putString("selected",selected);b.putString("archive_binding",key(kind));b.putInt("limit",limit);b.putInt("scroll",scroll==null?0:scroll.getScrollY());if(rawPane!=null)b.putBundle("raw",rawPane.save());if(nationalPane!=null)b.putBundle("national",nationalPane.save());if(pricePane!=null)b.putBundle("prices",pricePane.save());if(productPane!=null)b.putBundle("products",productPane.save());if(knowledgePane!=null)b.putBundle("knowledge",knowledgePane.save());if(recallPane!=null)b.putBundle("recall",recallPane.save());if(epaPane!=null)b.putBundle("epa",epaPane.save());if(tsbPane!=null)b.putBundle("tsb",tsbPane.save());if(historyPane!=null)b.putBundle("historical_fuel",historyPane.save());if(barcodePane!=null)b.putBundle("packed_barcode",barcodePane.save());if(dtcPane!=null)b.putBundle("dtc_reference",dtcPane.save());return b;}
     View create(){
         if(restored!=null){directory=restored.getBoolean("directory");unified=restored.getBoolean("unified");unifiedReturn=restored.getBoolean("unified_return");directoryParent=restored.getBoolean("directory_parent");contextReturn=restored.getBoolean("context_return");categoryId=restored.getString("category_id","");String k=restored.getString("kind");if(valid(k))kind=k;query=CatalogSnapshot.query(restored.getString("query"));selected=restored.getString("selected");limit=Math.max(ArchiveCatalog.PAGE,Math.min(2000,restored.getInt("limit",ArchiveCatalog.PAGE)));}
         frame=new FrameLayout(host);root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,7);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
@@ -68,18 +72,25 @@ final class ArchivePane {
             public void afterTextChanged(Editable e){}
         });
         render();if(restored!=null&&restored.getBundle("raw")!=null)showRaw(restored.getBundle("raw"));else if(restored!=null&&restored.getBundle("national")!=null)showNational(restored.getBundle("national"));else if(restored!=null&&restored.getBundle("prices")!=null)showPrices(restored.getBundle("prices"));else if(restored!=null&&restored.getBundle("products")!=null)showProducts(restored.getBundle("products"));else if(restored!=null&&restored.getBundle("knowledge")!=null)showKnowledge(restored.getBundle("knowledge"));else if(restored!=null&&restored.getBundle("recall")!=null)showRecalls(restored.getBundle("recall"));else if(restored!=null&&restored.getBundle("epa")!=null)showEpa(restored.getBundle("epa"));else if(restored!=null&&restored.getBundle("tsb")!=null)showTsb(restored.getBundle("tsb"));else if(restored!=null&&restored.getBundle("historical_fuel")!=null)showHistorical(restored.getBundle("historical_fuel"));else if(restored!=null&&restored.getBundle("packed_barcode")!=null)showBarcode(restored.getBundle("packed_barcode"));else if(restored!=null&&restored.getBundle("dtc_reference")!=null)showDtc(restored.getBundle("dtc_reference"));IO.execute(()->{
-            ArchiveCatalog result=ArchiveCatalog.empty();String error="";
-            try{String base=asset("kareta-offline-seed.json"),geo=asset("osk-open-places.json");
-                result=ArchiveCatalog.parse(base,geo);if(base==null&&geo==null)error="Архивный пакет не установлен.";
-            }catch(Exception e){error="Не удалось прочитать проверенный архив.";}
-            ArchiveCatalog data=result;String message=error;
-            host.runOnUiThread(()->{if(closed||host.isDestroyed())return;catalog=data;issue=message;loading=false;render();if(restored!=null)scroll.post(()->scroll.scrollTo(0,restored.getInt("scroll")));});
+            CatalogReaderBridge bridge=new CatalogReaderBridge(host);
+            ArchiveCatalog seed=ArchiveCatalog.empty(),geo=ArchiveCatalog.empty();String se="",ge="",ss="",gs="",sk="",gk="",at="";
+            try{CatalogSeedReader.Read data=CatalogSeedReader.read(bridge);seed=ArchiveCatalog.parse(data.raw,null);ss=data.source;sk=data.key;}
+            catch(Exception e){se="Начальный архив недоступен; результат неизвестен.";}
+            try{
+                CatalogReadSelection.Selected chosen=bridge.select(CatalogGeoFamily.ID);if(!chosen.includes(CatalogGeoFamily.ID))throw new IOException("geo unavailable");
+                String attribution=CatalogGeoFamily.verifyAttribution(bridge,chosen);
+                byte[] bytes=CatalogGeoFamily.companion(bridge,chosen,"osk-open-places");
+                String raw=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+                CatalogCompanionSpec.places(raw);
+                ArchiveCatalog checked=ArchiveCatalog.parse(null,raw);bridge.requireStillSelected(chosen,CatalogGeoFamily.ID);
+                geo=checked;gs=CatalogReaderSource.label(chosen,"OSM · публичные точки Усть-Каменогорска");gk=CatalogReaderSource.key(chosen,CatalogGeoFamily.ARCHIVE_SHA);at=attribution;
+            }catch(Exception e){ge="Локальный геоархив недоступен; результат неизвестен.";}
+            List<ArchiveCatalog.Item> rows=new ArrayList<>(seed.items);rows.addAll(geo.items);ArchiveCatalog data=new ArchiveCatalog(rows);
+            String seedError=se,geoError=ge,seedLabel=ss,geoLabel=gs,seedBinding=sk,geoBinding=gk,license=at;
+            host.runOnUiThread(()->{if(closed||host.isDestroyed())return;catalog=data;seedIssue=seedError;geoIssue=geoError;seedSource=seedLabel;geoSource=geoLabel;seedKey=seedBinding;geoKey=geoBinding;geoAttribution=license;
+                if(restored!=null&&!key(kind).equals(restored.getString("archive_binding",""))){selected=null;categoryId="";}
+                loading=false;render();if(restored!=null)scroll.post(()->scroll.scrollTo(0,restored.getInt("scroll")));});
         });return frame;
-    }
-    private String asset(String name)throws IOException{
-        try(InputStream in=host.getAssets().open(name);ByteArrayOutputStream out=new ByteArrayOutputStream()){
-            byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){if(out.size()+n>4*1024*1024)throw new IOException("Archive too large");out.write(b,0,n);}return new String(out.toByteArray(),StandardCharsets.UTF_8);
-        }catch(FileNotFoundException missing){return null;}
     }
     private void render(){
         if(closed||content==null)return;
@@ -88,7 +99,7 @@ final class ArchivePane {
         input.setVisibility(directory?View.GONE:View.VISIBLE);
         filters.setVisibility(directory?View.GONE:View.VISIBLE);
         boolean group=!directory&&!unified&&(ArchiveCatalog.SERVICES.equals(kind)||ArchiveCatalog.PRODUCTS.equals(kind));
-        categoryButton.setVisibility(group?View.VISIBLE:View.GONE);categoryButton.setEnabled(!loading&&issue.isEmpty());moreReference.setVisibility(group?View.VISIBLE:View.GONE);
+        categoryButton.setVisibility(group?View.VISIBLE:View.GONE);categoryButton.setEnabled(!loading&&issue(kind).isEmpty());moreReference.setVisibility(group?View.VISIBLE:View.GONE);
         if(group){
             String caption="Все категории";for(ArchiveCatalog.Category c:catalog.categories(kind))if(c.id.equals(categoryId))caption=c.title;
             categoryButton.setText("Категория: "+caption+"  ▾");
@@ -101,11 +112,11 @@ final class ArchivePane {
         TextView selector=label(host,"Все каталоги  ›  "+LABELS[Math.max(0,chosen)],14,INK,true);
         pad(selector,12,9);selector.setMinHeight(dp(host,44));selector.setGravity(Gravity.CENTER_VERTICAL);surface(selector,PAPER,18,BORDER,true);selector.setFocusable(true);selector.setOnClickListener(v->showSources());filters.addView(selector,new LinearLayout.LayoutParams(-1,-2));
         content.removeAllViews();if(loading){state.setText("Читаю локальные справочники…");return;}
-        if(!issue.isEmpty()){state.setText(issue);return;}
+        if(!issue(kind).isEmpty()){state.setText(issue(kind));addConnectAction();return;}
         ArchiveCatalog.Item item=catalog.find(kind,selected);
-        if(item!=null){state.setText("Справочная карточка · не заявка и не оферта");detail(item);return;}
+        if(item!=null){state.setText("Справочная карточка · не заявка и не оферта\n"+source(kind));detail(item);return;}
         selected=null;List<ArchiveCatalog.Item> shown=catalog.filtered(kind,query,categoryId);
-        state.setText(shown.size()+" записей в выбранном источнике · "+((ArchiveCatalog.STORES.equals(kind)||ArchiveCatalog.WORKSHOPS.equals(kind))?"© OpenStreetMap, ODbL · справочные точки":"архивные данные, не текущие предложения"));
+        state.setText(shown.size()+" записей · "+source(kind));
         for(int i=0;i<Math.min(limit,shown.size());i++){ArchiveCatalog.Item x=shown.get(i);LinearLayout row=new LinearLayout(host);row.setGravity(Gravity.CENTER_VERTICAL);pad(row,10,9);surface(row,PAPER,16,BORDER,true);
             LinearLayout badge=new LinearLayout(host);badge.setGravity(Gravity.CENTER);surface(badge,TINT,13,0,false);
             badge.addView(new HomeStyle.Icon(host,icon(kind),BRAND),new LinearLayout.LayoutParams(dp(host,24),dp(host,24)));
@@ -122,17 +133,17 @@ final class ArchivePane {
         if(online!=null)filters.addView(action("Живой каталог",()->online.accept(query)),new LinearLayout.LayoutParams(-2,-2));
         content.removeAllViews();
         if(loading){state.setText("Читаю локальные справочники…");return;}
-        if(!issue.isEmpty()){state.setText(issue);return;}
-        state.setText("Поиск по локальному архиву и расширенным справочникам. Не текущие предложения.");
-        if(query.isEmpty()){add(content,label(host,"Введите название услуги, товара, мастерской или номер детали.",15,INK,false),8);add(content,action("Найти по штрихкоду · 4 878 071 код",()->{contextReturn=true;showBarcode(new Bundle());}),5);return;}
+        state.setText("Поиск по локальному архиву и расширенным справочникам. Не текущие предложения."+(seedIssue.isEmpty()?"":"\n"+seedIssue)+(geoIssue.isEmpty()?"":"\n"+geoIssue));
+        if(!seedIssue.isEmpty()||!geoIssue.isEmpty())addConnectAction();
+        if(query.isEmpty()){add(content,label(host,"Введите название услуги, товара, мастерской или номер детали.",15,INK,false),8);add(content,action("Найти по штрихкоду",()->{contextReturn=true;showBarcode(new Bundle());}),5);return;}
         if(DtcReferenceQuery.exact(query))add(content,action("Расшифровать код OBD-II",()->{contextReturn=true;showDtc(queryBundle());}),6);
         if(PackedBarcode.validCode(query)&&query.length()>=6)add(content,action("Точный поиск по штрихкоду",()->{contextReturn=true;showBarcode(queryBundle());}),6);
         List<UnifiedCatalogSearch.Group> matches=UnifiedCatalogSearch.find(catalog,query);
-        if(matches.isEmpty())add(content,label(host,"В локальном архиве нет точных совпадений.",14,MUTED,false),8);
+        if(matches.isEmpty())add(content,label(host,seedIssue.isEmpty()&&geoIssue.isEmpty()?"В проверенном локальном архиве нет точных совпадений.":"Полный результат локального архива неизвестен.",14,MUTED,false),8);
         String selectedCity=host.getPreferences(Activity.MODE_PRIVATE).getString("city_choice","");
         for(UnifiedCatalogSearch.Group group:matches){
             if(!selectedCity.isEmpty()&&(ArchiveCatalog.STORES.equals(group.kind)||ArchiveCatalog.WORKSHOPS.equals(group.kind)))continue;
-            TextView heading=label(host,group.title+" · "+group.total,16,INK,true);heading.setAccessibilityHeading(true);add(content,heading,6);
+            TextView heading=label(host,group.title+" · "+group.total+"\n"+source(group.kind),16,INK,true);heading.setAccessibilityHeading(true);add(content,heading,6);
             for(ArchiveCatalog.Item item:group.preview){
                 LinearLayout row=new LinearLayout(host);row.setOrientation(LinearLayout.VERTICAL);pad(row,12,9);surface(row,PAPER,16,BORDER,true);row.setMinimumHeight(dp(host,48));
                 add(row,label(host,item.title,15,INK,true),0);
@@ -166,7 +177,8 @@ final class ArchivePane {
     }
     private void renderDirectory(){
         content.removeAllViews();
-        state.setText(CatalogDirectory.COUNT+" офлайн-каталогов · открываются без сервера");
+        state.setText(CatalogDirectory.COUNT+" разделов · данные доступны после проверки или загрузки");
+        if(!loading&&(!seedIssue.isEmpty()||!geoIssue.isEmpty()))addConnectAction();
         for(int group=0;group<CatalogDirectory.GROUPS.length;group++){
             TextView heading=label(host,CatalogDirectory.GROUPS[group],16,INK,true);
             heading.setAccessibilityHeading(true);add(content,heading,6);
@@ -177,7 +189,7 @@ final class ArchivePane {
             LinearLayout copy=new LinearLayout(host);copy.setOrientation(LinearLayout.VERTICAL);pad(copy,10,0);
             TextView title=label(host,CatalogDirectory.TITLES[i],15,INK,true);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);add(copy,title,0);
             String base=CatalogDirectory.basic(i);String summary=CatalogDirectory.DETAILS[i];
-            if(base!=null&&!loading&&issue.isEmpty())summary=catalog.filtered(base,"").size()+" записей · "+summary;
+            if(base!=null&&!loading)summary=issue(base).isEmpty()?catalog.filtered(base,"").size()+" записей · "+summary:"Источник недоступен · "+summary;
             TextView sub=label(host,summary,12,MUTED,false);sub.setMaxLines(2);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);add(copy,sub,3);
             row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));row.addView(label(host,"›",20,ACCENT,true),new LinearLayout.LayoutParams(dp(host,22),-2));
             row.setMinimumHeight(dp(host,58));row.setFocusable(true);row.setContentDescription(CatalogDirectory.TITLES[i]);row.setOnClickListener(v->selectDirectory(route));add(content,row,6);
@@ -218,6 +230,14 @@ final class ArchivePane {
         rawPane=new RawVehiclePane(host,state,()->back());
         frame.removeAllViews();frame.addView(rawPane.create(),new FrameLayout.LayoutParams(-1,-1));
     }
+    private void addConnectAction(){
+        add(content,label(host,"Для загрузки нужен сопряжённый доверенный узел Linux. Список и объём данных подтверждаются отдельно.",12,MUTED,false),5);
+        add(content,action("Подключить справочники к Linux",()->{
+            if(closed)return;
+            if(android.os.Build.VERSION.SDK_INT<31){Toast.makeText(host,"Пилот загрузки доступен с Android 12.",Toast.LENGTH_LONG).show();return;}
+            host.startActivity(new android.content.Intent(host,CatalogRouteActivity.class));
+        }),7);
+    }
     private String icon(String k){return ArchiveCatalog.SERVICES.equals(k)||ArchiveCatalog.WORKSHOPS.equals(k)?"tools":ArchiveCatalog.STORES.equals(k)?"shop":ArchiveCatalog.OEM.equals(k)?"search":"car";}
     private TextView action(String text,Runnable run){TextView t=label(host,text,14,ACCENT,true);pad(t,12,12);t.setGravity(Gravity.CENTER);t.setMinHeight(dp(host,48));surface(t,TINT,16,0,true);t.setFocusable(true);t.setOnClickListener(v->run.run());return t;}
     private void detail(ArchiveCatalog.Item x){
@@ -232,13 +252,9 @@ final class ArchivePane {
                 if(clipboard!=null)clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Координаты",coords));
             }),8);
             double[] xy=CityProjection.normalized(x.lat,x.lon);
-            if(xy!=null){View map=new View(host){
-                final Bitmap image=CityMapPane.bitmap(host);
-                final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
-                @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);canvas.drawBitmap(image,null,new RectF(0,0,getWidth(),getHeight()),paint);
-                    float px=(float)(xy[0]*getWidth()),py=(float)(xy[1]*getHeight());paint.setColor(PAPER);canvas.drawCircle(px,py,dp(host,9),paint);paint.setColor(BRAND);canvas.drawCircle(px,py,dp(host,6),paint);}
-            };map.setContentDescription("Отмеченное место на карте");card.addView(map,new LinearLayout.LayoutParams(-1,dp(host,170)));
-            add(card,label(host,"© OpenStreetMap contributors · ODbL",11,MUTED,false),3);}
+            if(xy!=null&&!geoKey.isEmpty()){CatalogMapPreview map=new CatalogMapPreview(host,geoKey,xy);map.setContentDescription("Отмеченное место на проверенной карте");card.addView(map,new LinearLayout.LayoutParams(-1,dp(host,170)));
+            add(card,label(host,geoAttribution,11,MUTED,false),3);}
+            if(xy==null)add(card,label(host,geoAttribution,11,MUTED,false),3);
             add(card,label(host,"Публичная геоточка, не зарегистрированный исполнитель. Адрес и часы работы уточняются.",13,MUTED,false),6);
         }else if(ArchiveCatalog.VEHICLES.equals(kind))add(card,label(host,"Справочная марка/модель. Поколение, двигатель, VIN и применимость запчастей требуют отдельной проверки.",13,MUTED,false),8);
         else add(card,label(host,"Справочник. Цена, наличие, совместимость и доступность не подтверждены.",13,MUTED,false),8);

@@ -12,9 +12,9 @@ import java.util.function.Consumer;
 /** One foreground location request, bounded timeout, offline lookup. */
 final class CityLocation {
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
-    private final Activity host;private final Handler ui=new Handler(Looper.getMainLooper());
+    private final Activity host;private final CatalogReaderBridge bridge;private final Handler ui=new Handler(Looper.getMainLooper());
     private LocationManager manager;private LocationListener listener;private Runnable deadline;private int epoch;private boolean waiting;
-    CityLocation(Activity host){this.host=host;}
+    CityLocation(Activity host){this.host=host;bridge=new CatalogReaderBridge(host);}
     void cancel(){epoch++;waiting=false;stop();}
     private void stop(){if(deadline!=null){ui.removeCallbacks(deadline);deadline=null;}if(manager!=null&&listener!=null){try{manager.removeUpdates(listener);}catch(Exception ignored){}listener=null;}}
     private boolean usable(Location l){return l!=null&&l.hasAccuracy()&&CityBoundary.valid(l.getLatitude(),l.getLongitude(),l.getAccuracy())&&SystemClock.elapsedRealtimeNanos()-l.getElapsedRealtimeNanos()>=0&&SystemClock.elapsedRealtimeNanos()-l.getElapsedRealtimeNanos()<300000000000L;}
@@ -36,9 +36,14 @@ final class CityLocation {
     private void resolve(Location value,int ticket,Consumer<CityBoundary.Result> result){
         waiting=false;stop();double lat=value.getLatitude(),lon=value.getLongitude(),acc=value.getAccuracy();
         IO.execute(()->{CityBoundary.Result found=new CityBoundary.Result("","");
-            try(InputStream in=host.getAssets().open("kz-city-region-boundaries.json");ByteArrayOutputStream out=new ByteArrayOutputStream()){
-                byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1){if(out.size()+n>8*1024*1024)throw new IOException("boundary limit");out.write(buf,0,n);}
-                found=new CityBoundary(new String(out.toByteArray(),StandardCharsets.UTF_8)).locate(lat,lon,acc);
+            try{
+                CatalogReadSelection.Selected chosen=bridge.select(CatalogGeoFamily.ID);
+                if(chosen.source==CatalogReadSelection.Source.UNAVAILABLE)throw new IOException("geo unavailable");
+                CatalogGeoFamily.verifyAttribution(bridge,chosen);
+                byte[] boundaries=CatalogGeoFamily.companion(bridge,chosen,"kz-city-region-boundaries");
+                CityBoundary.Result candidate=new CityBoundary(StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(boundaries)).toString()).locate(lat,lon,acc);
+                bridge.requireStillSelected(chosen,CatalogGeoFamily.ID);
+                found=candidate;
             }catch(Exception ignored){}
             CityBoundary.Result finalFound=found;
             ui.post(()->{if(ticket==epoch&&!host.isFinishing()&&!host.isDestroyed())result.accept(finalFound);});

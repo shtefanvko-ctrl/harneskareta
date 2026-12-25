@@ -27,6 +27,16 @@ final class CatalogOffLookup {
         candidate.verify(family.files,stats);
         index=candidate;validatedKey=key;validatedPaths=family.files;return true;
     }
+    // Reuse the exact block decoder with a previously selected and validated
+    // family. The caller must revalidate that selection after the read.
+    static String[] readExact(Path path,String code)throws Exception{
+        if(!PackedBarcode.validCode(code)||!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("OFF shard unavailable");
+        try(SQLiteDatabase db=SQLiteDatabase.openDatabase(path.toString(),null,SQLiteDatabase.OPEN_READONLY);
+            Cursor c=db.rawQuery("SELECT first_code,last_code,records,raw_bytes,payload FROM blocks WHERE prefix=? AND first_code<=? ORDER BY first_code DESC LIMIT 1",new String[]{PackedBarcode.prefix(code),code})){
+            return c.moveToFirst()?PackedBarcode.find(code,c.getString(0),c.getString(1),c.getInt(2),c.getInt(3),c.getBlob(4)):null;
+        }
+    }
     synchronized Result find(String code){
         if(!PackedBarcode.validCode(code))return unavailable(Outcome.INVALID_CODE);
         try{
@@ -36,10 +46,7 @@ final class CatalogOffLookup {
             String[] row=null;
             if(s!=null){
                 Path path=family.files.get(s.id);
-                try(SQLiteDatabase db=SQLiteDatabase.openDatabase(path.toString(),null,SQLiteDatabase.OPEN_READONLY);
-                    Cursor c=db.rawQuery("SELECT first_code,last_code,records,raw_bytes,payload FROM blocks WHERE prefix=? AND first_code<=? ORDER BY first_code DESC LIMIT 1",new String[]{PackedBarcode.prefix(code),code})){
-                    if(c.moveToFirst())row=PackedBarcode.find(code,c.getString(0),c.getString(1),c.getInt(2),c.getInt(3),c.getBlob(4));
-                }
+                row=readExact(path,code);
             }
             return new Result(row==null?Outcome.NOT_FOUND:Outcome.FOUND,family.state,family.generation,index.total,row);
         }catch(Exception e){index=null;validatedKey="";validatedPaths=Collections.emptyMap();return unavailable(Outcome.UNAVAILABLE);}

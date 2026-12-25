@@ -164,6 +164,39 @@ grep -E 'topResumedActivity|mResumedActivity' "$smoke/returned.txt" | grep -F 'o
 if grep -q 'Process: org.microcore.genesis.lab' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
 echo 'Account activation offline UI PASS; no OTP sent, no real server verification.'
 
+# Compact client lab APK has no seed or catalog snapshot; absence must not
+# crash the normal service UI or be reported as zero records.
+if ! python3 - "$apk" <<'PYTEST'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    sys.exit(0 if "assets/kareta-offline-seed.json" in z.namelist() else 1)
+PYTEST
+then
+  ui_dump
+  tap_label 'Услуги'
+  for attempt in $(seq 1 10);do
+    sleep 1
+    ui_dump
+    if grep -Fq 'Начальный архив недоступен; результат неизвестен.' "$smoke/ui.xml";then break;fi
+  done
+  grep -Fq 'Начальный архив недоступен; результат неизвестен.' "$smoke/ui.xml"
+  # Small viewport can hide the CTA below shared Hermes/header; reveal it
+  # with a bounded vertical scroll, never activate the pairing/transfer button.
+  for attempt in 1 2 3;do
+    if grep -Fq 'Подключить справочники к Linux' "$smoke/ui.xml";then break;fi
+    dimensions="$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')"
+    width="${dimensions%x*}";height="${dimensions#*x}"
+    "$adb" shell input swipe "$((width/2))" "$((height*8/10))" "$((width/2))" "$((height*4/10))" 400
+    ui_dump
+  done
+  grep -Fq 'Подключить справочники к Linux' "$smoke/ui.xml"
+  "$adb" shell dumpsys activity activities > "$smoke/catalog-missing-activity.txt"
+  grep -E 'topResumedActivity|mResumedActivity' "$smoke/catalog-missing-activity.txt" | grep -F 'org.microcore.genesis.lab/.MainActivity'
+  "$adb" logcat -d -s AndroidRuntime:E > "$smoke/runtime.txt"
+  if grep -q 'Process: org.microcore.genesis.lab' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
+  echo 'Catalog screen without bundled seed PASS; unavailable is not zero.'
+fi
+
 # .85 diagnosis offline entry: local fixture exists only in ephemeral emulator.
 # No Bluetooth pairing, no fabricated DTC in app data, no actual vehicle access.
 ui_dump

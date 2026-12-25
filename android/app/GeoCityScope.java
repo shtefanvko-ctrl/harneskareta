@@ -12,6 +12,15 @@ final class GeoCityScope {
  };
  static String norm(String s){return CatalogSnapshot.query(s).toLowerCase(Locale.ROOT).replace('ё','е');}
  static String mapRegion(String s){for(String[] r:REGIONS)if(norm(r[0]).equals(norm(s)))return r[1];return s==null?"":s;}
+ /** A stored GeoNames ID is not permission to silently change the selected city.
+  * Require the current active record to still describe the saved name and region. */
+ static boolean sameIdentity(String selected,String selectedRegion,String primary,String aliases,String currentRegion){
+  String name=norm(selected),region=norm(mapRegion(selectedRegion)),current=norm(mapRegion(currentRegion));
+  if(name.isEmpty()||region.isEmpty()||current.isEmpty()||!region.equals(current)||norm(primary).isEmpty())return false;
+  if(name.equals(norm(primary)))return true;
+  if(aliases!=null)for(String alias:aliases.split(","))if(name.equals(norm(alias)))return true;
+  return false;
+ }
  static Match resolve(String selected,String region,String primary,String aliases,List<Match> places){
   if(norm(selected).isEmpty())return null;
   String scope=norm(mapRegion(region));Set<String> names=new HashSet<>();

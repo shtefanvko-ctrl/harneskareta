@@ -94,7 +94,7 @@ public final class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ReconnectPlan retry = new ReconnectPlan();
     private final Runnable reconnect = this::autoPull;
-    private boolean visible;
+    private boolean visible,refreshReferencesAfterStop;
     private boolean busy;
     private String localId;
     private String trustedId;
@@ -415,8 +415,9 @@ public final class MainActivity extends Activity {
     private void manualCity(){
         new CityPicker(this,value->{
             if(value.name.isEmpty())return;
+            boolean changed=!value.name.equals(cityPrefs().getString("city_choice",""))||!value.region.equals(cityPrefs().getString("city_region",""))||value.geonameId!=cityPrefs().getLong("city_geoname_id",0);
             cityLocation.cancel();cityPrefs().edit().putString("city_choice",value.name).putString("city_region",value.region).putLong("city_geoname_id",value.geonameId).putBoolean("city_auto",false).apply();
-            updateCityIcon(cityCaption());
+            updateCityIcon(cityCaption());if(changed)refreshVisibleReference();
         }).show(cityPrefs().getString("city_choice",""));
     }
     private void detectCity(){
@@ -425,7 +426,8 @@ public final class MainActivity extends Activity {
         cityLocation.start(result->{
             if(!cityPrefs().getBoolean("city_auto",false))return;
             if(!result.city.isEmpty()){
-                cityPrefs().edit().putString("city_choice",result.city).putString("city_region",result.region).remove("city_geoname_id").apply();updateCityIcon(cityCaption());
+                boolean changed=!result.city.equals(cityPrefs().getString("city_choice",""))||!result.region.equals(cityPrefs().getString("city_region",""))||cityPrefs().getLong("city_geoname_id",0)!=0;
+                cityPrefs().edit().putString("city_choice",result.city).putString("city_region",result.region).remove("city_geoname_id").apply();updateCityIcon(cityCaption());if(changed)refreshVisibleReference();
             }else{String last=cityPrefs().getString("city_choice","");
                 updateCityIcon(!result.region.isEmpty()?"Регион: "+result.region+" · уточнить город":last.isEmpty()?"Город не определён · выбрать":"Последний город: "+last+" · уточнить");}
         });
@@ -865,9 +867,7 @@ public final class MainActivity extends Activity {
         nearby.setAccessibilityHeading(true);
         add(column, nearby, 12);
         add(card, label(this, "Усть-Каменогорск", 12, MUTED, false), 0);
-        android.widget.ImageView preview = new android.widget.ImageView(this);
-        preview.setImageBitmap(CityMapPane.bitmap(this));
-        preview.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        CatalogMapPreview preview = new CatalogMapPreview(this,null,null);
         surface(preview, SOFT, 16, 0, false);
         preview.setClipToOutline(true);
         preview.setContentDescription("Увеличить карту Усть-Каменогорска");
@@ -895,7 +895,7 @@ public final class MainActivity extends Activity {
         pad(attribution, 5, 3);
         surface(attribution, PAPER, 8, 0, true);
         attribution.setGravity(Gravity.CENTER);
-        attribution.setOnClickListener(view -> CityMapPane.source(this));
+        attribution.setOnClickListener(view -> preview.showSource());
         attribution.setFocusable(true);
         android.widget.FrameLayout.LayoutParams sourceSize = new android.widget.FrameLayout.LayoutParams(-2,-2, Gravity.BOTTOM | Gravity.START);
         sourceSize.setMargins(dp(this,4),0,0,dp(this,4));
@@ -1257,10 +1257,27 @@ public final class MainActivity extends Activity {
         return sites;
     }
 
+    /** Recreate only the visible archive shell after a source/city context change.
+     * Save query/scroll and nested selections; each reader revalidates exact binding.
+     * Do not change archive-return flags or the tab/header; detached panes stay detached. */
+    private void refreshVisibleReference(){
+        if(sectionHost==null||isFinishing()||isDestroyed())return;
+        if(archivePane!=null&&archivePane.view()!=null&&archivePane.view().getParent()==sectionHost){
+            Bundle state=archivePane.saveState();archivePane.close();sectionHost.removeAllViews();
+            archivePane=new ArchivePane(this,state.getString("kind",ArchiveCatalog.SERVICES),state,this::closeArchive,q->showCatalogPane(q,-1,null));
+            sectionHost.addView(archivePane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));
+        }else if(servicesTabPane!=null&&servicesTabPane.view()!=null&&servicesTabPane.view().getParent()==sectionHost){
+            Bundle state=servicesTabPane.saveState();servicesTabPane.close();sectionHost.removeAllViews();
+            servicesTabPane=new ArchivePane(this,state.getString("kind",ArchiveCatalog.SERVICES),state,()->showTab(HOME_TAB));
+            sectionHost.addView(servicesTabPane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));
+        }
+    }
+
     @Override
     protected void onStart() {
         super.onStart();
         visible = true;
+        if(refreshReferencesAfterStop){refreshReferencesAfterStop=false;refreshVisibleReference();}
         if(cityPrefs().getBoolean("city_auto",false))detectCity();
         if(currentTab==ACCOUNT_TAB&&contactsPane!=null)contactsPane.refresh();
         // The order screen may have authenticated a new route for this same peer.
@@ -1281,7 +1298,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
-        visible = false;
+        visible = false;refreshReferencesAfterStop=true;
         if(cityLocation!=null)cityLocation.cancel();
         generation++;
         handler.removeCallbacks(reconnect);

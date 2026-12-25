@@ -8,6 +8,7 @@ final class CatalogLocalCache {
     final CatalogPairPin pin;final CatalogTrustStore trust;final CatalogPartWriter writer;
     final CatalogVerifiedResolver resolver;final CatalogDownloadController download;
     private final CatalogSemanticReadiness semantic;
+    private final CatalogFamilyStampCache familyChecks=new CatalogFamilyStampCache(CatalogNativeFileVerifier::stamp);
     private CatalogLocalCache(Context app,CatalogPairPin pin)throws IOException{
         this.pin=pin;
         // Android may expose its app-private directory through a platform alias.
@@ -26,6 +27,6 @@ final class CatalogLocalCache {
         Context app=context.getApplicationContext();CatalogPairPin p=CatalogPairPin.read(app);
         return p==null?null:new CatalogLocalCache(app,p);
     }
-    CatalogVerifiedResolver.Result family(String id)throws IOException{return resolver.resolveValidated(id,trust.restore(),semantic::familyReady);}
+    CatalogVerifiedResolver.Result family(String id)throws IOException{return resolver.resolveValidated(id,trust.restore(),f->familyChecks.verify(id,f,semantic::familyReady));}
     CatalogOffLookup offLookup(){return new CatalogOffLookup(trust,resolver,new CatalogOffSqliteStats());}
 }
