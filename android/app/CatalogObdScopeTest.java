@@ -26,6 +26,8 @@ final class CatalogObdScopeTest{
   CatalogDownloadController.State terminal=semanticallyValid?CatalogDownloadController.State.OBD_COMPLETE:CatalogDownloadController.State.INVALID_SNAPSHOT;
   for(int i=0;i<300&&c.state()!=terminal;i++)c.step();
   check(c.state()==terminal&&!c.progress().ready&&semantic[0]==1&&promoted[0]==0&&t.restore().readable==null);
+  CatalogProgress scoped=c.progress();check(scoped.scope==OBD&&scoped.scopeTotalBytes==OBD.bytes(r)&&scoped.scopeVerifiedBytes==scoped.scopeTotalBytes&&scoped.scopePercent==100&&scoped.percent<100&&!scoped.ready);
+  check(scoped.scopeReusedBytes==(allCached?scoped.scopeTotalBytes:0));
   check(checked.stream().allMatch(OBD::permits)&&requests.stream().allMatch(OBD::permits));
   if(allCached)check(requests.isEmpty());else check(new HashSet<>(requests).equals(new HashSet<>(OBD.members())));
   int count=requests.size();for(int i=0;i<40;i++)c.step();check(requests.size()==count&&promoted[0]==0);

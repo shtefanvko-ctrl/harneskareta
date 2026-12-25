@@ -107,7 +107,7 @@ public final class CatalogRouteService extends Service {
   out.putLong("generation",c.generation);out.putString("digest",c.digest);out.putLong("totalBytes",c.total);out.putLong("starterBytes",c.starterBytes);out.putLong("obdBytes",c.obdBytes);out.putBoolean("manifestVerified",c.manifestVerified);
  }
  private static void putProgress(Bundle out,CatalogProgress p){
-  out.putString("state",p.state.name());out.putLong("generation",p.generation);out.putLong("previous",p.previousGeneration);out.putLong("verifiedBytes",p.verifiedBytes);out.putLong("totalBytes",p.totalBytes);out.putBoolean("ready",p.ready);out.putLong("reusedVerifiedBytes",p.reusedVerifiedBytes);out.putLong("requestedPayloadBytes",p.requestedPayloadBytes);out.putLong("receivedPayloadBytes",p.receivedPayloadBytes);out.putLong("grantRemainingBytes",p.grantRemainingBytes);
+  out.putString("state",p.state.name());out.putLong("generation",p.generation);out.putLong("previous",p.previousGeneration);out.putLong("verifiedBytes",p.verifiedBytes);out.putLong("totalBytes",p.totalBytes);out.putBoolean("ready",p.ready);out.putLong("reusedVerifiedBytes",p.reusedVerifiedBytes);out.putLong("requestedPayloadBytes",p.requestedPayloadBytes);out.putLong("receivedPayloadBytes",p.receivedPayloadBytes);out.putLong("grantRemainingBytes",p.grantRemainingBytes);out.putString("progressScope",p.scope.name());out.putLong("scopeTotalBytes",p.scopeTotalBytes);out.putLong("scopeVerifiedBytes",p.scopeVerifiedBytes);out.putLong("scopeReusedBytes",p.scopeReusedBytes);
  }
  @Override public boolean onUnbind(Intent intent){
   bound=false;retiring=true;commands.signalDisconnected(clients.active());handler.post(()->{CatalogClientWatch.Session s=clients.active();if(s!=null)disconnect(s);retiring=false;});return false;
