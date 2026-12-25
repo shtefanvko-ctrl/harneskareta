@@ -32,7 +32,7 @@ r=E.parse(sys.argv[2]).getroot();ns='{http://schemas.android.com/apk/res/android
 PY
 "$tools/aapt2" compile --no-crunch --dir android/res -o "$work/base.zip"
 "$tools/aapt2" compile --no-crunch --dir "$work/overlay" -o "$work/brand.zip"
-"$tools/aapt2" link -I "$android" --manifest "$work/manifest.xml" -o "$work/raw.apk" -R "$work/base.zip" -R "$work/brand.zip"
+"$tools/aapt2" link -I "$android" --manifest "$work/manifest.xml" -o "$work/raw.apk" "$work/base.zip" -R "$work/brand.zip"
 python3 - "$lab" "$work/raw.apk" "$art" <<'PY'
 import sys,zipfile,pathlib
 base,out,art=sys.argv[1:];p=pathlib.Path(art)

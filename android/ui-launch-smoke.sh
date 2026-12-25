@@ -219,6 +219,38 @@ for pair in 'Мастера|masters' 'Услуги|services' 'Сообществ
 done
 for file in home masters services community account;do test -s "$visual_dir/$file.png";done
 echo 'Navigation repeat and selected-state invariants PASS; five unique controls.'
+# Verify all four visible community filters at 320dp, not just the first three.
+# A selected filter must keep its accessible selected state and update the content heading.
+nav_action tap 'Сообщество'
+ui_dump
+density=$("$adb" shell wm density | tail -1 | grep -oE '[0-9]+' | tail -1)
+python3 - "$smoke/ui.xml" "$density" <<'PYFILTER'
+import sys,re,xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).getroot().iter('node'))
+for label in ('Все','Ремонты','Вопросы','Советы'):
+ candidates=[n.attrib for n in nodes if n.attrib.get('text')==label and n.attrib.get('clickable')=='true']
+ assert len(candidates)==1,(label,candidates)
+ a,b,c,d=map(int,re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',candidates[0]['bounds']).groups())
+ minpx=48*int(sys.argv[2])/160
+ assert c-a>=minpx-2 and d-b>=minpx-2,(label,a,b,c,d,minpx)
+PYFILTER
+for filter in 'Ремонты' 'Вопросы' 'Советы' 'Все';do
+  tap_label "$filter"
+  ui_dump
+  python3 - "$smoke/ui.xml" "$filter" <<'PYFILTERSEL'
+import sys,xml.etree.ElementTree as E
+nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+label=sys.argv[2]
+assert any(n.get('text')==label and n.get('clickable')=='true' and n.get('selected')=='true' for n in nodes),label
+assert any(n.get('text')==('Ремонты и советы' if label=='Все' else label) and n.get('clickable')=='false' for n in nodes),label
+PYFILTERSEL
+done
+"$adb" exec-out screencap -p > "$visual_dir/community-filter-grid.png"
+nav_action tap 'Главная'
+ui_dump
+echo 'Community filters: four complete targets, selection and content headings PASS.'
+
+
 # Theme selection on actual views, a real process cold restart, and same-theme
 # confirmation. The same route must survive the cosmetic Activity recreation.
 # Actual system three-button bar on the pinned 320x640 x86 fixture.
@@ -272,6 +304,10 @@ theme_select(){
   sleep 2
   ui_dump
 }
+# Check actual visible system glyphs on the current home and immediately after
+# changing tabs, not just the theme dialog's stored value.
+nav_action assert 'Главная'
+nav_contrast 'brand-home'
 nav_action tap 'Мой аккаунт'
 ui_dump
 nav_action assert 'Мой аккаунт'
@@ -578,9 +614,14 @@ nav_action tap 'Мой аккаунт'
 ui_dump
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-480.png"
+nav_action tap 'Сообщество'
+ui_dump
+nav_action assert 'Сообщество'
+"$adb" exec-out screencap -p > "$visual_dir/community-480.png"
 nav_action tap 'Главная'
 "$adb" shell wm size 320x640
 "$adb" shell setprop log.tag.KaretaNavLayout DEBUG
+"$adb" shell setprop log.tag.KaretaCommunityLayout DEBUG
 "$adb" shell settings put system font_scale 1.30
 sleep 3
 ui_dump
@@ -601,6 +642,29 @@ for label in ("Главная","Мастера","Услуги","Сообщест
  assert matches and matches[-1].endswith("complete=true"),(label,matches)
 PYNAVWORDS
 echo 'Actual large-font navigation labels: complete words, no ellipsis PASS.'
+nav_action tap 'Сообщество'
+ui_dump
+nav_action assert 'Сообщество'
+"$adb" exec-out screencap -p > "$visual_dir/community-large-font.png"
+# With larger text, scroll to the filters if the masthead uses the whole first viewport.
+tap_scrolled 'Советы'
+ui_dump
+python3 - "$smoke/ui.xml" <<'PYBIGFILTER'
+import sys,xml.etree.ElementTree as E
+nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+assert any(n.get('text')=='Советы' and n.get('clickable')=='true' and n.get('selected')=='true' for n in nodes)
+PYBIGFILTER
+"$adb" logcat -d -s KaretaCommunityLayout:D > "$smoke/community-caption-layout.txt"
+python3 - "$smoke/community-caption-layout.txt" <<'PYCATEGORYWORDS'
+import sys
+lines=open(sys.argv[1]).read().splitlines()
+for label in ("Посты","Мастера","СТО","Магазины"):
+ matches=[line for line in lines if f"font=1.3 category={label} complete=" in line]
+ assert matches and matches[-1].endswith("complete=true"),(label,matches)
+PYCATEGORYWORDS
+echo 'Actual large-font community category words complete PASS.'
+
+
 "$adb" shell settings put system font_scale 1.00
 "$adb" shell wm size reset
 echo 'Responsive dashboard: 480dp and narrow 1.30 font-scale five-control checks PASS.'
