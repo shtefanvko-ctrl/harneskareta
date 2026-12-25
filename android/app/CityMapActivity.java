@@ -31,19 +31,9 @@ final class CityMapPane {
     private LinearLayout root;
     private boolean route;
     CityMapPane(Activity host){this.host=host;}
-    private static Bitmap picture;
     private TextView instruction, pointActions;
     private MapSurface map;
     private float selectedX = -1, selectedY = -1;
-
-    static Bitmap bitmap(Activity activity) {
-        if (picture == null) {
-            try (InputStream input = activity.getAssets().open("osk-overview.png")) {
-                picture = BitmapFactory.decodeStream(input);
-            } catch (IOException ignored) { }
-        }
-        return picture;
-    }
 
     static void source(Activity activity) {
         new AlertDialog.Builder(activity).setTitle("Источник карты")
@@ -66,7 +56,7 @@ final class CityMapPane {
         LinearLayout.LayoutParams viewport = new LinearLayout.LayoutParams(-1, 0, 1);
         viewport.topMargin = dp(host, 10);
         root.addView(map, viewport);
-        TextView attribution = action("© OpenStreetMap contributors", () -> source(host));
+        TextView attribution = action("© OpenStreetMap contributors", () -> {CatalogMapAsset a=map.asset;new AlertDialog.Builder(host).setTitle("Источник карты").setMessage(a==null?"Проверенная карта пока недоступна.":a.source+"\n"+a.attribution).setPositiveButton("Закрыть",null).show();});
         add(root, attribution, 0);
         LinearLayout controls = new LinearLayout(host);
         controls.addView(action("−", () -> map.zoom(.75f)), new LinearLayout.LayoutParams(dp(host,50), -2));
@@ -119,13 +109,16 @@ final class CityMapPane {
     }
 
     private void updateSelection() {
-        String destination = CityProjection.destination(selectedX, selectedY);
+        String destination = map!=null&&map.asset!=null?CityProjection.destination(selectedX, selectedY):null;
         pointActions.setEnabled(destination != null);
         pointActions.setAlpha(destination == null ? .55f : 1f);
         if (destination != null) instruction.setText("Выбранная точка: " + destination);
+        else if(map!=null&&map.asset==null)instruction.setText("Проверенная карта пока недоступна. Выбор координат отключён.");
+        else instruction.setText(route?"Выбери точку назначения, затем нажми «Действия с точкой».":"Усть-Каменогорск · Коснись карты, чтобы выбрать точку.");
     }
 
     private void choosePointAction() {
+        if(map==null||map.asset==null)return;
         String point = CityProjection.destination(selectedX, selectedY);
         String pointUri = CityProjection.pointUri(selectedX, selectedY);
         if (point == null || pointUri == null) return;
@@ -135,6 +128,7 @@ final class CityMapPane {
                 "Открыть точку в установленном приложении карт",
                 "Скопировать координаты"
             }, (dialog, choice) -> {
+                if(map==null||map.asset==null)return;
                 if (choice == 0) openPoint(pointUri);
                 else if (choice == 1) copyPoint(point);
 
@@ -178,7 +172,8 @@ final class CityMapPane {
         private float zoom = 1, offsetX, offsetY, startX, startY, recentX, recentY;
         private boolean dragging, pinching;
         private final ScaleGestureDetector scaleDetector;
-        private final Bitmap image = bitmap(host);
+        private CatalogMapAsset asset;
+        private final CatalogMapAsset.Binding binding;
 
         MapSurface() {
             super(host);
@@ -192,7 +187,12 @@ final class CityMapPane {
                 }
             });
             scaleDetector.setQuickScaleEnabled(false);
+            binding=new CatalogMapAsset.Binding(this,null,a->{asset=a;bounds.setEmpty();if(pointActions!=null)updateSelection();invalidate();});
         }
+
+        @Override protected void onAttachedToWindow(){super.onAttachedToWindow();binding.refresh();}
+        @Override protected void onDetachedFromWindow(){binding.clear();super.onDetachedFromWindow();}
+        @Override protected void onWindowVisibilityChanged(int visible){super.onWindowVisibilityChanged(visible);if(binding!=null){if(visible==VISIBLE)binding.refresh();else binding.clear();}}
 
         void zoom(float factor) {
             zoom = Math.max(1, Math.min(4, zoom * factor));
@@ -202,12 +202,14 @@ final class CityMapPane {
 
         @Override protected void onDraw(Canvas canvas) {
             canvas.drawColor(0xffecede3);
-            if (image == null) {
+            if (asset == null) {
+                bounds.setEmpty();
                 brush.setColor(MUTED);
                 brush.setTextSize(dp(getContext(), 16));
                 canvas.drawText("Подложка карты недоступна", dp(getContext(), 12), dp(getContext(), 30), brush);
                 return;
             }
+            Bitmap image=asset.image;
             float scale = zoom * Math.min((float)getWidth()/image.getWidth(), (float)getHeight()/image.getHeight());
             float w = scale * image.getWidth(), h = scale * image.getHeight();
             offsetX = Math.max(-w/2, Math.min(w/2, offsetX));
@@ -225,6 +227,7 @@ final class CityMapPane {
         }
 
         @Override public boolean onTouchEvent(MotionEvent event) {
+            if(asset==null)return false;
             scaleDetector.onTouchEvent(event);
             float x = event.getX(), y = event.getY();
             switch (event.getActionMasked()) {
