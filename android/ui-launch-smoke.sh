@@ -221,6 +221,23 @@ tap_label 'Главная'
 ui_dump
 tap_label 'Мой гараж'
 ui_dump
+tap_label 'Диагностика ELM327 · выбрать автомобиль'
+ui_dump
+grep -Fq 'Для диагностики нужен автомобиль' "$smoke/ui.xml"
+tap_label 'Отмена'
+ui_dump
+tap_label 'Стенд катушек ESP32 · Wi-Fi'
+ui_dump
+"$adb" shell dumpsys activity activities > "$smoke/esp32-preview.txt"
+grep -E 'topResumedActivity|mResumedActivity' "$smoke/esp32-preview.txt" | grep -F 'org.microcore.genesis.lab/.IgnitionPreviewActivity'
+grep -Fq 'Силовое питание и катушка должны быть отключены' "$smoke/ui.xml"
+tap_label 'Проверить связь с ESP32'
+sleep 2
+ui_dump
+grep -Fq 'Нет подтверждённого ответа стенда' "$smoke/ui.xml"
+"$adb" shell input keyevent 4
+sleep 1
+ui_dump
 tap_label '+ Добавить автомобиль'
 ui_dump
 coords="$(python3 - "$smoke/ui.xml" <<'PY'
@@ -239,6 +256,16 @@ read -r x y <<< "$coords"
 "$adb" shell input text 'CI-Test-Car'
 ui_dump
 tap_label 'Сохранить'
+ui_dump
+tap_label 'Диагностика ELM327 · выбрать автомобиль'
+ui_dump
+"$adb" shell dumpsys activity activities > "$smoke/obd-direct-activity.txt"
+grep -E 'topResumedActivity|mResumedActivity' "$smoke/obd-direct-activity.txt" | grep -F 'org.microcore.genesis.lab/.ObdActivity'
+grep -Fq 'CI-Test-Car' "$smoke/ui.xml"
+grep -Fq 'Автоподключение ELM327' "$smoke/ui.xml"
+grep -Fq 'Выбрать другой адаптер' "$smoke/ui.xml"
+"$adb" shell input keyevent 4
+sleep 1
 ui_dump
 tap_label 'CI-Test-Car'
 ui_dump
