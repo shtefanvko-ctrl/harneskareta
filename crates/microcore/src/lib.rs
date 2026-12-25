@@ -1,5 +1,8 @@
 #![forbid(unsafe_code)]
 pub mod catalog_manifest;
+pub mod catalog_verify_wire;
+#[cfg(any(target_os = "linux", target_os = "android"))]
+pub mod catalog_file_verify;
 pub mod catalog_chunk;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod catalog_transport;
