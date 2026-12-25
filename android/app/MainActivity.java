@@ -982,6 +982,12 @@ public final class MainActivity extends ThemedActivity {
         add(column,card,8);
     }
 
+    private String navCaption(String caption){
+        if(metrics.twoLineNav&&"Сообщество".equals(caption))return "Лента";
+        if(metrics.twoLineNav&&"Мой аккаунт".equals(caption))return "Мой\nаккаунт";
+        return caption;
+    }
+
     private View mapShortcut(String icon, String caption, Runnable action) {
         LinearLayout tile = new LinearLayout(this);
         tile.setOrientation(LinearLayout.VERTICAL);
@@ -990,12 +996,35 @@ public final class MainActivity extends ThemedActivity {
         pad(tile,2,5);
         surface(tile,PAPER,16,0,true);
         tile.addView(new HomeStyle.Icon(this,icon,BRAND),new LinearLayout.LayoutParams(dp(this,22),dp(this,22)));
-        String shown=metrics.twoLineNav&&"Сообщество".equals(caption)?"Лента":caption;
+        String shown=navCaption(caption);
         TextView name = label(this,shown,11,GRAPHITE,false);
+        // Reserve full words at large font scales. All five use the same measured
+        // size rather than allowing Russian labels to wrap in the middle of a word.
+        // Account is the only intentional two-line caption on the narrow shell.
+        float available=Math.max(1,dp(this,metrics.tabWidth())-2*dp(this,2)-dp(this,1));
+        float widest=1;
+        for(int i=0;i<MainTabModel.COUNT;i++){
+            for(String line:navCaption(MainTabModel.name(i)).split("\n"))
+                widest=Math.max(widest,name.getPaint().measureText(line));
+        }
+        if(widest>available)name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                name.getTextSize()*available/widest);
         name.setGravity(Gravity.CENTER);
-        name.setMinLines(1);
-        name.setMaxLines(metrics.twoLineNav||"Мой аккаунт".equals(caption)||"Сообщество".equals(caption)?2:1);
+        name.setMinLines(metrics.twoLineNav?2:1);
+        name.setMaxLines(metrics.twoLineNav?2:1);
+        name.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        // Optional CI diagnostic for the actual TextView Layout, no user data.
+        name.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            if(!android.util.Log.isLoggable("KaretaNavLayout",android.util.Log.DEBUG))return;
+            android.text.Layout layout=name.getLayout();
+            if(layout==null)return;
+            int expected=shown.indexOf('\n')>=0?2:1;
+            boolean complete=layout.getLineCount()==expected;
+            for(int i=0;i<layout.getLineCount();i++)complete&=layout.getEllipsisCount(i)==0;
+            android.util.Log.d("KaretaNavLayout","font="+getResources().getConfiguration().fontScale+
+                    " tab="+caption+" complete="+complete);
+        });
         add(tile,name,2);
         tile.setFocusable(true);
         tile.setContentDescription(caption);

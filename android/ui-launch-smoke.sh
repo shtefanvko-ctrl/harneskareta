@@ -580,6 +580,7 @@ nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-480.png"
 nav_action tap 'Главная'
 "$adb" shell wm size 320x640
+"$adb" shell setprop log.tag.KaretaNavLayout DEBUG
 "$adb" shell settings put system font_scale 1.30
 sleep 3
 ui_dump
@@ -589,6 +590,17 @@ nav_action tap 'Мой аккаунт'
 ui_dump
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-large-font.png"
+# Visual regression: actual Android TextView Layout must not split a whole word
+# or ellipsize a caption. Accessibility names and touch targets are checked above.
+"$adb" logcat -d -s KaretaNavLayout:D > "$smoke/nav-caption-layout.txt"
+python3 - "$smoke/nav-caption-layout.txt" <<'PYNAVWORDS'
+import sys
+lines=open(sys.argv[1]).read().splitlines()
+for label in ("Главная","Мастера","Услуги","Сообщество","Мой аккаунт"):
+ matches=[line for line in lines if f"font=1.3 tab={label} complete=" in line]
+ assert matches and matches[-1].endswith("complete=true"),(label,matches)
+PYNAVWORDS
+echo 'Actual large-font navigation labels: complete words, no ellipsis PASS.'
 "$adb" shell settings put system font_scale 1.00
 "$adb" shell wm size reset
 echo 'Responsive dashboard: 480dp and narrow 1.30 font-scale five-control checks PASS.'
