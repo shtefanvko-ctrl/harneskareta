@@ -227,7 +227,18 @@ fi
 ui_dump
 tap_label 'Главная'
 ui_dump
-tap_label 'Мой гараж'
+# The home tab intentionally retains scroll position. The connection guide now
+# sits below main content; returning from it can leave the garage above the viewport.
+# Scroll back to find and actually open the same garage entry, never bypass it via adb.
+garage_open=0
+for attempt in 1 2 3 4;do
+  if tap_label 'Мой гараж';then garage_open=1;break;fi
+  dimensions="$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')"
+  width="${dimensions%x*}";height="${dimensions#*x}"
+  "$adb" shell input swipe "$((width/2))" "$((height*4/10))" "$((width/2))" "$((height*8/10))" 400
+  ui_dump
+done
+[[ "$garage_open" == 1 ]]
 ui_dump
 tap_label 'Диагностика ELM327 · выбрать автомобиль'
 ui_dump
