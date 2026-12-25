@@ -59,7 +59,7 @@ impl CatalogNode{
  pub(crate) async fn serve_snapshot_classified<F>(&mut self,snapshot:&CatalogSnapshot,signature:&Signature,check:F)->Result<usize,CatalogServeError>
  where F:Fn()->io::Result<()> {
   use CatalogServeError::{Fatal,Retryable};
-  check().map_err(Fatal)?;
+  check().map_err(Fatal)?;snapshot.require_unchanged().map_err(Fatal)?;
   let owner=VerifyingKey::from_bytes(self.id().as_bytes()).map_err(|e|Fatal(failure(e)))?;
   if !snapshot.manifest().verify_trusted(&owner,signature,None){return Err(Fatal(invalid()));}
   let manifest_reply=encode_manifest(snapshot.manifest(),signature).map_err(Fatal)?;
@@ -78,7 +78,7 @@ impl CatalogNode{
     };
     timeout(EXCHANGE_TIMEOUT,async{
       let req=recv.read_to_end(MAX_REQUEST).await.map_err(|e|Retryable(failure(e)))?;
-      check().map_err(Fatal)?;
+      check().map_err(Fatal)?;snapshot.require_unchanged().map_err(Fatal)?;
       let answer=if i==0{if req!=MANIFEST_REQUEST{return Err(Retryable(invalid()));}manifest_reply.clone()}
       else{
        let request=ChunkRequest::decode(&req).ok_or_else(||Retryable(invalid()))?;
@@ -88,7 +88,7 @@ impl CatalogNode{
        snapshot.read_chunk(&request).map_err(Fatal)?
       };
       if answer.len()>MAX_REPLY{return Err(Fatal(invalid()));}
-      check().map_err(Fatal)?;
+      check().map_err(Fatal)?;snapshot.require_unchanged().map_err(Fatal)?;
       send.write_all(&answer).await.map_err(|e|Retryable(failure(e)))?;
       send.finish().map_err(|e|Retryable(failure(e)))?;Ok::<(),CatalogServeError>(())
     }).await.map_err(|e|Retryable(e.into()))??;served+=1;

@@ -25,7 +25,17 @@ def file(root,name,limit):
     require(p.is_file() and not p.is_symlink(),f'{name}: missing or symlink')
     require(0<p.stat().st_size<=limit,f'{name}: invalid size')
     return p
+def require_checkpointed(root):
+    # The immutable SQLite URI deliberately ignores WAL. No signed distribution
+    # may depend on journal state or a broken/symlink sidecar.
+    for id in DATASETS:
+        for suffix in ('-wal','-shm','-journal'):
+            sidecar=root/(id+'.sqlite'+suffix)
+            try:sidecar.lstat()
+            except FileNotFoundError:continue
+            raise ValueError('uncheckpointed SQLite sidecar: '+sidecar.name)
 def run(root,archive=None):
+    require_checkpointed(root)
     info={};shards=[]
     for id in DATASETS:
         p=file(root,id+'.sqlite',512<<20)
@@ -57,6 +67,7 @@ def run(root,archive=None):
             image=z.read('assets/osk-overview.png')
     else:image=file(root,'osk-overview.png',1<<20).read_bytes()
     require(image.startswith(b'\x89PNG\r\n\x1a\n') and len(image)<=1<<20,'map PNG invalid')
+    require_checkpointed(root)
     return {'databases':len(info),'companions':len(METADATA)+len(ATTRIBUTION)+1,'off_records':m['total_unique_codes'],'sqlite_bytes':sum(x['size'] for x in info.values()),'off_shards':shards,'map_from_existing_apk_fixture':archive is not None}
 if __name__=='__main__':
     ap=argparse.ArgumentParser();ap.add_argument('root',type=pathlib.Path);ap.add_argument('--fixture-apk',type=pathlib.Path)

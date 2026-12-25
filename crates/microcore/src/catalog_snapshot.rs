@@ -19,18 +19,21 @@ impl CatalogSnapshot{
    if !same_metadata(&before,&stamp)||!same_metadata(&stamp,&source.open_dataset(entry.id())?.metadata()?){return Err(invalid("catalog changed during pin"));}
    files.insert(entry.id().to_owned(),Pinned{file,stamp});
   }
-  let snapshot=Self{source,manifest,files};for (id,p) in &snapshot.files{snapshot.assert_unchanged(id,p)?;}Ok(snapshot)
+  let snapshot=Self{source,manifest,files};for (id,p) in &snapshot.files{snapshot.assert_unchanged(id,p)?;}snapshot.require_unchanged()?;Ok(snapshot)
  }
  fn assert_unchanged(&self,id:&str,p:&Pinned)->io::Result<()>{
   if !same_metadata(&p.stamp,&p.file.metadata()?)||!same_metadata(&p.stamp,&self.source.open_dataset(id)?.metadata()?){return Err(invalid("pinned catalog asset changed"));}Ok(())
  }
  pub fn manifest(&self)->&Manifest{&self.manifest}
+ pub(crate) fn require_unchanged(&self)->io::Result<()>{self.source.require_sealed()}
  pub fn read_chunk(&self,request:&ChunkRequest)->io::Result<Vec<u8>>{
+  self.require_unchanged()?;
   let entry=request.matching_entry(&self.manifest).ok_or_else(||invalid("request does not match pinned manifest"))?;
   let pinned=self.files.get(entry.id()).ok_or_else(||invalid("missing pinned asset"))?;
   self.assert_unchanged(entry.id(),pinned)?;
   let mut payload=vec![0u8;request.length() as usize];pinned.file.read_exact_at(&mut payload,request.offset())?;
   self.assert_unchanged(entry.id(),pinned)?;
+  self.require_unchanged()?;
   encode_response(request,&payload).ok_or_else(||invalid("invalid chunk response"))
  }
 }
@@ -41,6 +44,17 @@ mod tests{
   fs::create_dir(root).unwrap();
   for id in DATASET_IDS{let c=Connection::open(root.join(format!("{id}.sqlite"))).unwrap();c.execute("CREATE TABLE fixture(v INTEGER)",[]).unwrap();}
   for (_,name,_) in COMPANIONS{fs::write(root.join(name),if name=="kareta-offline-seed.json"{vec![42;100000]}else{b"fixture".to_vec()}).unwrap();}
+ }
+ #[test]fn late_sidecar_for_other_database_retires_entire_snapshot(){
+  let tmp=tempfile::tempdir().unwrap();let root=tmp.path().join("catalog");fixture(&root);
+  let m=CatalogSource::open(&root).unwrap().manifest(7).unwrap();let id=Identity::generate();let sig=m.sign(&id);
+  let snapshot=CatalogSnapshot::open(&root,m.clone(),&id.public_key(),&sig,None).unwrap();
+  let e=m.entries().iter().find(|e|e.id()=="kareta-offline-seed").unwrap();let first=ChunkRequest::new(7,e,0,1).unwrap();
+  assert!(snapshot.read_chunk(&first).is_ok());
+  let marker=root.join("vpic-raw.sqlite-wal");fs::write(&marker,b"late marker").unwrap();
+  assert!(snapshot.require_unchanged().is_err());assert!(snapshot.read_chunk(&first).is_err());
+  assert!(CatalogSnapshot::open(&root,m.clone(),&id.public_key(),&sig,None).is_err());
+  fs::remove_file(marker).unwrap();assert!(snapshot.read_chunk(&first).is_err());
  }
  #[test]fn pinned_chunk_and_mutation(){
   let tmp=tempfile::tempdir().unwrap();let root=tmp.path().join("catalog");fixture(&root);

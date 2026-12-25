@@ -43,6 +43,19 @@ fn cli_requires_existing_identity_outputs_only_public_verifiable_snapshot(){
     assert!(manifest.verify_trusted(&key,&sig,None));
     assert_eq!(manifest.generation(),1);
     let repeated=cli(&state,&root,"1");assert!(repeated.status.success());assert_eq!(repeated.stdout,text.as_bytes());
+    // A committed row in WAL must not be omitted even when main file is intact.
+    let db=root.join("vpic-raw.sqlite");let c=Connection::open(&db).unwrap();
+    let mode:String=c.query_row("PRAGMA journal_mode=WAL",[],|r|r.get(0)).unwrap();assert_eq!(mode,"wal");
+    c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
+    let before=fs::read(&db).unwrap();
+    c.execute("INSERT INTO fixture VALUES (42)",[]).unwrap();assert_eq!(fs::read(&db).unwrap(),before);
+    let wal=root.join("vpic-raw.sqlite-wal");assert!(wal.metadata().unwrap().len()>0);
+    let saved=fs::read(&wal).unwrap();
+    let refused=cli(&state,&root,"2");assert!(!refused.status.success()&&refused.stdout.is_empty());
+    assert_eq!(fs::read(&wal).unwrap(),saved);
+    drop(c);
+    let sealed=Connection::open(&db).unwrap();let mode:String=sealed.query_row("PRAGMA journal_mode=DELETE",[],|r|r.get(0)).unwrap();assert_eq!(mode,"delete");drop(sealed);
+    assert!(cli(&state,&root,"2").status.success());
     // None of these outputs authorize serving private node state or missing companion data.
     fs::remove_file(root.join("off-mobile-barcode-shards.json")).unwrap();
     let bad=cli(&state,&root,"2");assert!(!bad.status.success()&&bad.stdout.is_empty());

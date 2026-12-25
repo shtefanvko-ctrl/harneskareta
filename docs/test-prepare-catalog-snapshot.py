@@ -33,6 +33,36 @@ def run(node):
         owner=subprocess.check_output([str(node),'id',str(state)]).decode().strip()
         good=subprocess.run(args,capture_output=True);assert good.returncode==0,good.stderr
         data=json.loads(good.stdout);assert data['signed']['owner']==owner and data['snapshot']['databases']==19 and data['snapshot']['companions']==9
+        # A committed row in a WAL is invisible to the immutable base reader,
+        # even though the base hash agrees. Do not issue a signed receipt.
+        db=root/'vpic-raw.sqlite';checksum=root/'vpic-raw.sha256'
+        conn=sqlite3.connect(db)
+        try:
+            assert conn.execute('pragma journal_mode=WAL').fetchone()[0]=='wal'
+            conn.execute('pragma wal_checkpoint(TRUNCATE)')
+            checksum.write_text(sha(db));base=sha(db)
+            conn.execute('insert into fixture values (42)');conn.commit()
+            assert sha(db)==base and conn.execute('select * from fixture').fetchall()==[(42,)]
+            wal=root/'vpic-raw.sqlite-wal';assert wal.stat().st_size>0
+            b=wal.read_bytes();bad=subprocess.run(args,capture_output=True)
+            assert bad.returncode!=0 and not bad.stdout and b'uncheckpointed SQLite sidecar' in bad.stderr
+            assert wal.read_bytes()==b
+        finally:conn.close()
+        with sqlite3.connect(db) as conn:conn.execute('pragma journal_mode=DELETE')
+        checksum.write_text(sha(db))
+        assert subprocess.run(args,capture_output=True).returncode==0
+        # During signing a new sidecar may appear after the preflight. The
+        # actual native sign is used, then a test wrapper adds a marker.
+        wrapper=pathlib.Path(d)/'late-sign';marker=root/'vpic-raw.sqlite-journal'
+        wrapper.write_text('#!'+sys.executable+'\nimport pathlib,subprocess,sys\nr=subprocess.run(['+repr(str(node))+',*sys.argv[1:]],capture_output=True)\nif r.returncode==0:pathlib.Path('+repr(str(marker))+').write_bytes(b"late test marker")\nsys.stdout.buffer.write(r.stdout);sys.stderr.buffer.write(r.stderr);sys.exit(r.returncode)\n')
+        wrapper.chmod(0o700);late=args.copy();late[2]=str(wrapper)
+        bad=subprocess.run(late,capture_output=True)
+        assert bad.returncode!=0 and not bad.stdout and b'uncheckpointed SQLite sidecar' in bad.stderr
+        assert marker.read_bytes()==b'late test marker';marker.unlink()
+        # Broken sidecar links are not absence.
+        marker.symlink_to(pathlib.Path(d)/'absent')
+        bad=subprocess.run(args,capture_output=True);assert bad.returncode!=0 and not bad.stdout and marker.is_symlink();marker.unlink()
+        print('PASS committed WAL refused before signing, post-sign late marker refused, broken sidecar refused, source unchanged; sealed signing still works')
         (root/'off-mobile-barcode-shards.json').write_text('{}')
         bad=subprocess.run(args,capture_output=True);assert bad.returncode!=0 and not bad.stdout
         print('Operator preflight fixture: existing identity, 28 assets, malformed index refused')
