@@ -39,7 +39,7 @@ final class CatalogDatasetSpec {
         return Arrays.asList(id);
     }
     static List<String> priority(){
-        LinkedHashSet<String> a=new LinkedHashSet<>(Arrays.asList("obdex-attribution","obdex-license-data","obdex-mobile","national-classifiers","kz-city-region-boundaries","osm-attribution","osk-overview","osk-open-places","national-geo","kareta-offline-seed"));
+        LinkedHashSet<String> a=new LinkedHashSet<>(Arrays.asList("kareta-offline-seed","obdex-attribution","obdex-license-data","obdex-mobile","national-classifiers","kz-city-region-boundaries","osm-attribution","osk-overview","osk-open-places","national-geo"));
         for(String id:ALL.keySet())if(!id.startsWith("off-"))a.add(id);
         a.add("off-attribution");a.add("off-mobile-barcode-shards");for(String id:ALL.keySet())a.add(id);
         return Collections.unmodifiableList(new ArrayList<>(a));
