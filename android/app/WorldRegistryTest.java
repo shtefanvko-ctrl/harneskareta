@@ -7,7 +7,7 @@ final class WorldRegistryTest {
         if(!r.get(id).notes.isEmpty()||next.get(id).notes.size()!=1)throw new AssertionError("immutable notes");
         WorldRegistry restored=WorldRegistry.decode(next.encode());
         if(restored.items.size()!=3||!restored.get(id).notes.get(0).text.equals("Замена масла")||!restored.items.get(1).notes.isEmpty())throw new AssertionError("round trip");
-        try{WorldRegistry.decode("{\"version\":4,\"items\":[]}");throw new AssertionError("bad version");}catch(org.json.JSONException expected){}
+        try{WorldRegistry.decode("{\"version\":5,\"items\":[]}");throw new AssertionError("bad version");}catch(org.json.JSONException expected){}
         try{r.note("unknown","x",123456789L);throw new AssertionError("unknown object");}catch(IllegalArgumentException expected){}
         try{r.add("devices","  ","");throw new AssertionError("empty title");}catch(IllegalArgumentException expected){}
         WorldRegistry edited=restored.edit(id,"Гараж 2","Обновлённое описание");
@@ -30,6 +30,24 @@ final class WorldRegistryTest {
         String v2="{\"version\":2,\"items\":[{\"id\":\""+id+"\",\"category\":\"garage\",\"title\":\"Авто\",\"detail\":\"\",\"notes\":[{\"text\":\"Запись\",\"recordedAt\":12345}]}]}";
         WorldRegistry fromV2=WorldRegistry.decode(v2);if(fromV2.get(id).notes.size()!=1||fromV2.get(id).notes.get(0).recordedAt!=12345||fromV2.get(id).reminder!=null)throw new AssertionError("v2 history intact");
         WorldRegistry cancelled=planned.clearReminder(id);if(cancelled.get(id).reminder!=null||cancelled.get(id).notes.size()!=1)throw new AssertionError("cancel no false completed work");
-        System.out.println("WorldRegistry PASS");
+        if(fromV2.get(id).latestMileage()!=null||migrated.get(id).latestMileage()!=null)throw new AssertionError("legacy mileage must be unknown");
+        try{planned.recordMileage(id,100,123456789L,true);throw new AssertionError("first reading cannot be correction");}catch(IllegalArgumentException expected){}
+        WorldRegistry withMileage=planned.recordMileage(id,123456L,123456790L,false);
+        if(planned.get(id).latestMileage()!=null||withMileage.get(id).latestMileage().km!=123456L)throw new AssertionError("local immutable mileage");
+        WorldRegistry corrected=withMileage.recordMileage(id,123000L,123456791L,true);
+        if(corrected.get(id).mileage.size()!=2||!corrected.get(id).latestMileage().correction)throw new AssertionError("correction retains history");
+        String badFirst=corrected.encode().replaceFirst("\"correction\":false","\"correction\":true");
+        try{WorldRegistry.decode(badFirst);throw new AssertionError("invalid first correction");}catch(org.json.JSONException expected){}
+        WorldRegistry mileageRestored=WorldRegistry.decode(corrected.encode());
+        if(mileageRestored.get(id).latestMileage().km!=123000L||mileageRestored.get(id).notes.size()!=1||mileageRestored.get(id).reminder==null)throw new AssertionError("mileage roundtrip preserves maintenance");
+        if(mileageRestored.edit(id,"New","detail").completeReminder(id,123456792L).get(id).mileage.size()!=2)throw new AssertionError("other mutations preserve readings");
+        try{withMileage.recordMileage(id,1,123456791L,false);throw new AssertionError("decrease without confirmation");}catch(IllegalArgumentException expected){}
+        try{withMileage.recordMileage(id,123457,123456789L,false);throw new AssertionError("stale timestamp");}catch(IllegalArgumentException expected){}
+        try{withMileage.recordMileage(r.items.get(1).id,100,123456793L,false);throw new AssertionError("mileage for house");}catch(IllegalArgumentException expected){}
+        try{withMileage.recordMileage(id,-1,123456793L,false);throw new AssertionError("negative mileage");}catch(IllegalArgumentException expected){}
+        WorldSummary due=WorldSummary.of(mileageRestored,"garage",java.time.LocalDate.parse("2027-01-20"));
+        if(due.objects!=1||due.due!=1||due.planned!=0||due.inWork!=null)throw new AssertionError("known counts, unknown live work");
+        WorldSummary home=WorldSummary.of(mileageRestored,"home",java.time.LocalDate.parse("2027-01-20"));if(home.objects!=1||home.withoutReminder!=1||home.due!=0)throw new AssertionError("category isolated");
+        System.out.println("WorldRegistry, mileage and summary PASS");
     }
 }

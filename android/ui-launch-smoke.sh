@@ -299,9 +299,34 @@ PYOBD
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
+# Enter and verify a real local odometer reading, including history; no ECU claim.
 tap_label 'CI-Test-Car'
 ui_dump
-tap_label 'Диагностика ELM327'
+tap_label 'Пробег не указан. Ввести пробег. Изменить показание'
+ui_dump
+tap_label 'Пробег, км'
+"$adb" shell input text '123456'
+ui_dump
+tap_label 'Сохранить'
+ui_dump
+grep -Fq 'Введено владельцем' "$smoke/ui.xml"
+tap_label 'История пробега · 1'
+ui_dump
+grep -Fq 'История пробега' "$smoke/ui.xml"
+grep -Fq 'Владелец' "$smoke/ui.xml"
+tap_label 'Закрыть'
+ui_dump
+echo 'Garage local odometer and history UI PASS (manual reading).'
+# The new mileage controls can move diagnosis below the viewport.
+diag_open=0
+for attempt in 1 2 3;do
+  if tap_label 'Диагностика ELM327';then diag_open=1;break;fi
+  dimensions="$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')"
+  width="${dimensions%x*}";height="${dimensions#*x}"
+  "$adb" shell input swipe "$((width/2))" "$((height*8/10))" "$((width/2))" "$((height*4/10))" 400
+  ui_dump
+done
+[[ "$diag_open" == 1 ]]
 sleep 2
 "$adb" shell dumpsys activity activities > "$smoke/obd-activity.txt"
 grep -E 'topResumedActivity|mResumedActivity' "$smoke/obd-activity.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.ObdActivity'
