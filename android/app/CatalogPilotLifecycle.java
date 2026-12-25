@@ -22,6 +22,7 @@ final class CatalogPilotLifecycle implements AutoCloseable{
  synchronized CatalogPilotWorker.Choice prepareWorker()throws IOException{return worker().prepare(flow.approvedRoute());}
  synchronized CatalogPilotWorker.Choice workerDisplay()throws IOException{flow.approvedRoute();return worker().display();}
  synchronized void workerConsent(long ticket,boolean payload)throws IOException{flow.approvedRoute();worker().consent(ticket,payload);}
+ synchronized void workerConsent(long ticket,boolean payload,CatalogPayloadScope scope)throws IOException{flow.approvedRoute();worker().consent(ticket,payload,scope);}
  synchronized CatalogProgress workerStep()throws IOException{flow.approvedRoute();return worker().step();}
  void signalWorker(){if(worker!=null)worker.signal();}
  @Override public synchronized void close()throws IOException{

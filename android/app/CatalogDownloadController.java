@@ -4,7 +4,7 @@ import java.util.*;
 /** Serial worker; one bounded chunk or one verification per step. Synthetic transport until native H2. */
 final class CatalogDownloadController implements AutoCloseable {
     enum Network {OFFLINE,UNMETERED,METERED}
-    enum State {PAUSED,OFFLINE,WAIT_NETWORK_CONSENT,WAIT_STORAGE,MANIFEST,DOWNLOADING,VERIFYING,COMPLETE,RETRY,INVALID_SNAPSHOT}
+    enum State {PAUSED,OFFLINE,WAIT_NETWORK_CONSENT,WAIT_STORAGE,MANIFEST,DOWNLOADING,VERIFYING,COMPLETE,SEED_COMPLETE,RETRY,INVALID_SNAPSHOT}
     interface NetworkProbe {Network current();}
     interface SpaceProbe {long usableBytes()throws IOException;}
     static final long STORAGE_RESERVE=32*CatalogDatasetSpec.MIB;
@@ -18,7 +18,7 @@ final class CatalogDownloadController implements AutoCloseable {
     private final CatalogTrustStore trust;private final CatalogPartWriter writer;private final NetworkProbe network;private final Factory factory;
     private final CatalogVerifiedResolver resolver;private final CatalogTrustStore.Ready semantic;private final SpaceProbe space;private final Set<String> verified=new HashSet<>(),resetOnce=new HashSet<>(),prepared=new HashSet<>();
     private volatile CatalogReceipt current,consent;private CatalogReceipt rejected;private volatile boolean paused,refreshRequested=true,metadataConsent;
-    private boolean explicitAll;
+    private boolean explicitAll;private CatalogPayloadScope scope=CatalogPayloadScope.FULL;private CatalogTrustStore.Ready seedVerifier;
     private Transport transport;private int position;private boolean scanned;
     private volatile State state=State.MANIFEST;private volatile long totalBytes,verifiedBytes;
     private long readableGeneration,reusedVerifiedBytes,requestedPayloadBytes,receivedPayloadBytes,grantStartRequested;
@@ -33,25 +33,28 @@ final class CatalogDownloadController implements AutoCloseable {
     }
     /** Pilot explicitly requests metadata then the exact payload on any network. */
     synchronized void requireExplicitConsent(){if(current!=null||transport!=null)throw new IllegalStateException("controller already started");explicitAll=true;}
+    synchronized void seedVerifier(CatalogTrustStore.Ready verifier){if(current!=null||transport!=null)throw new IllegalStateException("controller started");seedVerifier=Objects.requireNonNull(verifier);}
     synchronized CatalogReceipt currentReceipt(){return current;}
     State state(){return state;}long totalBytes(){return totalBytes;}long verifiedBytes(){return verifiedBytes;}
     // Call on serial worker, then post immutable snapshot to UI.
     synchronized CatalogProgress progress(){return new CatalogProgress(state,current==null?0:current.generation,readableGeneration,verifiedBytes,totalBytes,reusedVerifiedBytes,requestedPayloadBytes,receivedPayloadBytes,grantRemaining());}
-    private long grantRemaining(){return explicitAll&&current!=null&&current.same(consent)?Math.max(0,totalBytes-(requestedPayloadBytes-grantStartRequested)):0;}
+    private long grantRemaining(){return explicitAll&&current!=null&&current.same(consent)?Math.max(0,scope.bytes(current)-(requestedPayloadBytes-grantStartRequested)):0;}
     private void markVerified(CatalogReceipt.Entry e){if(verified.add(e.spec.id)){verifiedBytes+=e.size;if(!requestedEntries.contains(e.spec.id))reusedVerifiedBytes+=e.size;}}
-    synchronized void allowMeteredCurrent(){if(!explicitAll)consent=current;}
+    synchronized void allowMeteredCurrent(){if(!explicitAll){scope=CatalogPayloadScope.FULL;consent=current;}}
     // H3B explicit consent is accepted only for the same verified receipt that
     // is currently visible in this controller, never for a future generation.
     synchronized boolean allowMeteredExact(CatalogReceipt receipt){
-        if(receipt==null||current==null||!current.same(receipt))return false;
-        consent=current;metadataConsent=false;grantStartRequested=requestedPayloadBytes;return true;
+        return allowMeteredExact(receipt,CatalogPayloadScope.FULL);
     }
-    synchronized void allowMeteredMetadata(){
-        // A metadata-only choice is a new operation, not permission to reuse
-        // an earlier payload grant or an open transport left by corrupt-part RETRY.
-        if(explicitAll){consent=null;disconnect();}
-        metadataConsent=true;refreshRequested=true;
+    synchronized boolean allowMeteredExact(CatalogReceipt receipt,CatalogPayloadScope requested){
+        if(receipt==null||current==null||!current.same(receipt)||requested==null||
+           requested==CatalogPayloadScope.SEED&&(!explicitAll||seedVerifier==null))return false;
+        scope=requested;consent=current;metadataConsent=false;grantStartRequested=requestedPayloadBytes;return true;
     }
+    synchronized void allowMeteredMetadata(){if(explicitAll){consent=null;scope=CatalogPayloadScope.FULL;disconnect();}metadataConsent=true;refreshRequested=true;}
+    /** A stopped explicit transfer cannot retain permission to reconnect or request bytes.
+     * The next displayed user choice starts a new bounded grant. */
+    synchronized void revokeExplicitGrant(){if(explicitAll){consent=null;metadataConsent=false;disconnect();}}
     // Cancel closes on the serial worker after its bounded native operation. UI must not wait here.
     void pause(){paused=true;}
     void resume(){paused=false;}
@@ -77,8 +80,12 @@ final class CatalogDownloadController implements AutoCloseable {
             CatalogTrustStore.View view=trust.restore();adopt(view);
             Network n=network.current();
             if(n==null)n=Network.OFFLINE;
-            // Verify/recover already-downloaded entries even with no network.
-            if(current!=null&&!scanned){
+            // Legacy offline behavior retains its full local scan. The explicit
+            // pilot must show metadata before hashing unrelated local payloads.
+            // Only a FULL grant authorizes the large scan; SEED verifies its
+            // one independent file in the scoped loop below (or known verified).
+            boolean scanFull=!explicitAll||!metadataConsent&&current!=null&&current.same(consent)&&scope==CatalogPayloadScope.FULL;
+            if(current!=null&&!scanned&&scanFull){
                 List<String> order=CatalogDatasetSpec.priority();
                 if(position<order.size()){
                     CatalogReceipt.Entry e=current.entries.get(order.get(position));
@@ -87,7 +94,17 @@ final class CatalogDownloadController implements AutoCloseable {
                 }
                 scanned=true;position=0;
             }
-            if(current!=null&&verified.size()==current.entries.size()){
+            // A seed-only grant cannot promote the full generation, even when
+            // every asset was already cached. Verify this independent family and retire.
+            if(explicitAll&&scope==CatalogPayloadScope.SEED&&current!=null){
+                if(!current.same(consent)){disconnect();return state=State.WAIT_NETWORK_CONSENT;}
+                if(verified.contains(CatalogPayloadScope.SEED_ID)){
+                    boolean ok=seedVerifier!=null&&seedVerifier.allReadable(current);
+                    consent=null;metadataConsent=false;disconnect();
+                    return state=ok?State.SEED_COMPLETE:State.INVALID_SNAPSHOT;
+                }
+            }
+            if(current!=null&&verified.size()==current.entries.size()&&(!explicitAll||scope==CatalogPayloadScope.FULL&&current.same(consent))){
                 // Never announce COMPLETE without durable full-generation readback.
                 if(!current.same(rejected)){
                     // Verify once under the trust publication lock. A false semantic
@@ -121,7 +138,7 @@ final class CatalogDownloadController implements AutoCloseable {
             if(!allowed(n,false)){disconnect();return state=State.WAIT_NETWORK_CONSENT;}
             List<String> order=CatalogDatasetSpec.priority();
             for(String id:order){
-                if(verified.contains(id))continue;
+                if(verified.contains(id)||explicitAll&&!scope.permits(id))continue;
                 CatalogReceipt.Entry e=current.entries.get(id);
                 // A previous publish may have completed before transient readback failed.
                 if(writer.readable(e)!=null||writer.recover(e)){markVerified(e);writer.cleanupRepaired(e);return state=State.VERIFYING;}

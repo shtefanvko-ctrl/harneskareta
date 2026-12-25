@@ -22,15 +22,15 @@ public final class CatalogRouteActivity extends Activity {
  private CatalogTransferUiPolicy flow=new CatalogTransferUiPolicy();
  private TextView status,challenge,preview,network,progress;
  private EditText grant;
- private Button begin,copy,review,confirm,prepare,metadata,payload,close;
+ private Button begin,copy,review,confirm,prepare,metadata,seedPayload,payload,close;
  private final CatalogPassiveCeremony passive=new CatalogPassiveCeremony();
  private boolean foreground;private String rawChallenge="";
  private final Runnable expirePassive=()->{if(passive.copied()&&passive.expired(SystemClock.elapsedRealtime()))fail("Срок передачи запроса истёк. Создайте новый запрос.");};
  private String owner,peer,shownRoute,approvedRoute;
- private long choice,choiceGen,choiceBytes;
+ private long choice,choiceGen,choiceBytes,choiceSeedBytes;
  private String choiceDigest="";
  private boolean choiceVerified,choiceMetered,consentPayload,consentVerified;
- private long consentGeneration,consentBytes;
+ private long consentGeneration,consentBytes;private CatalogPayloadScope consentScope;
  private String consentDigest="";
  private final Runnable stepTask=()->{if(connection!=null&&!requests.pending()&&running())send(CatalogRouteService.STEP,null);};
  private final Runnable timeout=()->fail("Ответ не получен. Закрытие процесса не подтверждено; сохранённые файлы не удаляются.");
@@ -52,8 +52,9 @@ public final class CatalogRouteActivity extends Activity {
   confirm=button(box,"Подтвердить этот маршрут",v->send(CatalogRouteService.CONFIRM,null));
   prepare=button(box,"Проверить Wi-Fi и локальный снимок",v->send(CatalogRouteService.PREPARE,null));
   network=label(this,"",13,MUTED,false);network.setTextIsSelectable(true);add(box,network,6);
-  metadata=button(box,"Разрешить получение подписанного списка",v->consent(false));
-  payload=button(box,"Разрешить загрузку выбранного снимка",v->consent(true));
+  metadata=button(box,"Разрешить получение подписанного списка",v->consent(null));
+  seedPayload=button(box,"Загрузить только начальный справочник",v->consent(CatalogPayloadScope.SEED));
+  payload=button(box,"Разрешить загрузку полного снимка",v->consent(CatalogPayloadScope.FULL));
   progress=label(this,"",14,INK,true);add(box,progress,6);
   close=button(box,"Остановить и закрыть сеанс",v->requestClose());
   ScrollView scroll=new ScrollView(this);scroll.addView(box);setContentView(scroll);controls();
@@ -67,6 +68,8 @@ public final class CatalogRouteActivity extends Activity {
   grant.setEnabled(review.isEnabled());confirm.setEnabled(idle&&gate.state()==CatalogRouteReplyGate.State.IDLE&&shownRoute!=null);
   prepare.setVisibility(approved()?View.VISIBLE:View.GONE);prepare.setEnabled(idle&&approved());
   metadata.setVisibility(approved()&&choice>0?View.VISIBLE:View.GONE);metadata.setEnabled(idle&&approved()&&choice>0);
+  seedPayload.setVisibility(approved()&&choiceVerified?View.VISIBLE:View.GONE);seedPayload.setEnabled(idle&&approved()&&choiceVerified&&choice>0&&flow.phase()==CatalogTransferUiPolicy.Phase.STOPPED);
+  if(choiceVerified)seedPayload.setText("Только начальный справочник · "+bytes(choiceSeedBytes));
   payload.setVisibility(approved()&&choiceVerified?View.VISIBLE:View.GONE);payload.setEnabled(idle&&approved()&&choiceVerified&&choice>0&&flow.phase()==CatalogTransferUiPolicy.Phase.STOPPED);
   if(choiceVerified)payload.setText("Разрешить данные · "+bytes(choiceBytes));
   close.setEnabled(active&&gate.state()!=CatalogRouteReplyGate.State.CLOSING);
@@ -99,11 +102,12 @@ public final class CatalogRouteActivity extends Activity {
   }catch(RuntimeException e){passive.retire();status.setText("Не удалось скопировать запрос. Завершите сеанс и создайте новый.");}
   controls();
  }
- private void consent(boolean payloadGrant){
+ private void consent(CatalogPayloadScope scope){
+  boolean payloadGrant=scope!=null;
   if(!foreground||requests.pending()||running()||choice<=0||!approved())return;
   if(payloadGrant&&(!choiceVerified||choiceGen<=0||choiceBytes<=0||flow.phase()!=CatalogTransferUiPolicy.Phase.STOPPED))return;
-  consentPayload=payloadGrant;consentVerified=choiceVerified;consentGeneration=choiceGen;consentBytes=choiceBytes;consentDigest=choiceDigest;
-  Bundle b=new Bundle();b.putLong("choice",choice);b.putBoolean("payload",payloadGrant);clearChoice();
+  consentPayload=payloadGrant;consentVerified=choiceVerified;consentGeneration=choiceGen;consentScope=scope;consentBytes=scope==CatalogPayloadScope.SEED?choiceSeedBytes:choiceBytes;consentDigest=choiceDigest;
+  Bundle b=new Bundle();b.putLong("choice",choice);b.putBoolean("payload",payloadGrant);if(payloadGrant)b.putString("scope",scope.name());clearChoice();
   status.setText(payloadGrant?"Подтверждаем объём и поколение…":"Подтверждаем получение списка…");send(CatalogRouteService.CONSENT,b);
  }
  private void send(int code,Bundle data){
@@ -128,8 +132,8 @@ public final class CatalogRouteActivity extends Activity {
     if(!approved()||b.getLong("epoch",0)!=gate.epoch()||m.what!=CatalogRouteService.OK)throw new IOException("worker response rejected");
     if(command==CatalogRouteService.PREPARE||command==CatalogRouteService.DISPLAY)showChoice(b);
     else if(command==CatalogRouteService.CONSENT){
-     if(consentPayload)flow.startPayload(consentGeneration,consentDigest,consentBytes,consentVerified);else flow.startMetadata();
-     status.setText(consentPayload?"Загрузка выбранного снимка. Можно остановить.":"Проверяем подписанный список, без загрузки баз.");
+     if(consentPayload)flow.startPayload(consentGeneration,consentDigest,consentBytes,consentVerified,consentScope);else flow.startMetadata();
+     status.setText(consentPayload?(consentScope==CatalogPayloadScope.SEED?"Загрузка только начального справочника. Можно остановить.":"Загрузка полного снимка. Можно остановить."):"Проверяем подписанный список, без загрузки баз.");
      ui.post(stepTask);
     }else handleProgress(b);
     controls();return;
@@ -169,28 +173,29 @@ public final class CatalogRouteActivity extends Activity {
   boolean verified=b.getBoolean("manifestVerified",false);
   if(id<=0||gen<0||size<0||starter<0||starter>size||!approvedRoute.equals(route)||local==null||local.length()>15||!CatalogLanRoute.parse(local+":1").socket.equals(local+":1")||size>28L*512*1024*1024||
      gen==0&&(size!=0||starter!=0||!digest.isEmpty()||verified)||gen>0&&(size<=0||starter<=0||!CatalogDatasetSpec.digest(digest)))throw new IOException("invalid preview");
-  choice=id;choiceGen=gen;choiceBytes=size;choiceDigest=digest;choiceVerified=verified;choiceMetered=b.getBoolean("metered",true);
+  choice=id;choiceGen=gen;choiceBytes=size;choiceSeedBytes=starter;choiceDigest=digest;choiceVerified=verified;choiceMetered=b.getBoolean("metered",true);
   if(verified&&flow.phase()==CatalogTransferUiPolicy.Phase.NONE)flow.pause();
   network.setText("Wi-Fi: "+(choiceMetered?"с тарификацией":"без тарификации по данным Android")+"\nЛокальный адрес: "+local+"\nLinux: "+route+"\n"+
-   (gen==0?"Подписанный список ещё не получен.":(verified?"Проверенный список":"Сохранённый список · требуется новая проверка")+"\nПоколение "+gen+" · полный объём "+bytes(size)+"\nПервый в очереди: стартовый справочник "+bytes(starter)+"; остальные "+bytes(size-starter)+"\nЛимит запросов данных за одно разрешение: "+size+" Б (≈ "+bytes(size)+"). Служебный трафик отдельно; повторы расходуют лимит.\nХэш снимка: "+digest));
+   (gen==0?"Подписанный список ещё не получен.":(verified?"Проверенный список":"Сохранённый список · требуется новая проверка")+"\nПоколение "+gen+" · полный объём "+bytes(size)+"\nПервый в очереди: стартовый справочник "+bytes(starter)+"; остальные "+bytes(size-starter)+"\nЛимит запроса начального справочника: "+starter+" Б; полного снимка: "+size+" Б. Служебный трафик отдельно; повторы расходуют лимит.\nХэш снимка: "+digest));
   status.setText(verified?"Проверьте поколение и объём. Повторное разрешение требуется при исчерпании лимита. Загрузка только после согласия.":"Разрешите получение списка; базы ещё не загружаются.");
  }
  private void handleProgress(Bundle b)throws IOException{
   CatalogDownloadController.State s=CatalogDownloadController.State.valueOf(b.getString("state",""));
   CatalogProgress p=new CatalogProgress(s,b.getLong("generation",-1),b.getLong("previous",-1),b.getLong("verifiedBytes",-1),b.getLong("totalBytes",-1),b.getLong("reusedVerifiedBytes",-1),b.getLong("requestedPayloadBytes",-1),b.getLong("receivedPayloadBytes",-1),b.getLong("grantRemainingBytes",-1));
   if(p.ready!=b.getBoolean("ready",false))throw new IOException("progress mismatch");
-  progress.setText("Поколение "+p.generation+" · проверено "+bytes(p.verifiedBytes)+" / "+bytes(p.totalBytes)+"\nПолностью проверено без новых запросов в сеансе: "+bytes(p.reusedVerifiedBytes)+"\nВ этом сеансе: запрошено "+bytes(p.requestedPayloadBytes)+", получено проверенных блоков "+bytes(p.receivedPayloadBytes)+"\nОстаток лимита запросов: "+bytes(p.grantRemainingBytes)+" (без служебного трафика)\n"+(p.previousGeneration>0?"Сохранённый снимок: "+p.previousGeneration:"Предыдущий снимок не подтверждён"));
+  progress.setText((consentScope==CatalogPayloadScope.SEED?"Разрешён только начальный справочник: "+bytes(consentBytes)+"\n":"")+"Полный снимок, поколение "+p.generation+" · проверено "+bytes(p.verifiedBytes)+" / "+bytes(p.totalBytes)+"\nПолностью проверено без новых запросов в сеансе: "+bytes(p.reusedVerifiedBytes)+"\nВ этом сеансе: запрошено "+bytes(p.requestedPayloadBytes)+", получено проверенных блоков "+bytes(p.receivedPayloadBytes)+"\nОстаток лимита запросов: "+bytes(p.grantRemainingBytes)+" (без служебного трафика)\n"+(p.previousGeneration>0?"Сохранённый снимок: "+p.previousGeneration:"Предыдущий снимок не подтверждён"));
   CatalogTransferUiPolicy.Next next=flow.progress(p);
   switch(next){
    case CONTINUE:ui.post(stepTask);break;
    case SHOW_RECEIPT:clearChoice();send(CatalogRouteService.DISPLAY,null);break;
+   case SEED_READY:clearChoice();status.setText("Начальный справочник проверен. Другие файлы не запрашивались в этом разрешении. Можно закрыть сеанс или нажать «Проверить Wi-Fi и локальный снимок» для нового выбора.");break;
    case READY:clearChoice();status.setText("Снимок готов по проверкам целостности и семантики. Можно закрыть сеанс.");break;
    case STOP:clearChoice();status.setText(s==CatalogDownloadController.State.WAIT_STORAGE?"Недостаточно свободного места. Старые данные не удалены.":s==CatalogDownloadController.State.INVALID_SNAPSHOT?"Снимок не прошёл проверку. Сохранён предыдущий.":"Загрузка приостановлена: "+s.name()+". Проверенные файлы сохранены.");break;
    case IGNORE:break;
   }
  }
  private static String bytes(long n){return String.format(Locale.ROOT,"%.2f МБ",n/1000000.0);}
- private void clearChoice(){choice=0;choiceGen=0;choiceBytes=0;choiceDigest="";choiceVerified=false;}
+ private void clearChoice(){choice=0;choiceGen=0;choiceBytes=0;choiceSeedBytes=0;choiceDigest="";choiceVerified=false;}
  private void requestClose(){
   ui.removeCallbacks(stepTask);flow.close();clearChoice();
   if(remote!=null&&gate.close()){status.setText("Запрошено закрытие. Ожидаем подтверждение…");send(CatalogRouteService.CANCEL,null);}
@@ -201,7 +206,7 @@ public final class CatalogRouteActivity extends Activity {
   ++serial;ui.removeCallbacks(timeout);ui.removeCallbacks(stepTask);ui.removeCallbacks(expirePassive);passive.retire();rawChallenge="";
   ServiceConnection c=connection;Messenger r=remote,back=reply;long old=gate.epoch();
   connection=null;remote=null;reply=null;gate.retire();requests.retire();flow.close();clearChoice();
-  owner=null;peer=null;shownRoute=null;approvedRoute=null;consentDigest="";
+  owner=null;peer=null;shownRoute=null;approvedRoute=null;consentDigest="";consentScope=null;
   if(r!=null&&old>0)try{Message m=Message.obtain(null,CatalogRouteService.CANCEL);m.replyTo=back;Bundle d=new Bundle();d.putLong("epoch",old);d.putLong("request",requests.issue(CatalogRouteService.CANCEL));m.setData(d);r.send(m);}catch(IOException|RemoteException|RuntimeException ignored){}
   requests.retire();if(c!=null)try{unbindService(c);}catch(RuntimeException ignored){}
   challenge.setText("");preview.setText("");grant.setText("");network.setText("");progress.setText("");grant.setVisibility(View.VISIBLE);review.setVisibility(View.VISIBLE);confirm.setVisibility(View.VISIBLE);controls();

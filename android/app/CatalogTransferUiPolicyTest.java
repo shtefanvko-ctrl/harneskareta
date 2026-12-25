@@ -17,6 +17,10 @@ final class CatalogTransferUiPolicyTest{
   u.startPayload(2,a,100,true);yes(u.progress(p(WAIT_STORAGE,2,5,100))==CatalogTransferUiPolicy.Next.STOP);
   u.startPayload(2,a,100,true);yes(u.progress(new CatalogProgress(COMPLETE,2,2,100,100))==CatalogTransferUiPolicy.Next.READY);
   u.startPayload(2,a,100,true);yes(u.progress(p(COMPLETE,2,100,100))==CatalogTransferUiPolicy.Next.STOP);
+  u.startPayload(2,a,5,true,CatalogPayloadScope.SEED);yes(u.progress(p(SEED_COMPLETE,2,5,100))==CatalogTransferUiPolicy.Next.SEED_READY);
+  yes(u.progress(p(DOWNLOADING,2,6,100))==CatalogTransferUiPolicy.Next.IGNORE);
+  u.startPayload(2,a,100,true);yes(u.progress(p(SEED_COMPLETE,2,5,100))==CatalogTransferUiPolicy.Next.STOP);
+  u.startPayload(2,a,5,true,CatalogPayloadScope.SEED);yes(u.progress(new CatalogProgress(COMPLETE,2,2,100,100))==CatalogTransferUiPolicy.Next.STOP);
   u.close();yes(u.progress(p(DOWNLOADING,2,5,100))==CatalogTransferUiPolicy.Next.IGNORE);
   System.out.println("PASS metadata halts at signed list, payload explicit fresh, generation/storage/error stop, COMPLETE only semantic/ready, retired step ignored");
  }

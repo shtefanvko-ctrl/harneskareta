@@ -31,12 +31,32 @@ final class CatalogAndroidPilotWorker implements CatalogPilotWorker.Factory{
    final CatalogWorkerTransport w=transport;
    final CatalogDownloadController controller=new CatalogDownloadController(cache.trust,cache.writer,w::network,w,new CatalogSemanticReadiness(cache.resolver));
    controller.requireExplicitConsent();
+   controller.seedVerifier(receipt->{
+    // Use the same protected read path as the actual screen, not just ready-file bytes.
+    CatalogReaderBridge bridge=new CatalogReaderBridge(app);
+    CatalogReadSelection.Selected chosen=bridge.select(CatalogPayloadScope.SEED_ID);
+    if(chosen.source!=CatalogReadSelection.Source.SIGNED_CURRENT||chosen.generation!=receipt.generation||
+      !chosen.owner.equals(receipt.owner)||!chosen.manifestDigest.equals(receipt.digest))return false;
+    try(java.io.InputStream in=bridge.openCompanion(chosen,CatalogPayloadScope.SEED_ID)){
+     CatalogSeedReader.decode(in,false);
+    }catch(org.json.JSONException malformed){return false;}
+    catch(Exception failure){throw new IOException("starter reader unavailable",failure);}
+    bridge.requireStillSelected(chosen,CatalogPayloadScope.SEED_ID);return true;
+   });
    final CatalogWorkerConsent consent=new CatalogWorkerConsent(w,controller);
    return new CatalogPilotWorker.Session(){
     public CatalogMeteredGate.Display display()throws IOException{return consent.display();}
     public void metadata(CatalogMeteredGate.Display d)throws IOException{consent.acceptMetadata(d);}
     public void payload(CatalogMeteredGate.Display d)throws IOException{consent.acceptPayload(d);}
-    public CatalogProgress step()throws IOException{authority.requireApproved(route);controller.step();return controller.progress();}
+    public void payload(CatalogMeteredGate.Display d,CatalogPayloadScope scope)throws IOException{consent.acceptPayload(d,scope);}
+    public CatalogProgress step()throws IOException{
+     authority.requireApproved(route);CatalogDownloadController.State s=controller.step();
+     switch(s){
+      case MANIFEST:case VERIFYING:case DOWNLOADING:break;
+      default:controller.revokeExplicitGrant();w.revokePayload();
+     }
+     return controller.progress();
+    }
     public CatalogReceipt currentReceipt(){return controller.currentReceipt();}
     public void signal(){controller.pause();w.invalidate();}
     public void closeChecked()throws IOException{
