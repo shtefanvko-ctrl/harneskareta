@@ -146,6 +146,11 @@ impl DeviceIdentity {
         manifest.sign(&self.0)
     }
 
+    #[cfg(target_os = "linux")]
+    pub(crate) fn sign_catalog_route(&self, wire: &[u8]) -> ed25519_dalek::Signature {
+        self.0.sign(wire)
+    }
+
     pub fn public_key(&self) -> VerifyingKey {
         self.0.public_key()
     }

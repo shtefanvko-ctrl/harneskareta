@@ -6,6 +6,9 @@ mod catalog_cli;
 #[cfg(target_os = "linux")]
 #[path = "node_lab/catalog_serve_cli.rs"]
 mod catalog_serve_cli;
+#[cfg(target_os = "linux")]
+#[path = "node_lab/catalog_route_cli.rs"]
+mod catalog_route_cli;
 
 #[cfg(target_os = "linux")]
 fn main() -> std::process::ExitCode {
@@ -15,6 +18,9 @@ fn main() -> std::process::ExitCode {
     let argv: Vec<_> = env::args_os().skip(1).collect();
     if argv.first().is_some_and(|v| v == "catalog-manifest") {
         return catalog_cli::run(&argv[1..]);
+    }
+    if argv.first().is_some_and(|v| v == "catalog-approve-route") {
+        return catalog_route_cli::run(&argv[1..]);
     }
     if argv.first().is_some_and(|v| v == "catalog-serve") {
         return catalog_serve_cli::run(&argv[1..]);
