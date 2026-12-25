@@ -262,8 +262,21 @@ ui_dump
 "$adb" shell dumpsys activity activities > "$smoke/obd-direct-activity.txt"
 grep -E 'topResumedActivity|mResumedActivity' "$smoke/obd-direct-activity.txt" | grep -F 'org.microcore.genesis.lab/.ObdActivity'
 grep -Fq 'CI-Test-Car' "$smoke/ui.xml"
-grep -Fq 'Автоподключение ELM327' "$smoke/ui.xml"
-grep -Fq 'Выбрать другой адаптер' "$smoke/ui.xml"
+# Material Button may expose its all-caps transformed text in accessibility.
+# Match exact label case-insensitively and verify a visible, enabled control.
+python3 - "$smoke/ui.xml" <<'PYOBD'
+import sys,re,xml.etree.ElementTree as E
+nodes=list(E.parse(sys.argv[1]).getroot().iter('node'))
+def visible_enabled_button(n,label):
+ a=n.attrib
+ if a.get('text','').casefold()!=label.casefold() or a.get('class')!='android.widget.Button' or a.get('enabled')!='true' or a.get('clickable')!='true':return False
+ m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',a.get('bounds',''))
+ return bool(m and int(m[3])>int(m[1]) and int(m[4])>int(m[2]))
+for label in ['Автоподключение ELM327','Выбрать другой адаптер']:
+ if not any(visible_enabled_button(n,label) for n in nodes):
+  print('Visible button labels:',[n.attrib.get('text') for n in nodes if n.attrib.get('class')=='android.widget.Button'])
+  raise AssertionError('Expected enabled visible button: '+label)
+PYOBD
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump

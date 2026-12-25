@@ -38,7 +38,7 @@ public final class IgnitionPreviewActivity extends Activity{
   HttpURLConnection c=(HttpURLConnection)selected.openConnection(new URL("http://"+IgnitionPreviewStatus.HOST+IgnitionPreviewStatus.PATH),java.net.Proxy.NO_PROXY);
   final long deadline=android.os.SystemClock.elapsedRealtime()+5500;
   try{c.setInstanceFollowRedirects(false);c.setRequestMethod("GET");c.setConnectTimeout(1800);c.setReadTimeout(1800);c.setUseCaches(false);
-   if(c.getResponseCode()!=200||android.os.SystemClock.elapsedRealtime()>deadline||c.getContentType()==null||!c.getContentType().toLowerCase(java.util.Locale.ROOT).startsWith("application/json"))throw new IOException("status refused");
+   if(c.getResponseCode()!=200||android.os.SystemClock.elapsedRealtime()>deadline||!IgnitionPreviewStatus.jsonMediaType(c.getContentType()))throw new IOException("status refused");
    try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buf=new byte[256];for(int len;(len=in.read(buf))!=-1;){if(closed||android.os.SystemClock.elapsedRealtime()>deadline||out.size()+len>IgnitionPreviewStatus.MAX)throw new IOException("status too large");out.write(buf,0,len);}if(closed||android.os.SystemClock.elapsedRealtime()>deadline)throw new IOException("status deadline");IgnitionPreviewStatus.validate(out.toByteArray());}
   }finally{c.disconnect();}
  }

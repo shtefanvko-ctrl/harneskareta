@@ -11,6 +11,16 @@ final class IgnitionPreviewStatusTest {
   reject("{\"device\":\"KARETA-ESP32\",\"api\":\"1\",\"outputsEnabled\":false}");
   reject("{\"device\":\"KARETA-ESP32\",\"api\":1,\"outputsEnabled\":\"false\"}");
   reject("{\"device\":\"KARETA-ESP32\",\"api\":1,\"outputsEnabled\":false,\"extra\":1}");
+  IgnitionPreviewStatus.validate(" \t{ \"outputsEnabled\" : false,\n\"api\":1, \"device\":\"KARETA-ESP32\" }\r\n".getBytes(StandardCharsets.UTF_8));
+  reject("{\"device\":\"KARETA-ESP32\",\"api\":1,\"outputsEnabled\":false} unexpected");
+  reject("{\"device\":\"KARETA-ESP32\",\"api\":1,\"outputsEnabled\":false} {\"outputsEnabled\":true}");
+  reject("{\"device\":\"KARETA-ESP32\",\"api\":1,\"outputsEnabled\":true,\"outputsEnabled\":false}");
+  reject("{\"device\":\"KARETA-ESP32\",\"device\":\"KARETA-ESP32\",\"outputsEnabled\":false}");
+  reject("{\"device\":\"KARETA-ESP32\",\"api\":1,\"outputsEnabled\":false,}");
+  reject("{'device':'KARETA-ESP32','api':1,'outputsEnabled':false}");
+  reject("{\"device\":\"KARETA-ESP32\",\"api\":1.0,\"outputsEnabled\":false}");
+  check(IgnitionPreviewStatus.jsonMediaType("application/json; charset=UTF-8"));
+  check(!IgnitionPreviewStatus.jsonMediaType("application/jsonp")&&!IgnitionPreviewStatus.jsonMediaType("text/json")&&!IgnitionPreviewStatus.jsonMediaType(null));
   reject("not json");System.out.println("PASS exact read-only ESP32 preview status, local Wi-Fi subnet, malformed/live output refused");
  }
 }
