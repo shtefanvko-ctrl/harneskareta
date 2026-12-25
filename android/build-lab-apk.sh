@@ -66,7 +66,7 @@ java -cp "$work/tests:$json" org.microcore.genesis.lab.WorldReferenceRouteTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.CityBoundaryTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.CityPickerQueryTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.CatalogPaneStateTest
-javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/TsbPackedLinks{,Test}.java android/app/ReferenceCacheInspector{,Test}.java android/app/RegistryQueryEpoch{,Test}.java android/app/CatalogRefreshState{,Test}.java android/app/ContactDiscoveryConsent{,Test}.java android/app/ContactDiscoveryBatch{,Test}.java android/app/ContactDiscoveryResult{,Test}.java android/app/ContactDiscoveryProgress{,Test}.java android/app/ContactDiscoveryDelta{,Test}.java android/app/ContactDiscoverySession{,Test}.java android/app/MainTabModel{,Test}.java android/app/ShellMetrics{,Test}.java android/app/HermesGesture{,Test}.java android/app/HomePalette{,Test}.java
+javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/TsbPackedLinks{,Test}.java android/app/ReferenceCacheInspector{,Test}.java android/app/RegistryQueryEpoch{,Test}.java android/app/CatalogRefreshState{,Test}.java android/app/ContactDiscoveryConsent{,Test}.java android/app/ContactDiscoveryBatch{,Test}.java android/app/ContactDiscoveryResult{,Test}.java android/app/ContactDiscoveryProgress{,Test}.java android/app/ContactDiscoveryDelta{,Test}.java android/app/ContactDiscoverySession{,Test}.java android/app/MainTabModel{,Test}.java android/app/ShellMetrics{,Test}.java android/app/HermesGesture{,Test}.java android/app/HomePalette{,Test}.java android/app/ThemePalette{,Test}.java android/app/ThemeRoles{,Test}.java android/app/ThemeSelection{,Test}.java
 java -cp "$work/tests" org.microcore.genesis.lab.RegistryQueryEpochTest
 java -cp "$work/tests" org.microcore.genesis.lab.ReferenceCacheInspectorTest
 java -cp "$work/tests" org.microcore.genesis.lab.TsbPackedLinksTest
@@ -81,6 +81,9 @@ java -cp "$work/tests" org.microcore.genesis.lab.MainTabModelTest
 java -cp "$work/tests" org.microcore.genesis.lab.ShellMetricsTest
 java -cp "$work/tests" org.microcore.genesis.lab.HermesGestureTest
 java -cp "$work/tests" org.microcore.genesis.lab.HomePaletteTest
+java -cp "$work/tests" org.microcore.genesis.lab.ThemePaletteTest
+java -cp "$work/tests" org.microcore.genesis.lab.ThemeRolesTest
+java -cp "$work/tests" org.microcore.genesis.lab.ThemeSelectionTest
 javac --release 8 -encoding UTF-8 -cp "$zxing" -d "$work/tests" \
     android/app/ReconnectPlan{,Test}.java android/app/QrInvite{,Test}.java android/app/PlatformPolicy{,Test}.java android/app/CityProjection{,Test}.java android/app/OrderLabStatus{,Test}.java android/app/OrderStatusRetry{,Test}.java
 java -cp "$work/tests" org.microcore.genesis.lab.ReconnectPlanTest

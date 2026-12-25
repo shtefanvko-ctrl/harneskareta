@@ -28,7 +28,7 @@ final class ProductRegistryPane {
     Bundle save(){Bundle b=new Bundle();b.putString("query",query);b.putInt("page",page);b.putBoolean("worldwide",worldwide);return b;}
     void close(){closed=true;generation.advance();if(pending!=null)ui.removeCallbacks(pending);}
     View create(){
-        LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
+        LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));root.setFocusableInTouchMode(true);
         add(root,sectionHeader(host,"Товарный реестр","Open Food Facts / Open Prices",exit),0);
         LinearLayout tabs=new LinearLayout(host);tabs.addView(button("Казахстан",()->switchMode(false)),new LinearLayout.LayoutParams(0,-2,1));tabs.addView(button("Мировой реестр",()->switchMode(true)),new LinearLayout.LayoutParams(0,-2,1));add(root,tabs,4);notice=label(host,notice(),13,MUTED,false);add(root,notice,7);
         EditText input=new EditText(host);input.setHint("Штрихкод, товар, бренд");input.setText(query);input.setTextSize(14);input.setSingleLine(true);input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(120)});pad(input,12,8);input.setMinHeight(dp(host,48));surface(input,PAPER,20,BORDER,false);add(root,input,7);

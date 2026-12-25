@@ -26,7 +26,7 @@ final class NationalRegistryPane {
     Bundle save(){Bundle b=new Bundle();b.putString("query",query);b.putBoolean("geo",geo);b.putBoolean("extra",extra);b.putInt("filter",filter);b.putInt("page",page);return b;}
     void close(){closed=true;generation.advance();if(pending!=null)ui.removeCallbacks(pending);}
     View create(){
-        LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
+        LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));root.setFocusableInTouchMode(true);
         add(root,sectionHeader(host,"Казахстан","Открытые национальные справочники",exit),0);
         LinearLayout types=new LinearLayout(host);types.addView(button("Геоточки",()->switchMode(true,false)),new LinearLayout.LayoutParams(0,-2,1));types.addView(button("Коды",()->switchMode(false,false)),new LinearLayout.LayoutParams(0,-2,1));types.addView(button("Архив",()->switchMode(false,true)),new LinearLayout.LayoutParams(0,-2,1));add(root,types,6);
         notice=label(host,"",12,MUTED,false);add(root,notice,4);

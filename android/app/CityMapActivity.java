@@ -45,7 +45,7 @@ final class CityMapPane {
         route=pickDestination;
         root = new LinearLayout(host);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BACK);
+        root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));
         pad(root,16,6);
         instruction = label(host, route
             ? "Выбери точку назначения, затем нажми «Действия с точкой»."
@@ -169,6 +169,7 @@ final class CityMapPane {
     private final class MapSurface extends View {
         private final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final RectF bounds = new RectF();
+        private final int emptyPaper,emptyText;
         private float zoom = 1, offsetX, offsetY, startX, startY, recentX, recentY;
         private boolean dragging, pinching;
         private final ScaleGestureDetector scaleDetector;
@@ -177,6 +178,7 @@ final class CityMapPane {
 
         MapSurface() {
             super(host);
+            emptyPaper=ThemeStore.current(host)==ThemePalette.Theme.BRAND?0xffecede3:ThemeStore.background(host,PAPER);emptyText=ThemeStore.foreground(host,MUTED);
             setContentDescription("Карта Усть-Каменогорска. Выбрать точку здесь.");
             setFocusable(true);
             setClickable(true);
@@ -201,10 +203,10 @@ final class CityMapPane {
         }
 
         @Override protected void onDraw(Canvas canvas) {
-            canvas.drawColor(0xffecede3);
+            canvas.drawColor(asset==null?emptyPaper:0xffecede3);
             if (asset == null) {
                 bounds.setEmpty();
-                brush.setColor(MUTED);
+                brush.setColor(emptyText);
                 brush.setTextSize(dp(getContext(), 16));
                 canvas.drawText("Подложка карты недоступна", dp(getContext(), 12), dp(getContext(), 30), brush);
                 return;

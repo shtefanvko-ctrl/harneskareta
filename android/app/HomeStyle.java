@@ -32,9 +32,9 @@ final class HomeStyle {
 
     static GradientDrawable shape(Context c, int fill, int radius, int border) {
         GradientDrawable d = new GradientDrawable();
-        d.setColor(fill);
+        d.setColor(ThemeStore.background(c,fill));
         d.setCornerRadius(dp(c, radius));
-        if (border != 0) d.setStroke(dp(c, 1), border);
+        if (border != 0) d.setStroke(dp(c, 1), ThemeStore.background(c,border));
         return d;
     }
 
@@ -42,14 +42,14 @@ final class HomeStyle {
         Context c = view.getContext();
         GradientDrawable base = shape(c, fill, radius, border);
         view.setBackground(pressable ? new RippleDrawable(
-            ColorStateList.valueOf(0x18fc6606), base, shape(c, PAPER, radius, 0)) : base);
+            ColorStateList.valueOf(ThemeStore.current(c)==ThemePalette.Theme.BRAND?0x18fc6606:(ThemeStore.palette(c).accentText&0x00ffffff)|0x18000000), base, shape(c, PAPER, radius, 0)) : base);
     }
 
     static TextView label(Context c, String text, int size, int color, boolean strong) {
         TextView v = new TextView(c);
         v.setText(text);
         v.setTextSize(size);
-        v.setTextColor(color);
+        v.setTextColor(ThemeStore.foreground(c,color));
         v.setFontFeatureSettings("kern");
         if (strong) v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         return v;
@@ -108,7 +108,7 @@ final class HomeStyle {
             this.kind = kind;
             int id=c.getResources().getIdentifier("ms_"+kind,"drawable",c.getPackageName());
             material=id==0?null:c.getDrawable(id).mutate();
-            p.setColor(HomePalette.icon(color));
+            p.setColor(ThemeStore.foreground(c,HomePalette.icon(color)));
             if(material!=null)material.setTint(p.getColor());
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(1.7f);

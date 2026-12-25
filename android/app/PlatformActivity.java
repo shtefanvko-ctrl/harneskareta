@@ -9,7 +9,7 @@ import android.widget.TextView;
 import static org.microcore.genesis.lab.HomeStyle.*;
 
 /** Native platform entry. A QR/domain identifies a source, not a permission to navigate its website. */
-public final class PlatformActivity extends Activity {
+public final class PlatformActivity extends ThemedActivity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         String domain = getIntent().getStringExtra("domain");
@@ -21,13 +21,9 @@ public final class PlatformActivity extends Activity {
             return;
         }
 
-        getWindow().setStatusBarColor(BACK);
-        getWindow().setNavigationBarColor(BACK);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BACK);
+        root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));
         pad(root,16,12);
         add(root,sectionHeader(this,host,"Источник данных MicroCore",this::finish),0);
         LinearLayout card = new LinearLayout(this);
@@ -40,6 +36,7 @@ public final class PlatformActivity extends Activity {
         add(card,label(this,"Площадка сохранена. Когда появится подтверждённый источник данных, её карточки будут отображаться здесь, внутри KARETA.KZ.",14,MUTED,false),6);
         add(root,card,12);
         root.setOnApplyWindowInsetsListener((v,insets) -> {
+            ThemeStore.protectNavigation(v,insets);
             v.setPadding(dp(this,16)+insets.getSystemWindowInsetLeft(),dp(this,12)+insets.getSystemWindowInsetTop(),
                 dp(this,16)+insets.getSystemWindowInsetRight(),dp(this,12)+insets.getSystemWindowInsetBottom());
             return insets.consumeSystemWindowInsets();

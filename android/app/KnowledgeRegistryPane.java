@@ -26,7 +26,7 @@ final class KnowledgeRegistryPane {
     Bundle save(){Bundle b=new Bundle();b.putString("query",query);b.putBoolean("repair",repair);b.putInt("filter",selected);b.putInt("page",page);return b;}
     void close(){closed=true;generation.advance();if(pending!=null)ui.removeCallbacks(pending);}
     View create(){
-        LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
+        LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));root.setFocusableInTouchMode(true);
         add(root,sectionHeader(host,"База знаний","Ремонт и профессии",exit),0);
         LinearLayout tabs=new LinearLayout(host);tabs.addView(button("Ремонты",()->switchMode(true)),new LinearLayout.LayoutParams(0,-2,1));tabs.addView(button("Профессии",()->switchMode(false)),new LinearLayout.LayoutParams(0,-2,1));add(root,tabs,5);
         notice=label(host,"",12,MUTED,false);add(root,notice,5);

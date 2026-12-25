@@ -23,7 +23,7 @@ final class DtcReferencePane{
  Bundle save(){Bundle b=new Bundle();b.putString("query",query);b.putInt("page",page);b.putBoolean("pid_mode",pidMode);return b;}
  void close(){closed=true;epoch.advance();}
  View create(){
-  LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,10);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
+  LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,10);root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));root.setFocusableInTouchMode(true);
   add(root,sectionHeader(host,"Коды неисправностей OBD-II","OBD-II · справочный источник",exit),0);
   add(root,label(host,"Описания издателя на EN/DE, а не диагноз или цена Кареты. Марочные расшифровки уточняются по документации автомобиля.",13,MUTED,false),6);
   Button mode=new Button(host);mode.setText(pidMode?"Параметры PID · перейти к ошибкам":"Коды ошибок · перейти к PID");mode.setOnClickListener(v->{pidMode=!pidMode;query="";page=0;input.setText("");input.setHint(pidMode?"Например 01 0D или speed":"Введите код (например P0300) или текст");mode.setText(pidMode?"Параметры PID · перейти к ошибкам":"Коды ошибок · перейти к PID");load();});add(root,mode,4);

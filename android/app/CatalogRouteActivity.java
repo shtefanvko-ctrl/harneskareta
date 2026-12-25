@@ -12,7 +12,7 @@ import static org.microcore.genesis.lab.HomeStyle.*;
 
 /** Explicit signed route + two-stage catalog transfer pilot. No background start,
  * automatic renewal, saved consent, or external network fallback. */
-public final class CatalogRouteActivity extends Activity {
+public final class CatalogRouteActivity extends ThemedActivity {
  private final Handler ui=new Handler(Looper.getMainLooper());
  private ServiceConnection connection;
  private Messenger remote,reply;
@@ -36,7 +36,7 @@ public final class CatalogRouteActivity extends Activity {
  private final Runnable timeout=()->fail("Ответ не получен. Закрытие процесса не подтверждено; сохранённые файлы не удаляются.");
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
-  LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);pad(box,16,12);box.setBackgroundColor(BACK);
+  LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);pad(box,16,12);box.setBackgroundColor(ThemeStore.background(box.getContext(),BACK));
   add(box,label(this,"Справочники Linux",21,INK,true),0);
   status=label(this,"Пилот: сначала подтвердите маршрут, затем отдельно разрешите список и загрузку.",14,INK,false);add(box,status,7);
   begin=button(box,"Создать запрос",v->open());

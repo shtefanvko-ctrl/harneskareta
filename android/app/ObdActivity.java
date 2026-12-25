@@ -20,7 +20,7 @@ import org.json.*;
 import static org.microcore.genesis.lab.HomeStyle.*;
 
 /** Garage-bound, private diagnostic pilot; classic already paired Bluetooth adapters only. */
-public final class ObdActivity extends Activity {
+public final class ObdActivity extends ThemedActivity {
  private static final int PERMISSION=806;
  private static final ExecutorService IO=Executors.newSingleThreadExecutor(),CLOSE_IO=Executors.newSingleThreadExecutor();
  private static final AtomicReference<ElmBluetooth> ACTIVE=new AtomicReference<>();
@@ -38,7 +38,7 @@ public final class ObdActivity extends Activity {
   carId=getIntent().getStringExtra("car_id");
   WorldRegistry.Item car=validCar();
   if(car==null){finish();return;}carName=car.title;
-  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(BACK);
+  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(ThemeStore.background(scroll.getContext(),BACK));
   LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);pad(content,16,12);scroll.addView(content);
   add(content,sectionHeader(this,"Диагностика ELM327","Мой гараж",this::finish),0);
   add(content,label(this,carName,22,INK,true),12);

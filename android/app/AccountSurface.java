@@ -16,15 +16,20 @@ final class AccountSurface {
     static final int WARM=0xffb44203, PALE=0xfffff1e7;
     static void ceramic(View v,int radius,boolean click){
         Context c=v.getContext();
-        CeramicDrawable d=new CeramicDrawable(c,radius,0xffffffff,0xfff1f0ee,0xffdeddda,0xffffffff);
-        v.setBackground(click?new RippleDrawable(ColorStateList.valueOf(0x18b44203),d,shape(c,PAPER,radius,0)):d);
+        ThemePalette p=ThemeStore.palette(c);
+        boolean brand=ThemeStore.current(c)==ThemePalette.Theme.BRAND;
+        CeramicDrawable d=brand?new CeramicDrawable(c,radius,0xffffffff,0xfff1f0ee,0xffdeddda,0xffffffff)
+            :new CeramicDrawable(c,radius,p.paper,p.tint,p.border,p.highlight);
+        v.setBackground(click?new RippleDrawable(ColorStateList.valueOf((p.accentText&0x00ffffff)|0x18000000),d,shape(c,PAPER,radius,0)):d);
         v.setElevation(dp(c,2));
     }
     static View profile(Context c) {
         LinearLayout hero=new LinearLayout(c);hero.setOrientation(LinearLayout.VERTICAL);hero.setGravity(Gravity.CENTER_HORIZONTAL);
         hero.setClipChildren(false);hero.setClipToPadding(false);pad(hero,2,2);
         FrameLayout artwork=new FrameLayout(c);artwork.setClipChildren(false);artwork.setClipToPadding(false);
-        View banner=new View(c);GradientDrawable gradient=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xffffd4bf,0xffffecd5,0xfff6d9d0});gradient.setCornerRadius(dp(c,24));banner.setBackground(gradient);
+        View banner=new View(c);ThemePalette palette=ThemeStore.palette(c);boolean brand=ThemeStore.current(c)==ThemePalette.Theme.BRAND;
+        GradientDrawable gradient=new GradientDrawable(GradientDrawable.Orientation.TL_BR,brand?new int[]{0xffffd4bf,0xffffecd5,0xfff6d9d0}
+            :new int[]{palette.tint,palette.paper,palette.border});gradient.setCornerRadius(dp(c,24));banner.setBackground(gradient);
         artwork.addView(banner,new FrameLayout.LayoutParams(-1,dp(c,72)));
         LinearLayout badge=new LinearLayout(c);badge.setGravity(Gravity.CENTER);ceramic(badge,28,false);
         badge.addView(new HomeStyle.Icon(c,"person",WARM),new LinearLayout.LayoutParams(dp(c,36),dp(c,36)));

@@ -3,10 +3,10 @@ import android.app.Activity;import android.content.*;import android.net.*;import
 import android.widget.*;import java.io.*;import java.net.*;import java.util.concurrent.ExecutorService;import java.util.concurrent.Executors;
 import static org.microcore.genesis.lab.HomeStyle.*;
 /** Bench preview only. A deliberate status read on the ESP32 AP; no state-changing HTTP routes. */
-public final class IgnitionPreviewActivity extends Activity{
+public final class IgnitionPreviewActivity extends ThemedActivity{
  private final ExecutorService io=Executors.newSingleThreadExecutor();private TextView status,rpmValue;private Button check;
  private volatile boolean closed;
- @Override public void onCreate(Bundle b){super.onCreate(b);ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(BACK);
+ @Override public void onCreate(Bundle b){super.onCreate(b);ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(ThemeStore.background(scroll.getContext(),BACK));
   LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);pad(content,16,12);scroll.addView(content);
   add(content,sectionHeader(this,"Стенд катушек","KARETA · ESP32",this::finish),0);
   add(content,label(this,"Режим проверки интерфейса. Силовое питание и катушка должны быть отключены. Управление выходами недоступно.",14,WARNING,true),12);

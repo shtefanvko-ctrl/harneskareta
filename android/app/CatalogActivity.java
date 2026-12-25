@@ -21,7 +21,7 @@ import java.text.DateFormat;
 import java.util.Date;
 import static org.microcore.genesis.lab.HomeStyle.*;
 
-public final class CatalogActivity extends Activity {
+public final class CatalogActivity extends ThemedActivity {
     private static final String[] SECTIONS = {CatalogSnapshot.SERVICES, CatalogSnapshot.MASTERS, CatalogSnapshot.STATIONS};
     private static final String[] LABELS = {"Услуги", "Мастера", "Организации"};
     private CatalogStore store;
@@ -49,15 +49,11 @@ public final class CatalogActivity extends Activity {
             : state.getString("catalog_query"));
         int requested = state == null ? getIntent().getIntExtra("catalog_section", 0) : state.getInt("catalog_tab");
         selected = Math.max(-1, Math.min(SECTIONS.length - 1, requested));
-        getWindow().setStatusBarColor(BACK);
-        getWindow().setNavigationBarColor(BACK);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
             | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setBackgroundColor(BACK);
+        body.setBackgroundColor(ThemeStore.background(body.getContext(),BACK));
         body.setFocusableInTouchMode(true);
         pad(body, 16, 12);
 
@@ -78,8 +74,8 @@ public final class CatalogActivity extends Activity {
         filter.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         filter.setFilters(new InputFilter[] {new InputFilter.LengthFilter(120)});
         filter.setTextSize(15);
-        filter.setTextColor(INK);
-        filter.setHintTextColor(MUTED);
+        filter.setTextColor(ThemeStore.foreground(filter.getContext(),INK));
+        filter.setHintTextColor(ThemeStore.foreground(filter.getContext(),MUTED));
         filter.setText(query);
         filter.setSelection(filter.length());
         pad(filter, 8, 8);
@@ -134,6 +130,7 @@ public final class CatalogActivity extends Activity {
         scroll.addView(cards);
         body.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         body.setOnApplyWindowInsetsListener((view, insets) -> {
+            ThemeStore.protectNavigation(view,insets);
             view.setPadding(dp(this, 16) + insets.getSystemWindowInsetLeft(),
                 dp(this, 12) + insets.getSystemWindowInsetTop(),
                 dp(this, 16) + insets.getSystemWindowInsetRight(),
@@ -279,7 +276,7 @@ public final class CatalogActivity extends Activity {
 
     private void styleTab(TextView tab, boolean active) {
         tab.setSelected(active);
-        tab.setTextColor(active ? PAPER : GRAPHITE);
+        tab.setTextColor(active ? android.graphics.Color.WHITE : ThemeStore.foreground(tab.getContext(),GRAPHITE));
         surface(tab, active ? GRAPHITE : PAPER, 24, 0, true);
     }
 }

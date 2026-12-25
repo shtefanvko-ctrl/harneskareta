@@ -26,7 +26,7 @@ final class HistoricalFuelPane {
  void close(){closed=true;generation.advance();if(pending!=null)ui.removeCallbacks(pending);}
  private TextView button(String caption,Runnable action){TextView t=label(host,caption,14,ACCENT,true);pad(t,10,10);t.setMinHeight(dp(host,48));t.setGravity(Gravity.CENTER);surface(t,TINT,14,0,true);t.setOnClickListener(v->action.run());return t;}
  View create(){
-  LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
+  LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));root.setFocusableInTouchMode(true);
   add(root,sectionHeader(host,"Исторические автомобили EPA","Исторические оценки расхода",exit),0);
   add(root,label(host,"Исторический справочник США. Исходные оценки расхода (US MPG), не актуальный расход владельца, цена или совместимость по VIN.",12,MUTED,false),5);
   EditText input=new EditText(host);input.setHint("Марка, модель, год, например Toyota Camry 1997");input.setText(query);input.setTextSize(14);input.setSingleLine(true);input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(120)});input.setMinHeight(dp(host,48));pad(input,12,8);surface(input,PAPER,20,BORDER,false);add(root,input,5);

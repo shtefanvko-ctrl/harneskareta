@@ -26,7 +26,7 @@ final class EpaRegistryPane {
     Bundle save(){Bundle b=new Bundle();b.putString("query",query);b.putInt("mode",mode);b.putLong("configId",configId);b.putString("configBinding",configBinding);b.putInt("page",page);return b;}
     void close(){closed=true;generation.advance();if(pending!=null)ui.removeCallbacks(pending);}
     View create(){
-        LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
+        LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));root.setFocusableInTouchMode(true);
         add(root,sectionHeader(host,"Автомобили EPA","Технические конфигурации и тесты",exit),0);
         LinearLayout tabs=new LinearLayout(host);tabs.addView(button("Конфигурации",()->switchMode(0)),new LinearLayout.LayoutParams(0,-2,1));tabs.addView(button("Сертификаты",()->switchMode(1)),new LinearLayout.LayoutParams(0,-2,1));add(root,tabs,5);
         notice=label(host,"",12,MUTED,false);add(root,notice,5);setNotice();
