@@ -17,6 +17,13 @@ jobs:
         run: cargo build --locked --bin microcore-node
       - name: Verify Linux catalog operator preflight
         run: python3 docs/test-prepare-catalog-snapshot.py "$PWD/target/debug/microcore-node"
+      - name: Verify native catalog registry and all signed assets in isolated LAN
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          cargo test -p microcore --locked --test catalog_registry_lan --no-run --message-format=json > "$RUNNER_TEMP/catalog-registry-build.jsonl"
+          testbin="$(python3 tools/catalog-registry-test-executable.py "$RUNNER_TEMP/catalog-registry-build.jsonl" "$PWD/target")"
+          sudo -n bash tools/ci-catalog-registry-lan.sh "$testbin"
       - name: Confirm mDNS discovery after a real interface address change
         timeout-minutes: 2
         run: sudo -n bash tools/ci-lan-recovery.sh "$PWD/target/debug/microcore-node"
