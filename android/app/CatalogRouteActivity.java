@@ -22,12 +22,12 @@ public final class CatalogRouteActivity extends Activity {
  private CatalogTransferUiPolicy flow=new CatalogTransferUiPolicy();
  private TextView status,challenge,preview,network,progress;
  private EditText grant;
- private Button begin,copy,review,confirm,prepare,metadata,seedPayload,obdPayload,payload,close;
+ private Button begin,copy,review,confirm,prepare,metadata,seedPayload,obdPayload,geoPayload,payload,close;
  private final CatalogPassiveCeremony passive=new CatalogPassiveCeremony();
  private boolean foreground;private String rawChallenge="";
  private final Runnable expirePassive=()->{if(passive.copied()&&passive.expired(SystemClock.elapsedRealtime()))fail("Срок передачи запроса истёк. Создайте новый запрос.");};
  private String owner,peer,shownRoute,approvedRoute;
- private long choice,choiceGen,choiceBytes,choiceSeedBytes,choiceObdBytes;
+ private long choice,choiceGen,choiceBytes,choiceSeedBytes,choiceObdBytes,choiceGeoBytes;
  private String choiceDigest="";
  private boolean choiceVerified,choiceMetered,consentPayload,consentVerified;
  private long consentGeneration,consentBytes;private CatalogPayloadScope consentScope;
@@ -55,6 +55,7 @@ public final class CatalogRouteActivity extends Activity {
   metadata=button(box,"Разрешить получение подписанного списка",v->consent(null));
   seedPayload=button(box,"Загрузить только начальный справочник",v->consent(CatalogPayloadScope.SEED));
   obdPayload=button(box,"Загрузить только справочник ошибок OBD",v->consent(CatalogPayloadScope.OBD));
+  geoPayload=button(box,"Загрузить только географию и карту",v->consent(CatalogPayloadScope.GEO));
   payload=button(box,"Разрешить загрузку полного снимка",v->consent(CatalogPayloadScope.FULL));
   progress=label(this,"",14,INK,true);add(box,progress,6);
   close=button(box,"Остановить и закрыть сеанс",v->requestClose());
@@ -73,6 +74,8 @@ public final class CatalogRouteActivity extends Activity {
   if(choiceVerified)seedPayload.setText("Только начальный справочник · "+bytes(choiceSeedBytes));
   obdPayload.setVisibility(approved()&&choiceVerified?View.VISIBLE:View.GONE);obdPayload.setEnabled(idle&&approved()&&choiceVerified&&choice>0&&flow.phase()==CatalogTransferUiPolicy.Phase.STOPPED);
   if(choiceVerified)obdPayload.setText("Только справочник ошибок OBD · "+bytes(choiceObdBytes));
+  geoPayload.setVisibility(approved()&&choiceVerified?View.VISIBLE:View.GONE);geoPayload.setEnabled(idle&&approved()&&choiceVerified&&choice>0&&flow.phase()==CatalogTransferUiPolicy.Phase.STOPPED);
+  if(choiceVerified)geoPayload.setText("Только география и карта · "+bytes(choiceGeoBytes));
   payload.setVisibility(approved()&&choiceVerified?View.VISIBLE:View.GONE);payload.setEnabled(idle&&approved()&&choiceVerified&&choice>0&&flow.phase()==CatalogTransferUiPolicy.Phase.STOPPED);
   if(choiceVerified)payload.setText("Разрешить данные · "+bytes(choiceBytes));
   close.setEnabled(active&&gate.state()!=CatalogRouteReplyGate.State.CLOSING);
@@ -109,7 +112,7 @@ public final class CatalogRouteActivity extends Activity {
   boolean payloadGrant=scope!=null;
   if(!foreground||requests.pending()||running()||choice<=0||!approved())return;
   if(payloadGrant&&(!choiceVerified||choiceGen<=0||choiceBytes<=0||flow.phase()!=CatalogTransferUiPolicy.Phase.STOPPED))return;
-  consentPayload=payloadGrant;consentVerified=choiceVerified;consentGeneration=choiceGen;consentScope=scope;consentBytes=scope==CatalogPayloadScope.SEED?choiceSeedBytes:scope==CatalogPayloadScope.OBD?choiceObdBytes:choiceBytes;consentDigest=choiceDigest;
+  consentPayload=payloadGrant;consentVerified=choiceVerified;consentGeneration=choiceGen;consentScope=scope;consentBytes=scope==CatalogPayloadScope.SEED?choiceSeedBytes:scope==CatalogPayloadScope.OBD?choiceObdBytes:scope==CatalogPayloadScope.GEO?choiceGeoBytes:choiceBytes;consentDigest=choiceDigest;
   Bundle b=new Bundle();b.putLong("choice",choice);b.putBoolean("payload",payloadGrant);if(payloadGrant)b.putString("scope",scope.name());clearChoice();
   status.setText(payloadGrant?"Подтверждаем объём и поколение…":"Подтверждаем получение списка…");send(CatalogRouteService.CONSENT,b);
  }
@@ -136,7 +139,7 @@ public final class CatalogRouteActivity extends Activity {
     if(command==CatalogRouteService.PREPARE||command==CatalogRouteService.DISPLAY)showChoice(b);
     else if(command==CatalogRouteService.CONSENT){
      if(consentPayload)flow.startPayload(consentGeneration,consentDigest,consentBytes,consentVerified,consentScope);else flow.startMetadata();
-     status.setText(consentPayload?(consentScope==CatalogPayloadScope.SEED?"Загрузка только начального справочника. Можно остановить.":consentScope==CatalogPayloadScope.OBD?"Загрузка справочника OBD и двух документов. Можно остановить.":"Загрузка полного снимка. Можно остановить."):"Проверяем подписанный список, без загрузки баз.");
+     status.setText(consentPayload?(consentScope==CatalogPayloadScope.SEED?"Загрузка только начального справочника. Можно остановить.":consentScope==CatalogPayloadScope.OBD?"Загрузка справочника OBD и двух документов. Можно остановить.":consentScope==CatalogPayloadScope.GEO?"Загрузка географии и карты (5 файлов). Можно остановить.":"Загрузка полного снимка. Можно остановить."):"Проверяем подписанный список, без загрузки баз.");
      ui.post(stepTask);
     }else handleProgress(b);
     controls();return;
@@ -171,15 +174,15 @@ public final class CatalogRouteActivity extends Activity {
   }catch(IOException|RuntimeException e){fail("Запрос отклонён или связь изменилась. Закрытие допуска запрошено, файлы сохранены.");}
  }
  private void showChoice(Bundle b)throws IOException{
-  long id=b.getLong("choice",0),gen=b.getLong("generation",-1),size=b.getLong("totalBytes",-1),starter=b.getLong("starterBytes",-1),obd=b.getLong("obdBytes",-1);
+  long id=b.getLong("choice",0),gen=b.getLong("generation",-1),size=b.getLong("totalBytes",-1),starter=b.getLong("starterBytes",-1),obd=b.getLong("obdBytes",-1),geo=b.getLong("geoBytes",-1);
   String route=b.getString("route"),local=b.getString("localIp"),digest=b.getString("digest","");
   boolean verified=b.getBoolean("manifestVerified",false);
-  if(id<=0||gen<0||size<0||starter<0||starter>size||obd<0||obd>size-starter||!approvedRoute.equals(route)||local==null||local.length()>15||!CatalogLanRoute.parse(local+":1").socket.equals(local+":1")||size>28L*512*1024*1024||
-     gen==0&&(size!=0||starter!=0||obd!=0||!digest.isEmpty()||verified)||gen>0&&(size<=0||starter<=0||obd<=0||!CatalogDatasetSpec.digest(digest)))throw new IOException("invalid preview");
-  choice=id;choiceGen=gen;choiceBytes=size;choiceSeedBytes=starter;choiceObdBytes=obd;choiceDigest=digest;choiceVerified=verified;choiceMetered=b.getBoolean("metered",true);
+  if(id<=0||gen<0||size<0||starter<0||starter>size||obd<0||obd>size-starter||geo<0||geo>size-starter-obd||!approvedRoute.equals(route)||local==null||local.length()>15||!CatalogLanRoute.parse(local+":1").socket.equals(local+":1")||size>28L*512*1024*1024||
+     gen==0&&(size!=0||starter!=0||obd!=0||geo!=0||!digest.isEmpty()||verified)||gen>0&&(size<=0||starter<=0||obd<=0||geo<=0||!CatalogDatasetSpec.digest(digest)))throw new IOException("invalid preview");
+  choice=id;choiceGen=gen;choiceBytes=size;choiceSeedBytes=starter;choiceObdBytes=obd;choiceGeoBytes=geo;choiceDigest=digest;choiceVerified=verified;choiceMetered=b.getBoolean("metered",true);
   if(verified&&flow.phase()==CatalogTransferUiPolicy.Phase.NONE)flow.pause();
   network.setText("Wi-Fi: "+(choiceMetered?"с тарификацией":"без тарификации по данным Android")+"\nЛокальный адрес: "+local+"\nLinux: "+route+"\n"+
-   (gen==0?"Подписанный список ещё не получен.":(verified?"Проверенный список":"Сохранённый список · требуется новая проверка")+"\nПоколение "+gen+" · полный объём "+bytes(size)+"\nПервый в очереди: стартовый справочник "+bytes(starter)+"; остальные "+bytes(size-starter)+"\nЛимит запроса начального справочника: "+starter+" Б; справочника OBD: "+obd+" Б; полного снимка: "+size+" Б. Служебный трафик отдельно; повторы расходуют лимит.\nХэш снимка: "+digest));
+   (gen==0?"Подписанный список ещё не получен.":(verified?"Проверенный список":"Сохранённый список · требуется новая проверка")+"\nПоколение "+gen+" · полный объём "+bytes(size)+"\nПервый в очереди: стартовый справочник "+bytes(starter)+"; остальные "+bytes(size-starter)+"\nЛимит запроса начального справочника: "+starter+" Б; справочника OBD: "+obd+" Б; географии: "+geo+" Б; полного снимка: "+size+" Б. Служебный трафик отдельно; повторы расходуют лимит.\nХэш снимка: "+digest));
   status.setText(verified?"Проверьте поколение и объём. Повторное разрешение требуется при исчерпании лимита. Загрузка только после согласия.":"Разрешите получение списка; базы ещё не загружаются.");
  }
  private void handleProgress(Bundle b)throws IOException{
@@ -187,7 +190,7 @@ public final class CatalogRouteActivity extends Activity {
   CatalogProgress p=new CatalogProgress(s,b.getLong("generation",-1),b.getLong("previous",-1),b.getLong("verifiedBytes",-1),b.getLong("totalBytes",-1),b.getLong("reusedVerifiedBytes",-1),b.getLong("requestedPayloadBytes",-1),b.getLong("receivedPayloadBytes",-1),b.getLong("grantRemainingBytes",-1),CatalogPayloadScope.parse(b.getString("progressScope")),b.getLong("scopeTotalBytes",-1),b.getLong("scopeVerifiedBytes",-1),b.getLong("scopeReusedBytes",-1));
   if(p.ready!=b.getBoolean("ready",false))throw new IOException("progress mismatch");
   if(flow.phase()==CatalogTransferUiPolicy.Phase.PAYLOAD&&p.generation==consentGeneration&&(p.scope!=consentScope||p.scopeTotalBytes!=consentBytes))throw new IOException("scope progress mismatch");
-  String label=p.scope==CatalogPayloadScope.SEED?"Начальный справочник":p.scope==CatalogPayloadScope.OBD?"Справочник ошибок OBD":"Полный снимок";
+  String label=p.scope==CatalogPayloadScope.SEED?"Начальный справочник":p.scope==CatalogPayloadScope.OBD?"Справочник ошибок OBD":p.scope==CatalogPayloadScope.GEO?"География и карта":"Полный снимок";
   progress.setText(label+", поколение "+p.generation+" · проверено "+bytes(p.scopeVerifiedBytes)+" / "+bytes(p.scopeTotalBytes)+" ("+p.scopePercent+"%)\n"+
    "Из выбранного объёма проверено без новых запросов в сеансе: "+bytes(p.scopeReusedBytes)+"\n"+
    "Весь снимок: "+bytes(p.verifiedBytes)+" / "+bytes(p.totalBytes)+"; готовность подтверждается отдельно.\n"+
@@ -199,13 +202,14 @@ public final class CatalogRouteActivity extends Activity {
    case SHOW_RECEIPT:clearChoice();send(CatalogRouteService.DISPLAY,null);break;
    case SEED_READY:clearChoice();status.setText("Начальный справочник проверен. Другие файлы не запрашивались в этом разрешении. Можно закрыть сеанс или нажать «Проверить Wi-Fi и локальный снимок» для нового выбора.");break;
    case OBD_READY:clearChoice();status.setText("Справочник OBD и два документа проверены. Остальные данные не запрашивались в этом разрешении. Новый выбор требует отдельного разрешения.");break;
+   case GEO_READY:clearChoice();status.setText("География и карта проверены как единое семейство. Остальные данные не запрашивались. Новый выбор требует разрешения.");break;
    case READY:clearChoice();status.setText("Снимок готов по проверкам целостности и семантики. Можно закрыть сеанс.");break;
    case STOP:clearChoice();status.setText(s==CatalogDownloadController.State.WAIT_STORAGE?"Недостаточно свободного места. Старые данные не удалены.":s==CatalogDownloadController.State.INVALID_SNAPSHOT?"Снимок не прошёл проверку. Сохранён предыдущий.":"Загрузка приостановлена: "+s.name()+". Проверенные файлы сохранены.");break;
    case IGNORE:break;
   }
  }
  private static String bytes(long n){return String.format(Locale.ROOT,"%.2f МБ",n/1000000.0);}
- private void clearChoice(){choice=0;choiceGen=0;choiceBytes=0;choiceSeedBytes=0;choiceObdBytes=0;choiceDigest="";choiceVerified=false;}
+ private void clearChoice(){choice=0;choiceGen=0;choiceBytes=0;choiceSeedBytes=0;choiceObdBytes=0;choiceGeoBytes=0;choiceDigest="";choiceVerified=false;}
  private void requestClose(){
   ui.removeCallbacks(stepTask);flow.close();clearChoice();
   if(remote!=null&&gate.close()){status.setText("Запрошено закрытие. Ожидаем подтверждение…");send(CatalogRouteService.CANCEL,null);}

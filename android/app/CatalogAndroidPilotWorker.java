@@ -56,6 +56,22 @@ final class CatalogAndroidPilotWorker implements CatalogPilotWorker.Factory{
     }catch(android.database.sqlite.SQLiteException failure){throw new IOException("OBD reader unavailable",failure);}
     bridge.requireStillSelected(chosen,id);return true;
    });
+   controller.partialVerifier(CatalogPayloadScope.GEO,receipt->{
+    // Validate the exact five-file family and actual map/DB opening. Unknown
+    // projection must not be called a completed usable GEO download.
+    CatalogReaderBridge bridge=new CatalogReaderBridge(app);String id=CatalogPayloadScope.GEO_ID;
+    CatalogReadSelection.Selected chosen=bridge.select(id);
+    if(chosen.source!=CatalogReadSelection.Source.SIGNED_CURRENT||chosen.generation!=receipt.generation||
+       !chosen.owner.equals(receipt.owner)||!chosen.manifestDigest.equals(receipt.digest))return false;
+    try(android.database.sqlite.SQLiteDatabase db=bridge.openSignedDatabase(chosen,id)){
+     if(!db.isOpen())return false;
+     byte[] map=CatalogGeoFamily.companion(bridge,chosen,"osk-overview");
+     if(!CatalogMapProjectionGuard.known(map))return false;
+     CatalogMapAsset asset=CatalogMapAsset.load(bridge,CatalogReaderSource.key(chosen,CatalogGeoFamily.ARCHIVE_SHA));
+     asset.image.recycle();
+    }catch(Exception failure){throw new IOException("GEO reader unavailable",failure);}
+    bridge.requireStillSelected(chosen,id);return true;
+   });
    final CatalogWorkerConsent consent=new CatalogWorkerConsent(w,controller);
    return new CatalogPilotWorker.Session(){
     public CatalogMeteredGate.Display display()throws IOException{return consent.display();}

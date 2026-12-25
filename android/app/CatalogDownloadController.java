@@ -4,7 +4,7 @@ import java.util.*;
 /** Serial worker; one bounded chunk or one verification per step. Synthetic transport until native H2. */
 final class CatalogDownloadController implements AutoCloseable {
     enum Network {OFFLINE,UNMETERED,METERED}
-    enum State {PAUSED,OFFLINE,WAIT_NETWORK_CONSENT,WAIT_STORAGE,MANIFEST,DOWNLOADING,VERIFYING,COMPLETE,SEED_COMPLETE,OBD_COMPLETE,RETRY,INVALID_SNAPSHOT}
+    enum State {PAUSED,OFFLINE,WAIT_NETWORK_CONSENT,WAIT_STORAGE,MANIFEST,DOWNLOADING,VERIFYING,COMPLETE,SEED_COMPLETE,OBD_COMPLETE,GEO_COMPLETE,RETRY,INVALID_SNAPSHOT}
     interface NetworkProbe {Network current();}
     interface SpaceProbe {long usableBytes()throws IOException;}
     static final long STORAGE_RESERVE=32*CatalogDatasetSpec.MIB;
@@ -109,10 +109,10 @@ final class CatalogDownloadController implements AutoCloseable {
                     CatalogTrustStore.Ready verifier=partialVerifiers.get(scope);boolean ok=verifier!=null&&verifier.allReadable(current);
                     // Android's semantic reader opens trust itself; do not hold its lock then.
                     // Persist only after rechecking exact verified bytes under the trust lock.
-                    if(ok){String id=scope==CatalogPayloadScope.SEED?CatalogPayloadScope.SEED_ID:CatalogPayloadScope.OBD_ID;
+                    if(ok){String id=scope.familyId();
                         trust.promotePartial(current,scope,r->resolver.exactFamily(id,r).state==CatalogVerifiedResolver.State.CURRENT);}
                     consent=null;metadataConsent=false;disconnect();
-                    return state=ok?(scope==CatalogPayloadScope.SEED?State.SEED_COMPLETE:State.OBD_COMPLETE):State.INVALID_SNAPSHOT;
+                    return state=ok?(scope==CatalogPayloadScope.SEED?State.SEED_COMPLETE:scope==CatalogPayloadScope.OBD?State.OBD_COMPLETE:State.GEO_COMPLETE):State.INVALID_SNAPSHOT;
                 }
             }
             if(current!=null&&verified.size()==current.entries.size()&&(!explicitAll||scope==CatalogPayloadScope.FULL&&current.same(consent))){
