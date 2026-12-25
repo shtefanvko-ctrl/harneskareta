@@ -299,6 +299,21 @@ then
   echo 'Catalog screen without bundled seed PASS; unavailable is not zero.'
 fi
 
+# The 320dp display intentionally has a shallow content viewport. All existing
+# actions must be reachable by real scrolling; never invoke private activities.
+# Returning from another activity may retain the previous scroll offset.
+tap_scrolled(){
+  if tap_label "$1";then return 0;fi
+  for direction in up down;do
+    for attempt in 1 2 3 4 5 6;do
+      ui_swipe "$direction" || break
+      ui_dump
+      if tap_label "$1";then return 0;fi
+    done
+  done
+  echo "Control not found after bounded scrolling: $1";cat "$smoke/ui.xml";return 1
+}
+
 # .85 diagnosis offline entry: local fixture exists only in ephemeral emulator.
 # No Bluetooth pairing, no fabricated DTC in app data, no actual vehicle access.
 ui_dump
@@ -315,12 +330,12 @@ for attempt in 1 2 3 4;do
 done
 [[ "$garage_open" == 1 ]]
 ui_dump
-tap_label 'Диагностика ELM327 · выбрать автомобиль'
+tap_scrolled 'Диагностика ELM327 · выбрать автомобиль'
 ui_dump
 grep -Fq 'Для диагностики нужен автомобиль' "$smoke/ui.xml"
 tap_label 'Отмена'
 ui_dump
-tap_label 'Стенд катушек ESP32 · Wi-Fi'
+tap_scrolled 'Стенд катушек ESP32 · Wi-Fi'
 ui_dump
 "$adb" shell dumpsys activity activities > "$smoke/esp32-preview.txt"
 grep -E 'topResumedActivity|mResumedActivity' "$smoke/esp32-preview.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.IgnitionPreviewActivity'
@@ -332,7 +347,7 @@ grep -Fq 'Нет подтверждённого ответа стенда' "$smo
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
-tap_label '+ Добавить автомобиль'
+tap_scrolled '+ Добавить автомобиль'
 ui_dump
 coords="$(python3 - "$smoke/ui.xml" <<'PY'
 import sys,re,xml.etree.ElementTree as E
@@ -351,7 +366,7 @@ read -r x y <<< "$coords"
 ui_dump
 tap_label 'Сохранить'
 ui_dump
-tap_label 'Диагностика ELM327 · выбрать автомобиль'
+tap_scrolled 'Диагностика ELM327 · выбрать автомобиль'
 ui_dump
 "$adb" shell dumpsys activity activities > "$smoke/obd-direct-activity.txt"
 grep -E 'topResumedActivity|mResumedActivity' "$smoke/obd-direct-activity.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.ObdActivity'
@@ -376,14 +391,6 @@ sleep 1
 ui_dump
 # Enter and verify a real local odometer reading, including history; no ECU claim.
 # Three new summary tiles can place the existing car below the viewport.
-tap_scrolled(){
-  for attempt in 1 2 3 4;do
-    if tap_label "$1";then return 0;fi
-    ui_swipe up
-    ui_dump
-  done
-  echo "Control not found: $1";cat "$smoke/ui.xml";return 1
-}
 tap_scrolled 'CI-Test-Car'
 ui_dump
 tap_scrolled 'Пробег не указан. Ввести пробег. Изменить показание'
