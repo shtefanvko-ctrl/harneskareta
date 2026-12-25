@@ -22,7 +22,10 @@ public final class CatalogRouteActivity extends Activity {
  private CatalogTransferUiPolicy flow=new CatalogTransferUiPolicy();
  private TextView status,challenge,preview,network,progress;
  private EditText grant;
- private Button begin,review,confirm,prepare,metadata,payload,close;
+ private Button begin,copy,review,confirm,prepare,metadata,payload,close;
+ private final CatalogPassiveCeremony passive=new CatalogPassiveCeremony();
+ private boolean foreground;private String rawChallenge="";
+ private final Runnable expirePassive=()->{if(passive.copied()&&passive.expired(SystemClock.elapsedRealtime()))fail("Срок передачи запроса истёк. Создайте новый запрос.");};
  private String owner,peer,shownRoute,approvedRoute;
  private long choice,choiceGen,choiceBytes;
  private String choiceDigest="";
@@ -38,6 +41,7 @@ public final class CatalogRouteActivity extends Activity {
   status=label(this,"Пилот: сначала подтвердите маршрут, затем отдельно разрешите список и загрузку.",14,INK,false);add(box,status,7);
   begin=button(box,"Создать запрос",v->open());
   challenge=label(this,"",12,MUTED,false);challenge.setTextIsSelectable(true);add(box,challenge,5);
+  copy=button(box,"Скопировать запрос для Linux",v->copyChallenge());
   grant=new EditText(this);grant.setHint("Подписанный ответ Linux (352 hex-символа)");grant.setSingleLine(false);
   grant.setFilters(new InputFilter[]{new InputFilter.LengthFilter(352)});grant.setSaveEnabled(false);add(box,grant,5);
   review=button(box,"Проверить ответ",v->{
@@ -58,8 +62,8 @@ public final class CatalogRouteActivity extends Activity {
  private boolean running(){return flow.phase()==CatalogTransferUiPolicy.Phase.METADATA||flow.phase()==CatalogTransferUiPolicy.Phase.PAYLOAD;}
  private boolean approved(){return connection!=null&&gate.state()==CatalogRouteReplyGate.State.APPROVED&&approvedRoute!=null;}
  private void controls(){
-  boolean active=connection!=null,idle=active&&!requests.pending()&&!running();
-  begin.setEnabled(!active);review.setEnabled(idle&&gate.state()==CatalogRouteReplyGate.State.IDLE&&gate.epoch()>0&&shownRoute==null);
+  boolean active=connection!=null,idle=foreground&&active&&!requests.pending()&&!running();
+  begin.setEnabled(foreground&&!active);copy.setEnabled(idle&&gate.state()==CatalogRouteReplyGate.State.IDLE&&gate.epoch()>0&&shownRoute==null&&approvedRoute==null&&!rawChallenge.isEmpty()&&passive.remaining(SystemClock.elapsedRealtime())>0);review.setEnabled(idle&&gate.state()==CatalogRouteReplyGate.State.IDLE&&gate.epoch()>0&&shownRoute==null);
   grant.setEnabled(review.isEnabled());confirm.setEnabled(idle&&gate.state()==CatalogRouteReplyGate.State.IDLE&&shownRoute!=null);
   prepare.setVisibility(approved()?View.VISIBLE:View.GONE);prepare.setEnabled(idle&&approved());
   metadata.setVisibility(approved()&&choice>0?View.VISIBLE:View.GONE);metadata.setEnabled(idle&&approved()&&choice>0);
@@ -68,9 +72,9 @@ public final class CatalogRouteActivity extends Activity {
   close.setEnabled(active&&gate.state()!=CatalogRouteReplyGate.State.CLOSING);
  }
  private void open(){
-  if(connection!=null)return;
+  if(connection!=null||!foreground)return;
   if(Build.VERSION.SDK_INT<31){status.setText("Пилот доступен с Android 12.");return;}
-  flow=new CatalogTransferUiPolicy();final long id=++serial;
+  flow=new CatalogTransferUiPolicy();passive.begin(SystemClock.elapsedRealtime());final long id=++serial;
   reply=new Messenger(new Handler(Looper.getMainLooper(),msg->{if(id==serial&&connection!=null)receive(msg);return true;}));
   connection=new ServiceConnection(){
    public void onServiceConnected(ComponentName n,IBinder b){if(id!=serial||connection!=this)return;remote=new Messenger(b);send(CatalogRouteService.BEGIN,null);}
@@ -82,15 +86,28 @@ public final class CatalogRouteActivity extends Activity {
   try{if(!bindService(new Intent(this,CatalogRouteService.class),connection,BIND_AUTO_CREATE))fail("Сеанс недоступен.");}
   catch(RuntimeException e){fail("Сеанс недоступен.");}
  }
+ private boolean idleCeremony(){return connection!=null&&remote!=null&&gate.state()==CatalogRouteReplyGate.State.IDLE&&gate.epoch()>0;}
+ private void copyChallenge(){
+  if(!foreground||rawChallenge.isEmpty()||!passive.copy(SystemClock.elapsedRealtime(),idleCeremony(),requests.pending(),shownRoute!=null,approvedRoute!=null))return;
+  try{
+   ClipboardManager clip=(ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+   if(clip==null)throw new IllegalStateException("clipboard");
+   clip.setPrimaryClip(ClipData.newPlainText("Запрос Linux",rawChallenge));
+   long left=(passive.remaining(SystemClock.elapsedRealtime())+999)/1000;
+   status.setText("Запрос скопирован. Передайте оператору; осталось "+left+" с. Доступ и загрузка ещё не разрешены.");
+   ui.removeCallbacks(expirePassive);ui.postDelayed(expirePassive,passive.remaining(SystemClock.elapsedRealtime()));
+  }catch(RuntimeException e){passive.retire();status.setText("Не удалось скопировать запрос. Завершите сеанс и создайте новый.");}
+  controls();
+ }
  private void consent(boolean payloadGrant){
-  if(requests.pending()||running()||choice<=0||!approved())return;
+  if(!foreground||requests.pending()||running()||choice<=0||!approved())return;
   if(payloadGrant&&(!choiceVerified||choiceGen<=0||choiceBytes<=0||flow.phase()!=CatalogTransferUiPolicy.Phase.STOPPED))return;
   consentPayload=payloadGrant;consentVerified=choiceVerified;consentGeneration=choiceGen;consentBytes=choiceBytes;consentDigest=choiceDigest;
   Bundle b=new Bundle();b.putLong("choice",choice);b.putBoolean("payload",payloadGrant);clearChoice();
   status.setText(payloadGrant?"Подтверждаем объём и поколение…":"Подтверждаем получение списка…");send(CatalogRouteService.CONSENT,b);
  }
  private void send(int code,Bundle data){
-  if(remote==null||connection==null||(requests.pending()&&code!=CatalogRouteService.CANCEL))return;
+  if(remote==null||connection==null||(code!=CatalogRouteService.CANCEL&&!foreground)||(requests.pending()&&code!=CatalogRouteService.CANCEL))return;
   try{
    if(code==CatalogRouteService.REVIEW)gate.review();
    else if(code==CatalogRouteService.CONFIRM)gate.confirm();
@@ -129,12 +146,13 @@ public final class CatalogRouteActivity extends Activity {
    if(command==CatalogRouteService.BEGIN){
     byte[] bytes=b.getByteArray("challenge");if(bytes==null||bytes.length!=104)throw new IOException();
     owner=hex(bytes,8,40);peer=hex(bytes,40,72);
-    challenge.setText("ID Linux: "+owner+"\nID телефона: "+peer+"\nЗапрос (hex):\n"+hex(bytes,0,104));
-    status.setText("Передайте запрос оператору Linux, вставьте подписанный ответ и сверьте ID.");
+    rawChallenge=hex(bytes,0,104);
+    challenge.setText("ID Linux: "+owner+"\nID телефона: "+peer+"\nЗапрос (hex):\n"+rawChallenge);
+    status.setText("Скопируйте запрос кнопкой, чтобы передать оператору Linux. Вставьте подписанный ответ и сверьте ID.");
    }else if(command==CatalogRouteService.REVIEW){
     String route=b.getString("route");int seconds=b.getInt("seconds",0);
     if(route==null||!CatalogLanRoute.parse(route).socket.equals(route)||seconds<1||seconds>600)throw new IOException();
-    shownRoute=route;grant.setText("");
+    shownRoute=route;grant.setText("");rawChallenge="";passive.retire();ui.removeCallbacks(expirePassive);
     preview.setText("Linux: "+owner+"\nТелефон: "+peer+"\nАдрес: "+route+"\nОкно: "+seconds+" с\nПодпись проверяется при подтверждении.");
     status.setText("Сверьте адрес и время с оператором перед подтверждением.");
    }else if(command==CatalogRouteService.CONFIRM){
@@ -180,7 +198,7 @@ public final class CatalogRouteActivity extends Activity {
  }
  private void fail(String message){retire();status.setText(message);}
  private void retire(){
-  ++serial;ui.removeCallbacks(timeout);ui.removeCallbacks(stepTask);
+  ++serial;ui.removeCallbacks(timeout);ui.removeCallbacks(stepTask);ui.removeCallbacks(expirePassive);passive.retire();rawChallenge="";
   ServiceConnection c=connection;Messenger r=remote,back=reply;long old=gate.epoch();
   connection=null;remote=null;reply=null;gate.retire();requests.retire();flow.close();clearChoice();
   owner=null;peer=null;shownRoute=null;approvedRoute=null;consentDigest="";
@@ -188,7 +206,17 @@ public final class CatalogRouteActivity extends Activity {
   requests.retire();if(c!=null)try{unbindService(c);}catch(RuntimeException ignored){}
   challenge.setText("");preview.setText("");grant.setText("");network.setText("");progress.setText("");grant.setVisibility(View.VISIBLE);review.setVisibility(View.VISIBLE);confirm.setVisibility(View.VISIBLE);controls();
  }
- @Override protected void onStop(){retire();status.setText("Экран закрыт; завершение допуска запрошено. Новый сеанс требует нового разрешения.");super.onStop();}
+ @Override protected void onStart(){super.onStart();foreground=true;
+  if(connection!=null&&passive.copied()&&passive.expired(SystemClock.elapsedRealtime()))fail("Срок передачи запроса истёк. Создайте новый запрос.");
+  controls();
+ }
+ @Override protected void onStop(){foreground=false;
+  boolean wait=passive.canWait(SystemClock.elapsedRealtime(),idleCeremony(),requests.pending(),shownRoute!=null,approvedRoute!=null,isFinishing()||isChangingConfigurations());
+  if(!wait){retire();status.setText("Экран закрыт; завершение допуска запрошено. Новый сеанс требует нового разрешения.");}
+  else{ui.removeCallbacks(stepTask);controls();}
+  super.onStop();
+ }
+ @Override protected void onDestroy(){foreground=false;if(connection!=null)retire();super.onDestroy();}
  private static String hex(byte[] b,int start,int end){StringBuilder s=new StringBuilder();for(int i=start;i<end;i++){int n=b[i]&255;s.append("0123456789abcdef".charAt(n>>>4)).append("0123456789abcdef".charAt(n&15));}return s.toString();}
  private static byte[] decode(String s)throws IOException{if(s.length()!=352)throw new IOException();byte[] b=new byte[176];for(int i=0;i<b.length;i++){int a=Character.digit(s.charAt(i*2),16),c=Character.digit(s.charAt(i*2+1),16);if(a<0||c<0||s.charAt(i*2)>127||s.charAt(i*2+1)>127)throw new IOException();b[i]=(byte)((a<<4)|c);}return b;}
 }
