@@ -14,7 +14,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import static org.microcore.genesis.lab.HomeStyle.*;
 
-public final class OrderLabActivity extends Activity {
+public final class OrderLabActivity extends ThemedActivity {
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
     static { System.loadLibrary("microcore_android"); }
     private static native String nativeOrder(String directory, int command);
@@ -48,12 +48,8 @@ public final class OrderLabActivity extends Activity {
         peer = trust.getString("peer", "");
         route = trust.getString("route", "");
         local = trust.getString("local", "");
-        getWindow().setStatusBarColor(BACK);
-        getWindow().setNavigationBarColor(BACK);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BACK);
+        scroll.setBackgroundColor(ThemeStore.background(scroll.getContext(),BACK));
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         pad(page, 18, 14);

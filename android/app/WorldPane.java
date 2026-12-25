@@ -32,7 +32,7 @@ final class WorldPane {
     private String detailHint(){return "garage".equals(category)?"Год, пробег, особенности (необязательно)":"home".equals(category)?"Помещение, описание (необязательно)":"Производитель, модель, примечание (необязательно)";}
     private String icon(){return "garage".equals(category)?"car":"home".equals(category)?"house":"chip";}
     View create(){
-        scroll=new ScrollView(host);scroll.setFillViewport(true);scroll.setBackgroundColor(BACK);
+        scroll=new ScrollView(host);scroll.setFillViewport(true);scroll.setBackgroundColor(ThemeStore.background(scroll.getContext(),BACK));
         content=new LinearLayout(host);content.setOrientation(LinearLayout.VERTICAL);pad(content,16,8);scroll.addView(content);
         render();return scroll;
     }

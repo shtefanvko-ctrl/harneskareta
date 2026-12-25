@@ -19,14 +19,15 @@ final class MenuSurface {
         if(tile.getChildCount()!=2)throw new IllegalStateException("Menu tile structure");
         HomeStyle.Icon icon=(HomeStyle.Icon)tile.getChildAt(0);
         TextView label=(TextView)tile.getChildAt(1);
-        int fg=selected?ACTIVE:INACTIVE;
+        ThemePalette p=ThemeStore.palette(c);boolean brand=ThemeStore.current(c)==ThemePalette.Theme.BRAND;
+        int fg=selected?p.accentText:p.icon;
         icon.setMenuColor(fg);label.setTextColor(fg);
         tile.setSelected(selected);
         tile.setElevation(HomeStyle.dp(c,selected?3:0));
         // Fine white rim and cool-warm ceramic lighting, without a raster dependency.
-        Drawable base=selected?new CeramicDrawable(c,16,TOP,BOTTOM,EDGE,0xffFFFFFF)
+        Drawable base=selected?(brand?new CeramicDrawable(c,16,TOP,BOTTOM,EDGE,0xffFFFFFF):new CeramicDrawable(c,16,p.paper,p.tint,p.border,p.highlight))
             :HomeStyle.shape(c,HomePalette.PAPER,16,0);
-        tile.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22b44203),base,HomeStyle.shape(c,HomePalette.PAPER,16,0)));
+        tile.setBackground(new RippleDrawable(ColorStateList.valueOf((p.accentText&0x00ffffff)|0x22000000),base,HomeStyle.shape(c,HomePalette.PAPER,16,0)));
         tile.setTag(next);
     }
 }

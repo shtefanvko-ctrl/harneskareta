@@ -25,7 +25,7 @@ final class PackedBarcodePane {
  Bundle save(){Bundle b=new Bundle();b.putString("query",query);return b;}
  void close(){closed=true;epoch.advance();}
  View create(){
-  LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
+  LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));root.setFocusableInTouchMode(true);
   add(root,sectionHeader(host,"Мировые штрихкоды","Open Food Facts · справочник",exit),0);
   add(root,label(host,"Мировой справочник, без подтверждения наличия или цены в Казахстане. Точный поиск по коду, ведущие нули сохраняются.",13,MUTED,false),6);
   input=new EditText(host);input.setInputType(android.text.InputType.TYPE_CLASS_PHONE);input.setSingleLine(true);input.setTextSize(16);input.setHint("Штрихкод / код товара");input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(PackedBarcode.MAX_CODE)});input.setText(query);pad(input,12,9);input.setMinHeight(dp(host,48));surface(input,PAPER,16,BORDER,false);add(root,input,6);

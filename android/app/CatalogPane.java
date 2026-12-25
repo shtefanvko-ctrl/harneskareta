@@ -71,7 +71,7 @@ final class CatalogPane {
         frame=new android.widget.FrameLayout(host);
         body=new LinearLayout(host);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setBackgroundColor(BACK);
+        body.setBackgroundColor(ThemeStore.background(body.getContext(),BACK));
         body.setFocusableInTouchMode(true);
         pad(body, 16, 12);
 
@@ -93,8 +93,8 @@ final class CatalogPane {
         filter.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         filter.setFilters(new InputFilter[] {new InputFilter.LengthFilter(120)});
         filter.setTextSize(15);
-        filter.setTextColor(INK);
-        filter.setHintTextColor(MUTED);
+        filter.setTextColor(ThemeStore.foreground(filter.getContext(),INK));
+        filter.setHintTextColor(ThemeStore.foreground(filter.getContext(),MUTED));
         filter.setText(query);
         filter.setSelection(filter.length());
         pad(filter, 8, 8);
@@ -315,7 +315,7 @@ final class CatalogPane {
 
     private void styleTab(TextView tab, boolean active) {
         tab.setSelected(active);
-        tab.setTextColor(active ? PAPER : GRAPHITE);
+        tab.setTextColor(active ? android.graphics.Color.WHITE : ThemeStore.foreground(tab.getContext(),GRAPHITE));
         surface(tab, active ? GRAPHITE : PAPER, 24, 0, true);
     }
 }

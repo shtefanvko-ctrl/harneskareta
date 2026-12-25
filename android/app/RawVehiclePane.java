@@ -29,7 +29,7 @@ final class RawVehiclePane {
     Bundle save(){Bundle b=new Bundle();b.putString("query",query);b.putInt("page",page);return b;}
     void close(){closed=true;generation.advance();if(pending!=null)ui.removeCallbacks(pending);}
     View create(){
-        LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
+        LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));root.setFocusableInTouchMode(true);
         add(root,sectionHeader(host,"Сырой реестр","NHTSA vPIC · все типы транспорта",exit),0);
         add(root,label(host,"Исходные записи моделей. Тип, поколение, двигатель и совместимость конкретной записи не подтверждены.",13,MUTED,false),7);
         EditText input=new EditText(host);input.setHint("Марка, модель или ID");input.setText(query);input.setTextSize(14);input.setSingleLine(true);input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(120)});pad(input,12,8);input.setMinHeight(dp(host,48));surface(input,PAPER,20,BORDER,false);add(root,input,7);

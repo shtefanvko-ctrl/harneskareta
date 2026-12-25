@@ -28,7 +28,7 @@ import java.io.File;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends ThemedActivity {
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
     private static final ExecutorService CATALOG_GUIDE_IO=Executors.newSingleThreadExecutor();
     private static native String nativeStatus(String stateDirectory, boolean append);
@@ -81,6 +81,9 @@ public final class MainActivity extends Activity {
     private float hermesX,hermesY;
     private SharedPreferences cityPrefs(){return getPreferences(MODE_PRIVATE);}
     private LinearLayout menuContent;
+    private ScrollView accountScrollView;
+    private int accountScroll;
+    private boolean themeRebuild;
     private AlertDialog menuDialog;
     private static final String[] OPEN_SITES = {"kareta.kz", "vseuslugi.kz", "electric.kz"};
     private Button trust;
@@ -110,25 +113,21 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         cityLocation=new CityLocation(this);
         metrics=ShellMetrics.of(getResources().getConfiguration().screenWidthDp,getResources().getConfiguration().fontScale);
-        getWindow().setStatusBarColor(BACK);
-        getWindow().setNavigationBarColor(BACK);
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         pad(column, 16, 6);
         column.setPadding(dp(this,16),dp(this,6),dp(this,16),dp(this,14));
         column.setClipChildren(false);
         column.setClipToPadding(false);
-        column.setBackgroundColor(BACK);
+        column.setBackgroundColor(ThemeStore.background(column.getContext(),BACK));
 
         homeColumn = column;
         LinearLayout sharedHead = new LinearLayout(this);
         sharedHead.setOrientation(LinearLayout.VERTICAL);
         pad(sharedHead, metrics.outer, 4);
         sharedHead.setElevation(dp(this,6));
-        sharedHead.setBackgroundColor(BACK);
+        sharedHead.setBackgroundColor(ThemeStore.background(sharedHead.getContext(),BACK));
         sharedHead.setClipChildren(false);
         sharedHead.setClipToPadding(false);
         renderSharedHeader(sharedHead);
@@ -136,6 +135,7 @@ public final class MainActivity extends Activity {
         menuContent = new LinearLayout(this);
         menuContent.setOrientation(LinearLayout.VERTICAL);
         pad(menuContent, 16, 12);
+        add(menuContent,homeLink("grid","Темы оформления",themeLabel(ThemeStore.current(this)),this::openThemeChooser),0);
 
         TextView catalogue = label(this, "Площадки", 23, INK, true);
         catalogue.setAccessibilityHeading(true);
@@ -229,12 +229,12 @@ public final class MainActivity extends Activity {
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setClipToPadding(true);
         scroll.setClipChildren(true);
-        scroll.setBackgroundColor(BACK);
+        scroll.setBackgroundColor(ThemeStore.background(scroll.getContext(),BACK));
         scroll.addView(column);
         sectionScroll = scroll;
         LinearLayout screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
-        screen.setBackgroundColor(BACK);
+        screen.setBackgroundColor(ThemeStore.background(screen.getContext(),BACK));
         screen.setClipChildren(false);
         screen.setClipToPadding(false);
         screen.addView(sharedHead,new LinearLayout.LayoutParams(-1,-2));
@@ -255,6 +255,7 @@ public final class MainActivity extends Activity {
         if(savedInstanceState!=null){
             communityFilter=Math.max(0,Math.min(3,savedInstanceState.getInt("community_filter")));
             homeScroll=savedInstanceState.getInt("home_scroll");
+            accountScroll=savedInstanceState.getInt("account_scroll");
             communityScroll=savedInstanceState.getInt("community_scroll");
             mapSavedState=savedInstanceState.getBundle("map_state");
             servicesTabState=savedInstanceState.getBundle("services_tab");
@@ -272,7 +273,7 @@ public final class MainActivity extends Activity {
             setHermesVisible(savedInstanceState.getBoolean("hermes_shown",true));
         }
         refresh(false);
-        CatalogStore.get(this).refreshKareta(false, null);
+        if(savedInstanceState==null||!savedInstanceState.getBoolean("theme_rebuild"))CatalogStore.get(this).refreshKareta(false, null);
         if(!cityPrefs().getBoolean("first_access_v2",false))showFirstAccess();
     }
 
@@ -310,6 +311,12 @@ public final class MainActivity extends Activity {
         logo.setImageResource(officialLogo!=0?officialLogo:getResources().getIdentifier("kareta_placeholder","drawable",getPackageName()));
         logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         logo.setPadding(dp(this,5),dp(this,3),dp(this,5),dp(this,3));
+        // Approved transparent logo includes dark graphite lettering. Keep its
+        // exact bitmap unchanged and provide a deliberately light brand plaque
+        // in graphite mode rather than tinting or losing the lettering.
+        if(ThemeStore.palette(this).dark){
+            logo.setBackground(new CeramicDrawable(this,12,0xfffaf9f7,0xffefeeeb,0xffddd9d4,0xffffffff));
+        }
         logo.setContentDescription("KARETA.KZ. Главная");
         logo.setOnClickListener(v->showTab(HOME_TAB));
         logo.setFocusable(true);
@@ -450,7 +457,8 @@ public final class MainActivity extends Activity {
     private void localProfile() {showTab(ACCOUNT_TAB);}
     private void openAccountActivation(){startActivity(new Intent(this,WhatsAppActivationActivity.class));}
     private View accountContent(){
-        ScrollView scroll=new ScrollView(this);LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);pad(body,16,8);scroll.addView(body);
+        ScrollView scroll=new ScrollView(this);accountScrollView=scroll;LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);pad(body,16,8);scroll.addView(body);
+        scroll.post(()->{if(accountScrollView==scroll&&currentTab==ACCOUNT_TAB)scroll.scrollTo(0,accountScroll);});
         body.setClipChildren(false);body.setClipToPadding(false);
         add(body,AccountSurface.profile(this),4);
         TextView quick=label(this,"Быстрый доступ",16,INK,true);quick.setAccessibilityHeading(true);add(body,quick,15);
@@ -571,6 +579,7 @@ public final class MainActivity extends Activity {
         setHermesVisible(true);
         boolean overlay=worldPane!=null||shopsVisible||organizationPane!=null||catalogPane!=null||archivePane!=null||mapVisible||contactsPane!=null;
         if(currentTab==tab&&!overlay)return;
+        if(currentTab==ACCOUNT_TAB&&!overlay&&accountScrollView!=null)accountScroll=accountScrollView.getScrollY();
         worldPane=null;shopsVisible=false;mapVisible=false;
         if(servicesTabPane!=null){servicesTabState=servicesTabPane.saveState();servicesTabPane.close();servicesTabPane=null;}
         if(archivePane!=null){archivePane.close();archivePane=null;}
@@ -667,6 +676,8 @@ public final class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state){
         state.putInt("main_tab",currentTab);state.putBoolean("hermes_shown",hermesShown);
+        state.putBoolean("theme_rebuild",themeRebuild);
+        state.putInt("account_scroll",currentTab==ACCOUNT_TAB&&accountScrollView!=null?accountScrollView.getScrollY():accountScroll);
         state.putBoolean("map_open",mapVisible);state.putBoolean("contacts_open",contactsPane!=null);
         if(servicesTabPane!=null)state.putBundle("services_tab",servicesTabPane.saveState());else if(servicesTabState!=null)state.putBundle("services_tab",servicesTabState);
         if(worldPane!=null){state.putString("world_category",worldPane.category);state.putString("world_object",worldPane.selected);}
@@ -717,7 +728,7 @@ public final class MainActivity extends Activity {
             chip.setMinHeight(dp(this,40));
             chip.setGravity(Gravity.CENTER);
             surface(chip,n==communityFilter?TINT:SOFT,22,0,true);
-            chip.setTextColor(n==communityFilter?ACCENT:GRAPHITE);
+            chip.setTextColor(ThemeStore.foreground(chip.getContext(),n==communityFilter?ACCENT:GRAPHITE));
             chip.setSelected(n==communityFilter);
             chip.setFocusable(true);
             chip.setOnClickListener(v -> selectCommunityFilter(selected));
@@ -742,7 +753,7 @@ public final class MainActivity extends Activity {
             for(int j=0;j<communityChips.getChildCount();j++){
                 TextView item=(TextView)communityChips.getChildAt(j);
                 surface(item,j==selected?TINT:SOFT,22,0,true);
-                item.setTextColor(j==selected?ACCENT:GRAPHITE);
+                item.setTextColor(ThemeStore.foreground(item.getContext(),j==selected?ACCENT:GRAPHITE));
                 item.setSelected(j==selected);
             }
         }
@@ -1006,6 +1017,34 @@ public final class MainActivity extends Activity {
         sectionHost.removeAllViews();sectionHost.addView(map,new android.widget.FrameLayout.LayoutParams(-1,-1));
     }
 
+    private static String themeLabel(ThemePalette.Theme theme){
+        switch(theme){
+            case CERAMIC:return "Светлая керамика";
+            case GRAPHITE:return "Тёмный графит";
+            case HARMONY_1:return "Гармония · малахит";
+            case HARMONY_2:return "Гармония · фиалка";
+            default:return "Фирменная Карета";
+        }
+    }
+    private void openThemeChooser(){
+        if(menuDialog!=null)menuDialog.dismiss();
+        ThemePalette.Theme[] themes=ThemePalette.Theme.values();String[] labels=new String[themes.length];
+        for(int i=0;i<themes.length;i++)labels[i]=themeLabel(themes[i]);
+        final int[] selected={ThemeStore.current(this).ordinal()};
+        new AlertDialog.Builder(this).setTitle("Темы оформления")
+            .setSingleChoiceItems(labels,selected[0],(d,i)->selected[0]=i)
+            .setNegativeButton("Отмена",null)
+            .setPositiveButton("Применить",(d,w)->{
+                ThemePalette.Theme next=themes[selected[0]];
+                if(next==ThemeStore.current(this))return;
+                // Never interrupt an active pairing/local write for a cosmetic change.
+                if(busy){Toast.makeText(this,"Дождитесь завершения текущей операции",Toast.LENGTH_SHORT).show();return;}
+                ThemeStore.Change result=ThemeStore.select(this,next);
+                if(result==ThemeStore.Change.SAVED){themeRebuild=true;recreate();}
+                else if(result==ThemeStore.Change.FAILED)Toast.makeText(this,"Не удалось сохранить тему",Toast.LENGTH_SHORT).show();
+            }).show();
+    }
+
     private void openMenu() {
         if (menuDialog != null && menuDialog.isShowing()) return;
         ScrollView viewport = new ScrollView(this);
@@ -1086,7 +1125,7 @@ public final class MainActivity extends Activity {
 
     private void connection(String title, int color, String detail) {
         connectionTitle.setText(title);
-        connectionTitle.setTextColor(color);
+        connectionTitle.setTextColor(ThemeStore.foreground(connectionTitle.getContext(),color));
         autoStatus.setText(detail);
         renderProbeEvidence();
     }

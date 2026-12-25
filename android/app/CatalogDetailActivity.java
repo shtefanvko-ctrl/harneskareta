@@ -11,7 +11,7 @@ import java.text.DateFormat;
 import java.util.Date;
 import static org.microcore.genesis.lab.HomeStyle.*;
 
-public final class CatalogDetailActivity extends Activity {
+public final class CatalogDetailActivity extends ThemedActivity {
     private LinearLayout content;
     private boolean fromDraft;
 
@@ -24,13 +24,9 @@ public final class CatalogDetailActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         fromDraft = getIntent().getBooleanExtra("from_saved_draft", false);
-        getWindow().setStatusBarColor(BACK);
-        getWindow().setNavigationBarColor(BACK);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(BACK);
+        page.setBackgroundColor(ThemeStore.background(page.getContext(),BACK));
         pad(page, 16, 12);
 
         add(page, sectionHeader(this, "Карета", fromDraft ? "Услуга из черновика"
@@ -43,7 +39,7 @@ public final class CatalogDetailActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(BACK);
+        scroll.setBackgroundColor(ThemeStore.background(scroll.getContext(),BACK));
         scroll.addView(page);
         scroll.setOnApplyWindowInsetsListener((view, insets) -> {
             view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),

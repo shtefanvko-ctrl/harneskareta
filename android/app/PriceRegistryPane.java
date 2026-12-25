@@ -27,7 +27,7 @@ final class PriceRegistryPane {
     Bundle save(){Bundle b=new Bundle();b.putString("query",query);b.putInt("page",page);b.putBoolean("cityOnly",cityOnly);b.putInt("mode",mode);return b;}
     void close(){closed=true;generation.advance();if(pending!=null)ui.removeCallbacks(pending);}
     View create(){
-        LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
+        LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));root.setFocusableInTouchMode(true);
         add(root,sectionHeader(host,"Цены","Независимые источники и даты",exit),0);
         LinearLayout tabs=new LinearLayout(host);tabs.addView(button("БНС",()->switchMode(0)),new LinearLayout.LayoutParams(0,-2,1));tabs.addView(button("Open Prices",()->switchMode(1)),new LinearLayout.LayoutParams(0,-2,1));tabs.addView(button("Архив",()->switchMode(2)),new LinearLayout.LayoutParams(0,-2,1));add(root,tabs,4);notice=label(host,notice(),13,MUTED,false);add(root,notice,7);
         city=new CheckBox(host);city.setText("Только Усть-Каменогорск");city.setChecked(cityOnly);add(root,city,3);

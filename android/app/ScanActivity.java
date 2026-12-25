@@ -14,7 +14,7 @@ import com.google.zxing.common.HybridBinarizer;
 import com.google.zxing.qrcode.QRCodeReader;
 
 @SuppressWarnings("deprecation")
-public final class ScanActivity extends Activity implements SurfaceHolder.Callback {
+public final class ScanActivity extends ThemedActivity implements SurfaceHolder.Callback {
     private Camera camera;
     private long nextFrame;
 

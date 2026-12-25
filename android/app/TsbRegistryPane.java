@@ -28,7 +28,7 @@ final class TsbRegistryPane {
     boolean back(){if(vehicleId==0)return false;vehicleId=0;vehicleBinding="";page=0;load();return true;}
     void close(){closed=true;epoch.advance();if(pending!=null)ui.removeCallbacks(pending);}
     View create(){
-        LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
+        LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));root.setFocusableInTouchMode(true);
         add(root,sectionHeader(host,"Техбюллетени","NHTSA · реестр документов",()->{if(!back())exit.run();}),0);
         add(root,label(host,"Реестр документов и связей NHTSA, США; не OEM, не инструкции и не гарантия совместимости по VIN.",12,MUTED,false),5);
         input=new EditText(host);input.setHint("Марка, модель, год (например Toyota Camry 2015)");input.setText(query);input.setTextSize(14);input.setSingleLine(true);input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(120)});pad(input,12,8);input.setMinHeight(dp(host,48));surface(input,PAPER,20,BORDER,false);add(root,input,5);

@@ -26,7 +26,7 @@ final class RecallRegistryPane {
     Bundle save(){Bundle b=new Bundle();b.putString("query",query);b.putBoolean("parts",parts);b.putLong("partId",partId);b.putString("partBinding",partBinding);b.putInt("page",page);return b;}
     void close(){closed=true;generation.advance();if(pending!=null)ui.removeCallbacks(pending);}
     View create(){
-        LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
+        LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,8);root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));root.setFocusableInTouchMode(true);
         add(root,sectionHeader(host,"Запчасти NHTSA","Номера производителя и отзывы",exit),0);
         LinearLayout tabs=new LinearLayout(host);tabs.addView(button("Номера деталей",()->switchMode(true)),new LinearLayout.LayoutParams(0,-2,1));tabs.addView(button("Отзывные записи",()->switchMode(false)),new LinearLayout.LayoutParams(0,-2,1));add(root,tabs,5);
         notice=label(host,"",12,MUTED,false);add(root,notice,5);setNotice();

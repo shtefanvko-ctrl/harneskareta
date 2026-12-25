@@ -17,7 +17,7 @@ import static org.microcore.genesis.lab.HomeStyle.*;
 /** Native activation pilot. Live access remains disabled until server capability v1 exists.
  * No SMS reading, no WhatsApp access, no network send on opening this screen.
  */
-public final class WhatsAppActivationActivity extends Activity {
+public final class WhatsAppActivationActivity extends ThemedActivity {
     private final WhatsAppActivationState flow=new WhatsAppActivationState();
     private final WhatsAppActivationHttp api=new WhatsAppActivationHttp();
     private final ExecutorService io=Executors.newSingleThreadExecutor();
@@ -36,7 +36,7 @@ public final class WhatsAppActivationActivity extends Activity {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         ScrollView scroll=new ScrollView(this);LinearLayout body=new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);body.setBackgroundColor(BACK);pad(body,16,12);scroll.addView(body);
+        body.setOrientation(LinearLayout.VERTICAL);body.setBackgroundColor(ThemeStore.background(body.getContext(),BACK));pad(body,16,12);scroll.addView(body);
         TextView title=label(this,"Активация аккаунта",23,INK,true);title.setAccessibilityHeading(true);add(body,title,8);
         add(body,label(this,"Код поступит в WhatsApp только после вашего запроса. Переписку приложение не читает. Гермес использует тот же аккаунт после подтверждения сервера.",14,MUTED,false),8);
         status=label(this,"Сначала проверьте доступность сервера KARETA.",14,INK,false);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);add(body,status,8);

@@ -53,7 +53,7 @@ final class ContactsPane {
         consent=host.getSharedPreferences("contact-discovery-consent",Activity.MODE_PRIVATE);
         LinearLayout page = new LinearLayout(host);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(BACK);
+        page.setBackgroundColor(ThemeStore.background(page.getContext(),BACK));
         pad(page,16,6);
         LinearLayout consentCard=new LinearLayout(host);
         consentCard.setOrientation(LinearLayout.VERTICAL);
@@ -82,8 +82,8 @@ final class ContactsPane {
         add(page,consentCard,8);
 
         search=new EditText(host);
-        search.setSingleLine(true); search.setTextSize(14); search.setTextColor(INK);
-        search.setHintTextColor(MUTED); search.setHint("Имя, телефон или email");
+        search.setSingleLine(true); search.setTextSize(14); search.setTextColor(ThemeStore.foreground(search.getContext(),INK));
+        search.setHintTextColor(ThemeStore.foreground(search.getContext(),MUTED)); search.setHint("Имя, телефон или email");
         search.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         search.setSaveEnabled(false);

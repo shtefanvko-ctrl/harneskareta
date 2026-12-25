@@ -51,7 +51,7 @@ final class MasterPane {
         refresh.setFocusable(true);refresh.setOnClickListener(v->refresh(true));top.addView(refresh);
         add(root,top,0);
         query=new EditText(host);query.setSingleLine(true);query.setTextSize(14);query.setHint(organizations?"Название, город":"Мастер, профессия, город");
-        query.setTextColor(INK);query.setHintTextColor(MUTED);
+        query.setTextColor(ThemeStore.foreground(query.getContext(),INK));query.setHintTextColor(ThemeStore.foreground(query.getContext(),MUTED));
         query.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         query.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         query.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});

@@ -12,7 +12,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import static org.microcore.genesis.lab.HomeStyle.*;
 
-public final class ServiceDraftActivity extends Activity {
+public final class ServiceDraftActivity extends ThemedActivity {
     private LinearLayout stage;
     private SharedPreferences preferences;
     private ServiceDraft candidate;
@@ -26,13 +26,9 @@ public final class ServiceDraftActivity extends Activity {
         candidate = ServiceDraft.read(saved == null ? getIntent().getStringExtra("card") : saved.getString("card"));
         preferences = getSharedPreferences("service-draft-preview", MODE_PRIVATE);
         if (saved == null && candidate != null) candidate = candidate.retainPreferenceFrom(stored());
-        getWindow().setStatusBarColor(BACK);
-        getWindow().setNavigationBarColor(BACK);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BACK);
+        root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));
         root.setClipChildren(false);
         root.setClipToPadding(false);
         add(root, sectionHeader(this, "Мои заявки", "KARETA.KZ · локальный черновик", this::finish), 0);
