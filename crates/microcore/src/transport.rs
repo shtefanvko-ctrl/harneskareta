@@ -61,12 +61,17 @@ impl ProbeNode {
         } else {
             10_000
         };
+        // Catalog payloads are bounded at 64 KiB; keep one stream and a bounded
+        // window, independently from the tiny probe/journal configuration.
+        let catalog = protocol == crate::catalog_transport::ALPN;
+        let stream_window = if catalog { 128 * 1024u32 } else { 1024u32 };
+        let connection_window = if catalog { 256 * 1024u32 } else { 4096u32 };
         let transport = QuicTransportConfig::builder()
             .max_concurrent_bidi_streams(1u32.into())
             .max_concurrent_uni_streams(0u32.into())
-            .stream_receive_window(1024u32.into())
-            .receive_window(4096u32.into())
-            .send_window(4096)
+            .stream_receive_window(stream_window.into())
+            .receive_window(connection_window.into())
+            .send_window(u64::from(connection_window))
             .datagram_receive_buffer_size(None)
             .datagram_send_buffer_size(0)
             .max_idle_timeout(Some(VarInt::from_u32(idle_ms).into()))
