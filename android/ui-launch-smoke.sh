@@ -20,6 +20,7 @@ cleanup(){
   status=$?
   if [[ "$status" != 0 ]]; then
     echo "UI smoke failed (exit $status); emulator diagnostics follow."
+    if [[ -s "$smoke/ui.xml" ]]; then cat "$smoke/ui.xml"; fi
     if [[ -f "$smoke/emulator.log" ]]; then tail -200 "$smoke/emulator.log"; fi
     timeout 10 "$adb" devices -l || true
     if [[ -f "$smoke/runtime.txt" ]]; then cat "$smoke/runtime.txt"; else timeout 15 "$adb" -s emulator-5554 logcat -d -s AndroidRuntime:E || true; fi
@@ -299,9 +300,59 @@ PYOBD
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
-tap_label 'CI-Test-Car'
+# Enter and verify a real local odometer reading, including history; no ECU claim.
+# Three new summary tiles can place the existing car below the viewport.
+tap_scrolled(){
+  for attempt in 1 2 3 4;do
+    if tap_label "$1";then return 0;fi
+    dimensions="$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')"
+    width="${dimensions%x*}";height="${dimensions#*x}"
+    "$adb" shell input swipe "$((width/2))" "$((height*8/10))" "$((width/2))" "$((height*4/10))" 400
+    ui_dump
+  done
+  echo "Control not found: $1";cat "$smoke/ui.xml";return 1
+}
+tap_scrolled 'CI-Test-Car'
 ui_dump
-tap_label 'Диагностика ELM327'
+tap_scrolled 'Пробег не указан. Ввести пробег. Изменить показание'
+ui_dump
+# Locate the enabled edit control by class, not an OEM-dependent hint attribute.
+coords="$(python3 - "$smoke/ui.xml" <<'PYMILE'
+import sys,re,xml.etree.ElementTree as E
+for n in E.parse(sys.argv[1]).getroot().iter('node'):
+ if n.attrib.get('class')!='android.widget.EditText' or n.attrib.get('enabled')!='true':continue
+ m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n.attrib.get('bounds',''))
+ if m:
+  a,b,c,d=map(int,m.groups())
+  if c>a and d>b:print((a+c)//2,(b+d)//2);break
+else:sys.exit(1)
+PYMILE
+)"
+read -r x y <<< "$coords"
+"$adb" shell input tap "$x" "$y"
+
+"$adb" shell input text '123456'
+ui_dump
+tap_label 'Сохранить'
+ui_dump
+grep -Fq 'Введено владельцем' "$smoke/ui.xml"
+tap_scrolled 'История пробега · 1'
+ui_dump
+grep -Fq 'История пробега' "$smoke/ui.xml"
+grep -Fq 'Владелец' "$smoke/ui.xml"
+tap_label 'Закрыть'
+ui_dump
+echo 'Garage local odometer and history UI PASS (manual reading).'
+# The new mileage controls can move diagnosis below the viewport.
+diag_open=0
+for attempt in 1 2 3;do
+  if tap_label 'Диагностика ELM327';then diag_open=1;break;fi
+  dimensions="$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')"
+  width="${dimensions%x*}";height="${dimensions#*x}"
+  "$adb" shell input swipe "$((width/2))" "$((height*8/10))" "$((width/2))" "$((height*4/10))" 400
+  ui_dump
+done
+[[ "$diag_open" == 1 ]]
 sleep 2
 "$adb" shell dumpsys activity activities > "$smoke/obd-activity.txt"
 grep -E 'topResumedActivity|mResumedActivity' "$smoke/obd-activity.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.ObdActivity'

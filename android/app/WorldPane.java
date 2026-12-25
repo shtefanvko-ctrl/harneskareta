@@ -48,6 +48,7 @@ final class WorldPane {
         add(content,sectionHeader(host,title(),item==null?"Личные объекты":"Объект и обслуживание",()->{if(!back())exit.run();}),0);
         if(invalid){add(content,label(host,"Не удалось прочитать сохранённые данные. Они не изменены.",14,WARNING,true),12);return;}
         if(item==null){
+            add(content,summaryRow(WorldSummary.of(registry,category,java.time.LocalDate.now())),8);
             add(content,action("+ Добавить "+objectName(),()->edit(false)),10);
             if("garage".equals(category)){
                 add(content,action("Диагностика ELM327 · выбрать автомобиль",this::garageDiagnostics),8);
@@ -66,6 +67,8 @@ final class WorldPane {
             add(content,action("Редактировать объект",()->editObject()),8);
             final WorldRegistry.Item current=item;
             if("garage".equals(category)){
+                add(content,mileageCard(current),8);
+                if(!current.mileage.isEmpty())add(content,action("История пробега · "+current.mileage.size(),()->showMileageHistory(current)),6);
                 add(content,action("Диагностика ELM327",()->{android.content.Intent i=new android.content.Intent(host,ObdActivity.class);i.putExtra("car_id",current.id);host.startActivity(i);}),8);
                 add(content,action("Справочник автомобиля (офлайн)",()->reference.accept(current)),8);
             }
@@ -89,6 +92,50 @@ final class WorldPane {
             add(content,label(host,"Личные записи на устройстве. Не являются подтверждёнными заказами.",12,MUTED,false),12);
         }
         scroll.post(()->scroll.scrollTo(0,0));
+    }
+    private View summaryRow(WorldSummary s){
+        LinearLayout row=new LinearLayout(host);row.setGravity(android.view.Gravity.CENTER);row.setClipChildren(false);
+        String objectLabel="garage".equals(category)?"Автомобили":"home".equals(category)?"Объекты":"Устройства";
+        String[] names={objectLabel,"garage".equals(category)?"ТО сейчас":"Обслуживание","В работе"};String[] values={Integer.toString(s.objects),Integer.toString(s.due),"—"};String[] icons={icon(),"activity","orders"};
+        for(int i=0;i<3;i++){LinearLayout tile=new LinearLayout(host);tile.setOrientation(LinearLayout.VERTICAL);tile.setGravity(android.view.Gravity.CENTER);pad(tile,5,9);surface(tile,PAPER,16,BORDER,false);tile.setElevation(dp(host,2));
+            tile.addView(new HomeStyle.Icon(host,icons[i],i==1&&s.due>0?WARNING:BRAND),new LinearLayout.LayoutParams(dp(host,24),dp(host,24)));
+            TextView value=label(host,values[i],22,i==1&&s.due>0?WARNING:INK,true);value.setGravity(android.view.Gravity.CENTER);add(tile,value,2);
+            TextView caption=label(host,names[i],12,MUTED,false);caption.setGravity(android.view.Gravity.CENTER);add(tile,caption,2);
+            tile.setContentDescription(names[i]+": "+(i==2?"нет подтверждённых данных":values[i]));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);if(i>0)lp.leftMargin=dp(host,6);row.addView(tile,lp);
+        }return row;
+    }
+    private View mileageCard(WorldRegistry.Item item){
+        LinearLayout row=new LinearLayout(host);row.setGravity(android.view.Gravity.CENTER_VERTICAL);pad(row,12,10);surface(row,PAPER,16,BORDER,true);
+        row.addView(new HomeStyle.Icon(host,"activity",BRAND),new LinearLayout.LayoutParams(dp(host,32),dp(host,32)));
+        LinearLayout labels=new LinearLayout(host);labels.setOrientation(LinearLayout.VERTICAL);pad(labels,10,2);WorldRegistry.Mileage reading=item.latestMileage();
+        String title=reading==null?"Пробег не указан":java.text.NumberFormat.getIntegerInstance().format(reading.km)+" км";
+        String subtitle=reading==null?"Ввести пробег":java.time.Instant.ofEpochMilli(reading.recordedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate()+" · Введено владельцем";
+        add(labels,label(host,title,18,INK,true),0);add(labels,label(host,subtitle,12,MUTED,false),3);row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));row.addView(new HomeStyle.Icon(host,"chevron",ACCENT),new LinearLayout.LayoutParams(dp(host,25),dp(host,25)));
+        row.setContentDescription(title+". "+subtitle+". Изменить показание");row.setFocusable(true);row.setOnClickListener(v->editMileage(item.id));return row;
+    }
+    private void showMileageHistory(WorldRegistry.Item item){
+        String[] readings=new String[item.mileage.size()];
+        for(int i=0;i<readings.length;i++){
+            WorldRegistry.Mileage m=item.mileage.get(readings.length-1-i);
+            readings[i]=java.text.NumberFormat.getIntegerInstance().format(m.km)+" км · "+java.time.Instant.ofEpochMilli(m.recordedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate()+(m.correction?" · Исправление":" · Владелец");
+        }
+        new AlertDialog.Builder(host).setTitle("История пробега").setMessage(android.text.TextUtils.join("\n",readings)).setPositiveButton("Закрыть",null).show();
+    }
+    private void editMileage(String id){
+        WorldRegistry.Item item=registry.get(id);if(item==null)return;
+        LinearLayout form=new LinearLayout(host);form.setOrientation(LinearLayout.VERTICAL);pad(form,20,6);
+        EditText value=new EditText(host);value.setHint("Пробег, км");value.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);value.setFilters(new InputFilter[]{new InputFilter.LengthFilter(8)});form.addView(value);
+        WorldRegistry.Mileage previous=item.latestMileage();if(previous!=null)add(form,label(host,"Последнее показание: "+previous.km+" км",13,MUTED,false),6);
+        AlertDialog dialog=new AlertDialog.Builder(host).setTitle("Текущий пробег").setView(form).setPositiveButton("Сохранить",null).setNegativeButton("Отмена",null).create();
+        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{long km=Long.parseLong(value.getText().toString().trim());if(km<0||km>WorldRegistry.MAX_KM)throw new IllegalArgumentException();long expected=previous==null?0:previous.recordedAt;
+            if(previous!=null&&km<previous.km)new AlertDialog.Builder(host).setTitle("Пробег стал меньше") .setMessage("Это исправление или замена одометра? Прежнее показание сохранится.").setNegativeButton("Отмена",null).setPositiveButton("Подтвердить",(a,b)->saveMileage(id,km,expected,true,dialog,value)).show();
+            else saveMileage(id,km,expected,false,dialog,value);
+        }catch(Exception error){value.setError("Введите целое число от 0 до "+WorldRegistry.MAX_KM);}}));dialog.show();
+    }
+    private void saveMileage(String id,long km,long expected,boolean correction,AlertDialog dialog,EditText value){
+        try{WorldRegistry latest=WorldRegistry.decode(prefs.getString("registry",null));WorldRegistry.Item item=latest.get(id);if(item==null)throw new IllegalStateException();WorldRegistry.Mileage prior=item.latestMileage();if((prior==null?0:prior.recordedAt)!=expected)throw new IllegalStateException();WorldRegistry next=latest.recordMileage(id,km,System.currentTimeMillis(),correction);
+            if(!prefs.edit().putString("registry",next.encode()).commit())throw new IllegalStateException();registry=next;dialog.dismiss();render();
+        }catch(Exception error){value.setError("Не сохранено. Проверьте показание и обновите карточку.");}
     }
     private void garageDiagnostics(){
         java.util.ArrayList<WorldRegistry.Item> cars=new java.util.ArrayList<>();
