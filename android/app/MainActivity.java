@@ -60,7 +60,7 @@ public final class MainActivity extends ThemedActivity {
     private int homeScroll, communityScroll;
     private int communityFilter;
     private LinearLayout communityCards;
-    private LinearLayout communityChips;
+    private TextView[] communityChips;
     private TextView labReceiptStatus;
     private long labReceiptRead;
     private TextView status;
@@ -713,32 +713,45 @@ public final class MainActivity extends ThemedActivity {
         // Selected bottom tab already identifies this screen; avoid a repeated title.
         LinearLayout categories = new LinearLayout(this);
         categories.setGravity(Gravity.CENTER);
+        categories.setClipChildren(false);categories.setClipToPadding(false);
         categories.addView(communityCategory("grid","Посты",() -> selectCommunityFilter(0)),tileParams(false));
         categories.addView(communityCategory("tools","Мастера",() -> showTab(MASTERS_TAB)),tileParams(true));
         categories.addView(communityCategory("car","СТО",this::openOrganizations),tileParams(true));
         categories.addView(communityCategory("shop","Магазины",this::openShops),tileParams(true));
         add(content,categories,4);
-        LinearLayout chips=new LinearLayout(this);
-        communityChips=chips;
+        // The 320dp screen previously clipped the last filter off the right edge.
+        // Use two rows when narrow or with larger text, preserving all four actions.
+        LinearLayout filters=new LinearLayout(this);
+        filters.setOrientation(LinearLayout.VERTICAL);
         String[] names={"Все","Ремонты","Вопросы","Советы"};
+        // Fit four controls when their measured labels and 48dp targets allow it;
+        // otherwise use two rows. Avoid unnecessary height on a 320dp screen.
+        int columnPixels=(dp(this,metrics.width)-2*dp(this,16)-3*dp(this,6))/4;
+        boolean twoRows=columnPixels<dp(this,48);
+        TextView probe=label(this,"",13,GRAPHITE,true);
+        for(String name:names)if(probe.getPaint().measureText(name)+2*dp(this,3)+dp(this,1)>columnPixels)twoRows=true;
+        communityChips=new TextView[names.length];
+        LinearLayout chips=null;
+        final int perRow=twoRows?2:4;
         for(int n=0;n<names.length;n++){
+            if(n%perRow==0){
+                chips=new LinearLayout(this);
+                chips.setClipChildren(false);chips.setClipToPadding(false);
+                add(filters,chips,n==0?0:6);
+            }
             final int selected=n;
-            TextView chip=label(this,names[n],14,GRAPHITE,true);
-            pad(chip,12,6);
-            chip.setMinHeight(dp(this,40));
+            TextView chip=label(this,names[n],13,GRAPHITE,true);
+            pad(chip,3,5);
+            chip.setMinHeight(dp(this,48));
             chip.setGravity(Gravity.CENTER);
-            surface(chip,n==communityFilter?TINT:SOFT,22,0,true);
-            chip.setTextColor(ThemeStore.foreground(chip.getContext(),n==communityFilter?ACCENT:GRAPHITE));
-            chip.setSelected(n==communityFilter);
+            styleCommunityFilter(chip,n==communityFilter);
             chip.setFocusable(true);
             chip.setOnClickListener(v -> selectCommunityFilter(selected));
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
-            lp.rightMargin=dp(this,8);
+            communityChips[n]=chip;
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
+            if(n%perRow>0)lp.leftMargin=dp(this,6);
             chips.addView(chip,lp);
         }
-        android.widget.HorizontalScrollView filters=new android.widget.HorizontalScrollView(this);
-        filters.setHorizontalScrollBarEnabled(false);
-        filters.addView(chips);
         add(content,filters,8);
         communityCards=new LinearLayout(this);
         communityCards.setOrientation(LinearLayout.VERTICAL);
@@ -750,14 +763,16 @@ public final class MainActivity extends ThemedActivity {
     private void selectCommunityFilter(int selected) {
         communityFilter=selected;
         if (communityChips != null) {
-            for(int j=0;j<communityChips.getChildCount();j++){
-                TextView item=(TextView)communityChips.getChildAt(j);
-                surface(item,j==selected?TINT:SOFT,22,0,true);
-                item.setTextColor(ThemeStore.foreground(item.getContext(),j==selected?ACCENT:GRAPHITE));
-                item.setSelected(j==selected);
-            }
+            for(int j=0;j<communityChips.length;j++)styleCommunityFilter(communityChips[j],j==selected);
         }
         renderCommunityCards();
+    }
+
+    private void styleCommunityFilter(TextView chip,boolean selected){
+        if(selected) DashboardSurface.badge(chip,18,true);
+        else DashboardSurface.card(chip,18,true);
+        chip.setTextColor(ThemeStore.foreground(chip.getContext(),selected?ACCENT:INK));
+        chip.setSelected(selected);
     }
 
     private View communityCategory(String icon,String caption,Runnable action) {
@@ -766,8 +781,8 @@ public final class MainActivity extends ThemedActivity {
         cell.setGravity(Gravity.CENTER);
         pad(cell,1,4);
         LinearLayout ring=new LinearLayout(this);ring.setGravity(Gravity.CENTER);
-        surface(ring,PAPER,24,BRAND,false);
-        ring.addView(new HomeStyle.Icon(this,icon,GRAPHITE),new LinearLayout.LayoutParams(dp(this,26),dp(this,26)));
+        DashboardSurface.badge(ring,20,false);
+        ring.addView(new HomeStyle.Icon(this,icon,BRAND),new LinearLayout.LayoutParams(dp(this,26),dp(this,26)));
         cell.addView(ring,new LinearLayout.LayoutParams(dp(this,48),dp(this,48)));
         TextView title=label(this,caption,13,GRAPHITE,false);
         title.setGravity(Gravity.CENTER);
@@ -775,6 +790,7 @@ public final class MainActivity extends ThemedActivity {
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         add(cell,title,4);
         cell.setFocusable(true); cell.setContentDescription(caption); cell.setOnClickListener(v -> action.run());
+        DashboardSurface.card(cell,18,true);
         return cell;
     }
 
@@ -785,7 +801,14 @@ public final class MainActivity extends ThemedActivity {
         title.setAccessibilityHeading(true);
         add(communityCards,title,0);
         TextView empty=label(this,"Публикации пока не загружены. Лента появится здесь, когда будет доступен источник данных.",14,MUTED,false);
-        pad(empty,14,16);surface(empty,PAPER,16,0,false);add(communityCards,empty,10);
+        LinearLayout noPosts=new LinearLayout(this);
+        noPosts.setOrientation(LinearLayout.VERTICAL);pad(noPosts,14,14);
+        DashboardSurface.card(noPosts,20,false);
+        LinearLayout statusIcon=new LinearLayout(this);statusIcon.setGravity(Gravity.CENTER);
+        DashboardSurface.badge(statusIcon,15,false);
+        statusIcon.addView(new HomeStyle.Icon(this,"grid",BRAND),new LinearLayout.LayoutParams(dp(this,26),dp(this,26)));
+        noPosts.addView(statusIcon,new LinearLayout.LayoutParams(dp(this,44),dp(this,44)));
+        add(noPosts,empty,8);add(communityCards,noPosts,10);
     }
 
     private View homeLink(String icon, String caption, String detail, Runnable action) {
