@@ -130,6 +130,7 @@ public final class CatalogActivity extends ThemedActivity {
         scroll.addView(cards);
         body.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         body.setOnApplyWindowInsetsListener((view, insets) -> {
+            ThemeStore.protectNavigation(view,insets);
             view.setPadding(dp(this, 16) + insets.getSystemWindowInsetLeft(),
                 dp(this, 12) + insets.getSystemWindowInsetTop(),
                 dp(this, 16) + insets.getSystemWindowInsetRight(),

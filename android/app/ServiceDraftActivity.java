@@ -43,6 +43,7 @@ public final class ServiceDraftActivity extends ThemedActivity {
         viewport.addView(stage);
         root.addView(viewport, new LinearLayout.LayoutParams(-1, 0, 1));
         root.setOnApplyWindowInsetsListener((view, insets) -> {
+            ThemeStore.protectNavigation(view,insets);
             view.setPadding(dp(this, 16) + insets.getSystemWindowInsetLeft(), dp(this, 10) + insets.getSystemWindowInsetTop(),
                 dp(this, 16) + insets.getSystemWindowInsetRight(), dp(this, 10) + insets.getSystemWindowInsetBottom());
             return insets.consumeSystemWindowInsets();

@@ -42,6 +42,7 @@ public final class CatalogDetailActivity extends ThemedActivity {
         scroll.setBackgroundColor(ThemeStore.background(scroll.getContext(),BACK));
         scroll.addView(page);
         scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+            ThemeStore.protectNavigation(view,insets);
             view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                 insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets.consumeSystemWindowInsets();

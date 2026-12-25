@@ -94,6 +94,7 @@ public final class OrderLabActivity extends ThemedActivity {
         discard.setVisibility(View.GONE);
         add(page, discard, 8);
         scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+            ThemeStore.protectNavigation(v,insets);
             v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                 insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets.consumeSystemWindowInsets();

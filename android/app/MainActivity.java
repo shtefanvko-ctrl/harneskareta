@@ -246,6 +246,7 @@ public final class MainActivity extends ThemedActivity {
         navSize.setMargins(dp(this,metrics.navMargin),dp(this,4),dp(this,metrics.navMargin),dp(this,8));
         screen.addView(bottomNavigation(),navSize);
         screen.setOnApplyWindowInsetsListener((view, insets) -> {
+            ThemeStore.protectNavigation(view,insets);
             view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                 insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets.consumeSystemWindowInsets();

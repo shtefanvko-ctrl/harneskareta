@@ -24,18 +24,59 @@ final class ThemeStore {
         if(next==prior)return Change.UNCHANGED; // no write for repeated selection
         return prefs(context).edit().putString(KEY,next.stored()).commit()?Change.SAVED:Change.FAILED;
     }
+    private static final int NAV_PROTECTION=0xffeceff2;
+    private static boolean threeButtonProtection(ThemePalette palette,android.view.WindowInsets insets){
+        if(!palette.dark||android.os.Build.VERSION.SDK_INT<35)return false;
+        if(insets==null)return true; // conservative before the first insets dispatch
+        android.graphics.Insets t=insets.getInsets(android.view.WindowInsets.Type.tappableElement());
+        return t.bottom>0||t.left>0||t.right>0;
+    }
+    // Android 15 three-button SystemUI can retain dark glyphs despite the app's
+    // requested dark appearance. Protect only that system-owned tappable inset,
+    // never the app's navigation cards or the gesture navigation area.
+    static void protectNavigation(View root,android.view.WindowInsets insets){
+        ThemePalette p=palette(root.getContext());
+        if(!threeButtonProtection(p,insets)||insets==null){
+            if(root.getBackground() instanceof NavigationProtection)root.setBackgroundColor(p.background);
+            return;
+        }
+        android.graphics.Insets t=insets.getInsets(android.view.WindowInsets.Type.tappableElement());
+        android.graphics.drawable.Drawable prior=root.getBackground();
+        if(prior instanceof NavigationProtection && ((NavigationProtection)prior).matches(p.background,t.left,t.right,t.bottom))return;
+        root.setBackground(new NavigationProtection(p.background,t.left,t.right,t.bottom));
+    }
+    private static final class NavigationProtection extends android.graphics.drawable.Drawable {
+        private final int surface;
+        private final int left,right,bottom;
+        private final android.graphics.Paint paint=new android.graphics.Paint();
+        private int alpha=255;
+        NavigationProtection(int surface,int left,int right,int bottom){this.surface=surface;this.left=left;this.right=right;this.bottom=bottom;}
+        boolean matches(int color,int l,int r,int b){return surface==color&&left==l&&right==r&&bottom==b;}
+        @Override public void draw(android.graphics.Canvas canvas){
+            android.graphics.Rect r=getBounds();
+            paint.setColor(surface);paint.setAlpha(alpha);canvas.drawRect(r,paint);
+            paint.setColor(NAV_PROTECTION);paint.setAlpha(alpha);
+            if(bottom>0)canvas.drawRect(r.left,Math.max(r.top,r.bottom-bottom),r.right,r.bottom,paint);
+            if(left>0)canvas.drawRect(r.left,r.top,Math.min(r.right,r.left+left),r.bottom,paint);
+            if(right>0)canvas.drawRect(Math.max(r.left,r.right-right),r.top,r.right,r.bottom,paint);
+        }
+        @Override public void setAlpha(int alpha){this.alpha=alpha;invalidateSelf();}
+        @Override public void setColorFilter(android.graphics.ColorFilter f){paint.setColorFilter(f);invalidateSelf();}
+        @Override public int getOpacity(){return alpha==255?android.graphics.PixelFormat.OPAQUE:android.graphics.PixelFormat.TRANSLUCENT;}
+    }
     static void bars(Activity activity){
         ThemePalette p=palette(activity);
-        activity.getWindow().setStatusBarColor(p.background);
-        activity.getWindow().setNavigationBarColor(p.background);
         View decor=activity.getWindow().getDecorView();
+        boolean protectedBar=threeButtonProtection(p,decor.getRootWindowInsets());
+        activity.getWindow().setStatusBarColor(p.background);
+        activity.getWindow().setNavigationBarColor(protectedBar?NAV_PROTECTION:p.background);
         // Do not mix deprecated visibility flags with InsetsController on modern Android.
         if(android.os.Build.VERSION.SDK_INT>=30){
             android.view.WindowInsetsController controller=activity.getWindow().getInsetsController();
             if(controller!=null){
-                int appearance=android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                    |android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                controller.setSystemBarsAppearance(p.dark?0:appearance,appearance);
+                int status=android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
+                int nav=android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance((p.dark?0:status)|(!p.dark||protectedBar?nav:0),status|nav);
             }
         }else{
             int mask=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;

@@ -36,6 +36,7 @@ public final class PlatformActivity extends ThemedActivity {
         add(card,label(this,"Площадка сохранена. Когда появится подтверждённый источник данных, её карточки будут отображаться здесь, внутри KARETA.KZ.",14,MUTED,false),6);
         add(root,card,12);
         root.setOnApplyWindowInsetsListener((v,insets) -> {
+            ThemeStore.protectNavigation(v,insets);
             v.setPadding(dp(this,16)+insets.getSystemWindowInsetLeft(),dp(this,12)+insets.getSystemWindowInsetTop(),
                 dp(this,16)+insets.getSystemWindowInsetRight(),dp(this,12)+insets.getSystemWindowInsetBottom());
             return insets.consumeSystemWindowInsets();
