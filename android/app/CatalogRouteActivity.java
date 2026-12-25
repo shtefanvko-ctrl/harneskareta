@@ -184,9 +184,15 @@ public final class CatalogRouteActivity extends Activity {
  }
  private void handleProgress(Bundle b)throws IOException{
   CatalogDownloadController.State s=CatalogDownloadController.State.valueOf(b.getString("state",""));
-  CatalogProgress p=new CatalogProgress(s,b.getLong("generation",-1),b.getLong("previous",-1),b.getLong("verifiedBytes",-1),b.getLong("totalBytes",-1),b.getLong("reusedVerifiedBytes",-1),b.getLong("requestedPayloadBytes",-1),b.getLong("receivedPayloadBytes",-1),b.getLong("grantRemainingBytes",-1));
+  CatalogProgress p=new CatalogProgress(s,b.getLong("generation",-1),b.getLong("previous",-1),b.getLong("verifiedBytes",-1),b.getLong("totalBytes",-1),b.getLong("reusedVerifiedBytes",-1),b.getLong("requestedPayloadBytes",-1),b.getLong("receivedPayloadBytes",-1),b.getLong("grantRemainingBytes",-1),CatalogPayloadScope.parse(b.getString("progressScope")),b.getLong("scopeTotalBytes",-1),b.getLong("scopeVerifiedBytes",-1),b.getLong("scopeReusedBytes",-1));
   if(p.ready!=b.getBoolean("ready",false))throw new IOException("progress mismatch");
-  progress.setText((consentScope==CatalogPayloadScope.SEED?"Разрешён только начальный справочник: "+bytes(consentBytes)+"\n":consentScope==CatalogPayloadScope.OBD?"Разрешён только OBD: "+bytes(consentBytes)+"\n":"")+"Полный снимок, поколение "+p.generation+" · проверено "+bytes(p.verifiedBytes)+" / "+bytes(p.totalBytes)+"\nПолностью проверено без новых запросов в сеансе: "+bytes(p.reusedVerifiedBytes)+"\nВ этом сеансе: запрошено "+bytes(p.requestedPayloadBytes)+", получено проверенных блоков "+bytes(p.receivedPayloadBytes)+"\nОстаток лимита запросов: "+bytes(p.grantRemainingBytes)+" (без служебного трафика)\n"+(p.previousGeneration>0?"Сохранённый снимок: "+p.previousGeneration:"Предыдущий снимок не подтверждён"));
+  if(flow.phase()==CatalogTransferUiPolicy.Phase.PAYLOAD&&p.generation==consentGeneration&&(p.scope!=consentScope||p.scopeTotalBytes!=consentBytes))throw new IOException("scope progress mismatch");
+  String label=p.scope==CatalogPayloadScope.SEED?"Начальный справочник":p.scope==CatalogPayloadScope.OBD?"Справочник ошибок OBD":"Полный снимок";
+  progress.setText(label+", поколение "+p.generation+" · проверено "+bytes(p.scopeVerifiedBytes)+" / "+bytes(p.scopeTotalBytes)+" ("+p.scopePercent+"%)\n"+
+   "Из выбранного объёма проверено без новых запросов в сеансе: "+bytes(p.scopeReusedBytes)+"\n"+
+   "Весь снимок: "+bytes(p.verifiedBytes)+" / "+bytes(p.totalBytes)+"; готовность подтверждается отдельно.\n"+
+   "В этом сеансе: запрошено "+bytes(p.requestedPayloadBytes)+", получено проверенных блоков "+bytes(p.receivedPayloadBytes)+"\n"+
+   "Остаток лимита запросов: "+bytes(p.grantRemainingBytes)+" (без служебного трафика)\n"+(p.previousGeneration>0?"Поколение последнего полного снимка: "+p.previousGeneration:"Полный снимок ещё не подтверждён"));
   CatalogTransferUiPolicy.Next next=flow.progress(p);
   switch(next){
    case CONTINUE:ui.post(stepTask);break;

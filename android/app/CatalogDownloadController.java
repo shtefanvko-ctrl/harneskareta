@@ -38,7 +38,13 @@ final class CatalogDownloadController implements AutoCloseable {
     synchronized CatalogReceipt currentReceipt(){return current;}
     State state(){return state;}long totalBytes(){return totalBytes;}long verifiedBytes(){return verifiedBytes;}
     // Call on serial worker, then post immutable snapshot to UI.
-    synchronized CatalogProgress progress(){return new CatalogProgress(state,current==null?0:current.generation,readableGeneration,verifiedBytes,totalBytes,reusedVerifiedBytes,requestedPayloadBytes,receivedPayloadBytes,grantRemaining());}
+    synchronized CatalogProgress progress(){
+        long scopedTotal=0,scopedVerified=0,scopedReused=0;
+        if(current!=null){scopedTotal=scope.bytes(current);for(String id:scope.members())if(verified.contains(id)){
+            long size=current.entries.get(id).size;scopedVerified+=size;if(!requestedEntries.contains(id))scopedReused+=size;
+        }}
+        return new CatalogProgress(state,current==null?0:current.generation,readableGeneration,verifiedBytes,totalBytes,reusedVerifiedBytes,requestedPayloadBytes,receivedPayloadBytes,grantRemaining(),scope,scopedTotal,scopedVerified,scopedReused);
+    }
     private long grantRemaining(){return explicitAll&&current!=null&&current.same(consent)?Math.max(0,scope.bytes(current)-(requestedPayloadBytes-grantStartRequested)):0;}
     private void markVerified(CatalogReceipt.Entry e){if(verified.add(e.spec.id)){verifiedBytes+=e.size;if(!requestedEntries.contains(e.spec.id))reusedVerifiedBytes+=e.size;}}
     synchronized void allowMeteredCurrent(){if(!explicitAll){scope=CatalogPayloadScope.FULL;consent=current;}}
