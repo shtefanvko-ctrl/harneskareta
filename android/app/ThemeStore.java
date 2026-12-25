@@ -29,9 +29,7 @@ final class ThemeStore {
         activity.getWindow().setStatusBarColor(p.background);
         activity.getWindow().setNavigationBarColor(p.background);
         View decor=activity.getWindow().getDecorView();
-        int mask=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-        int flags=decor.getSystemUiVisibility();
-        decor.setSystemUiVisibility(p.dark ? flags&~mask : flags|mask);
+        // Do not mix deprecated visibility flags with InsetsController on modern Android.
         if(android.os.Build.VERSION.SDK_INT>=30){
             android.view.WindowInsetsController controller=activity.getWindow().getInsetsController();
             if(controller!=null){
@@ -39,6 +37,10 @@ final class ThemeStore {
                     |android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
                 controller.setSystemBarsAppearance(p.dark?0:appearance,appearance);
             }
+        }else{
+            int mask=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            int flags=decor.getSystemUiVisibility();
+            decor.setSystemUiVisibility(p.dark ? flags&~mask : flags|mask);
         }
     }
 }
