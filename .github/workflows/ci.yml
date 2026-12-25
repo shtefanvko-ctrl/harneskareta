@@ -17,6 +17,8 @@ jobs:
         run: cargo build --locked --bin microcore-node
       - name: Verify Linux catalog operator preflight
         run: python3 docs/test-prepare-catalog-snapshot.py "$PWD/target/debug/microcore-node"
+      - name: Verify immutable catalog staging and reader schema
+        run: python3 docs/test-stage-catalog-generation.py
       - name: Verify native catalog registry and all signed assets in isolated LAN
         timeout-minutes: 3
         run: |
@@ -50,6 +52,8 @@ jobs:
           tar -xzf "$RUNNER_TEMP/MicroCore-Linux-x86_64.tar.gz" -C "$RUNNER_TEMP/linux-lab-extracted"
           bundle="$RUNNER_TEMP/linux-lab-extracted/MicroCore-Linux-x86_64"
           (cd "$bundle" && sha256sum --check SHA256SUMS)
+          python3 "$bundle/catalog-tools/stage-catalog-generation.py" --help
+          python3 "$bundle/catalog-tools/validate-catalog-reader-schema.py" --help
           sudo -n bash tools/ci-lan-recovery.sh "$bundle/microcore-node"
       - uses: actions/upload-artifact@v4
         with:
