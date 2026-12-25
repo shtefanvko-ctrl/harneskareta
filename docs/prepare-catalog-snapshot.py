@@ -16,12 +16,15 @@ def main():
  rs=root.lstat()
  if not stat.S_ISDIR(rs.st_mode) or rs.st_mode&0o022:raise ValueError('protected snapshot directory required')
  pre=validator(a.validator)
+ pre.require_checkpointed(root)
  names=[x+'.sqlite' for x in pre.DATASETS]+[x+'.sha256' for x in pre.DATASETS]+list(pre.METADATA)+list(pre.ATTRIBUTION)+['osk-overview.png']
  names += [pathlib.Path(x).stem+'.sha256' for x in pre.METADATA if (root/(pathlib.Path(x).stem+'.sha256')).exists()]
  before={n:stamp(root,n) for n in names};report=pre.run(root)
  if {n:stamp(root,n) for n in names}!=before:raise ValueError('snapshot changed during preflight')
+ pre.require_checkpointed(root)
  result=subprocess.run([str(a.node.resolve()),'catalog-manifest',str(a.state),str(root),str(a.generation)],capture_output=True,timeout=120)
  if result.returncode!=0:raise ValueError('catalog signing command failed')
+ pre.require_checkpointed(root)
  if {n:stamp(root,n) for n in names}!=before:raise ValueError('snapshot changed during signing')
  now=root.lstat()
  if (now.st_dev,now.st_ino)!=(rs.st_dev,rs.st_ino):raise ValueError('snapshot root changed')

@@ -1,8 +1,8 @@
 //! Read-only operator-assigned Linux catalog source. Never accepts network-supplied paths.
 use crate::{catalog_manifest::{CatalogEntry, Manifest, MAX_FILE_BYTES}, device::DeviceIdentity};
 use ed25519_dalek::{Signature, VerifyingKey};
-use rustix::fs::{open, openat, Mode, OFlags};
-use std::{fs::{File, Metadata}, io::{self, Read, Seek, SeekFrom}, os::unix::fs::MetadataExt, path::Path};
+use rustix::fs::{open, openat, statat, AtFlags, Mode, OFlags};
+use std::{fs::{File, Metadata}, io::{self, Read, Seek, SeekFrom}, os::unix::fs::MetadataExt, path::Path,sync::atomic::{AtomicBool,Ordering}};
 pub const DATASET_IDS: [&str;19] = [
     "archive-extras","archive-reference-prices","epa-vehicle-mobile","global-products-mobile",
     "historical-fuel-guide-mobile","kz-food-products-mobile","national-classifiers","national-geo",
@@ -31,7 +31,7 @@ pub(crate) fn same_metadata(a:&Metadata,b:&Metadata)->bool{
     a.mtime()==b.mtime()&&a.mtime_nsec()==b.mtime_nsec()&&
     a.ctime()==b.ctime()&&a.ctime_nsec()==b.ctime_nsec()
 }
-pub struct CatalogSource{root:File}
+pub struct CatalogSource{root:File, root_stamp:Metadata, retired:AtomicBool}
 impl CatalogSource{
     /// Caller must assign an existing, operator-controlled immutable snapshot.
     /// No directories, databases or keys are created by this source.
@@ -42,9 +42,39 @@ impl CatalogSource{
         if !meta.is_dir()||meta.mode()&0o022!=0{
             return Err(invalid("catalog root must be a protected existing directory"));
         }
-        Ok(Self{root})
+        let source=Self{root,root_stamp:meta,retired:AtomicBool::new(false)};
+        source.require_sealed()?;
+        Ok(source)
+    }
+    /// The directory identity is checked at each asset read. Any observed
+    /// structural change permanently retires this source.
+    pub(crate) fn require_unchanged(&self)->io::Result<()>{
+        if self.retired.load(Ordering::Acquire){return Err(invalid("catalog source retired"));}
+        match self.root.metadata(){
+            Ok(now) if same_metadata(&self.root_stamp,&now)=>Ok(()),
+            Ok(_)=>{self.retired.store(true,Ordering::Release);Err(invalid("catalog directory changed after sealing"))},
+            Err(e)=>{self.retired.store(true,Ordering::Release);Err(e)},
+        }
+    }
+    /// Do not depend exclusively on filesystem timestamp granularity. Check
+    /// all actual sidecar names before signing and around each response, including
+    /// sidecars of unrelated datasets and dangling links. Never open or modify them.
+    pub(crate) fn require_sealed(&self)->io::Result<()>{
+        self.require_unchanged()?;
+        for id in DATASET_IDS{
+            for suffix in ["-wal","-shm","-journal"]{
+                let name=format!("{id}.sqlite{suffix}");
+                match statat(&self.root,name.as_str(),AtFlags::SYMLINK_NOFOLLOW){
+                    Err(e) if e==rustix::io::Errno::NOENT=>{},
+                    Ok(_)=>{self.retired.store(true,Ordering::Release);return Err(invalid("uncheckpointed SQLite sidecar"));},
+                    Err(e)=>{self.retired.store(true,Ordering::Release);return Err(e.into());},
+                }
+            }
+        }
+        self.require_unchanged()
     }
     pub(crate) fn open_dataset(&self,id:&str)->io::Result<File>{
+        self.require_unchanged()?;
         let (name,min,max)=if DATASET_IDS.contains(&id){
             (format!("{id}.sqlite"),100,MAX_FILE_BYTES)
         }else if let Some((_,name,max))=COMPANIONS.iter().find(|(known,_,_)|*known==id){
@@ -56,6 +86,7 @@ impl CatalogSource{
         if !meta.is_file()||meta.mode()&0o022!=0||meta.nlink()!=1||meta.len()<min||meta.len()>max{
             return Err(invalid("catalog asset must be a protected bounded regular file without aliases"));
         }
+        self.require_unchanged()?;
         Ok(file)
     }
     fn entry(&self,id:&str)->io::Result<(CatalogEntry,Metadata)>{
@@ -79,6 +110,7 @@ impl CatalogSource{
     }
     pub fn manifest(&self,generation:u64)->io::Result<Manifest>{
         if generation==0||generation>i64::MAX as u64{return Err(invalid("generation must fit positive signed 64-bit range"));}
+        self.require_sealed()?;
         let entries=DATASET_IDS.iter().copied().chain(COMPANIONS.iter().map(|(id,_,_)|*id)).map(|id|self.entry(id)).collect::<io::Result<Vec<_>>>()?;
         // Verify that none of the earlier files was replaced or modified while hashing the rest.
         // This is still not a substitute for serving an immutable operator-owned snapshot.
@@ -87,6 +119,7 @@ impl CatalogSource{
                 return Err(invalid("catalog snapshot changed while hashing"));
             }
         }
+        self.require_sealed()?;
         Manifest::new(generation,entries.into_iter().map(|(entry,_)|entry).collect()).ok_or_else(||invalid("invalid catalog manifest"))
     }
 }
@@ -95,7 +128,9 @@ pub fn signed_catalog_manifest(state:&Path,root:&Path,generation:u64)->io::Resul
     let source=CatalogSource::open(root)?;
     let manifest=source.manifest(generation)?;
     let identity=DeviceIdentity::load_existing(state)?;
+    source.require_sealed()?;
     let signature=identity.sign_catalog_manifest(&manifest);
+    source.require_sealed()?;
     Ok((manifest,identity.public_key(),signature))
 }
 
@@ -139,6 +174,33 @@ mod tests{
         let second=source.manifest(2).unwrap();
         assert_eq!(second.missing_or_changed(&first).iter().map(|e|e.id()).collect::<Vec<_>>(),vec!["off-mobile-barcode-shards"]);
         fs::remove_file(&name).unwrap();assert!(source.manifest(3).is_err());
+    }
+    #[test]
+    fn source_refuses_active_or_late_sqlite_sidecars(){
+        let tmp=tempfile::tempdir().unwrap();let root=tmp.path().join("catalog");fs::create_dir(&root).unwrap();fixture(&root);
+        let existing=CatalogSource::open(&root).unwrap();
+        let marker=root.join("vpic-raw.sqlite-wal");
+        fs::write(&marker,b"uncheckpointed").unwrap();
+        assert!(CatalogSource::open(&root).is_err());
+        assert!(existing.manifest(1).is_err()); // different dataset cannot bypass source seal
+        fs::remove_file(&marker).unwrap();
+        assert!(existing.manifest(1).is_err()); // do not silently reauthorize retired source
+        symlink(root.join("absent"),&marker).unwrap();
+        assert!(CatalogSource::open(&root).is_err());
+        fs::remove_file(&marker).unwrap();
+        assert!(CatalogSource::open(&root).unwrap().manifest(1).is_ok());
+    }
+    #[test]
+    fn explicit_sidecar_scan_does_not_depend_on_directory_clock(){
+        let tmp=tempfile::tempdir().unwrap();let root=tmp.path().join("catalog");fs::create_dir(&root).unwrap();fixture(&root);
+        let mut source=CatalogSource::open(&root).unwrap();
+        let marker=root.join("vpic-raw.sqlite-wal");fs::write(&marker,b"late").unwrap();
+        // Simulate filesystem stat granularity hiding the directory update.
+        // Signer/reader must still refuse the actual sidecar and latch retirement.
+        source.root_stamp=source.root.metadata().unwrap();
+        assert!(source.require_unchanged().is_ok());assert!(source.require_sealed().is_err());
+        fs::remove_file(marker).unwrap();source.root_stamp=source.root.metadata().unwrap();
+        assert!(source.require_sealed().is_err());
     }
     #[test]
     fn missing_unknown_corrupt_and_symlink_fail_closed(){
