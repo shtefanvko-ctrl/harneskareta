@@ -617,6 +617,7 @@ nav_action assert 'Сообщество'
 nav_action tap 'Главная'
 "$adb" shell wm size 320x640
 "$adb" shell setprop log.tag.KaretaNavLayout DEBUG
+"$adb" shell setprop log.tag.KaretaCommunityLayout DEBUG
 "$adb" shell settings put system font_scale 1.30
 sleep 3
 ui_dump
@@ -649,6 +650,15 @@ import sys,xml.etree.ElementTree as E
 nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
 assert any(n.get('text')=='Советы' and n.get('clickable')=='true' and n.get('selected')=='true' for n in nodes)
 PYBIGFILTER
+"$adb" logcat -d -s KaretaCommunityLayout:D > "$smoke/community-caption-layout.txt"
+python3 - "$smoke/community-caption-layout.txt" <<'PYCATEGORYWORDS'
+import sys
+lines=open(sys.argv[1]).read().splitlines()
+for label in ("Посты","Мастера","СТО","Магазины"):
+ matches=[line for line in lines if f"font=1.3 category={label} complete=" in line]
+ assert matches and matches[-1].endswith("complete=true"),(label,matches)
+PYCATEGORYWORDS
+echo 'Actual large-font community category words complete PASS.'
 
 
 "$adb" shell settings put system font_scale 1.00

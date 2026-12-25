@@ -711,14 +711,25 @@ public final class MainActivity extends ThemedActivity {
         content.setClipChildren(false);
         pad(content,16,8);
         // Selected bottom tab already identifies this screen; avoid a repeated title.
-        LinearLayout categories = new LinearLayout(this);
-        categories.setGravity(Gravity.CENTER);
-        categories.setClipChildren(false);categories.setClipToPadding(false);
-        categories.addView(communityCategory("grid","Посты",() -> selectCommunityFilter(0)),tileParams(false));
-        categories.addView(communityCategory("tools","Мастера",() -> showTab(MASTERS_TAB)),tileParams(true));
-        categories.addView(communityCategory("car","СТО",this::openOrganizations),tileParams(true));
-        categories.addView(communityCategory("shop","Магазины",this::openShops),tileParams(true));
-        add(content,categories,4);
+        // Unlike the original fixed four-column row, choose enough width for
+        // full category words at the user's font scale without shrinking them.
+        String[] categoryNames={"Посты","Мастера","СТО","Магазины"};
+        String[] categoryIcons={"grid","tools","car","shop"};
+        Runnable[] categoryActions={()->selectCommunityFilter(0),()->showTab(MASTERS_TAB),this::openOrganizations,this::openShops};
+        TextView categoryProbe=label(this,"",13,GRAPHITE,false);
+        float required=dp(this,48)+2*dp(this,1);
+        for(String title:categoryNames)required=Math.max(required,categoryProbe.getPaint().measureText(title)+2*dp(this,1)+dp(this,2));
+        int categoryColumns=4;
+        int width=dp(this,metrics.width)-2*dp(this,16);
+        while(categoryColumns>1&&(width-(categoryColumns-1)*dp(this,8))/categoryColumns<required)categoryColumns/=2;
+        LinearLayout categories=null;
+        for(int i=0;i<categoryNames.length;i++){
+            if(i%categoryColumns==0){
+                categories=new LinearLayout(this);categories.setGravity(Gravity.CENTER);
+                categories.setClipChildren(false);categories.setClipToPadding(false);add(content,categories,i==0?4:8);
+            }
+            categories.addView(communityCategory(categoryIcons[i],categoryNames[i],categoryActions[i]),tileParams(i%categoryColumns!=0));
+        }
         // The 320dp screen previously clipped the last filter off the right edge.
         // Use two rows when narrow or with larger text, preserving all four actions.
         LinearLayout filters=new LinearLayout(this);
@@ -786,8 +797,15 @@ public final class MainActivity extends ThemedActivity {
         cell.addView(ring,new LinearLayout.LayoutParams(dp(this,48),dp(this,48)));
         TextView title=label(this,caption,13,GRAPHITE,false);
         title.setGravity(Gravity.CENTER);
-        title.setMinLines(1); title.setMaxLines(2);
+        title.setMinLines(1); title.setMaxLines(1);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            if(!android.util.Log.isLoggable("KaretaCommunityLayout",android.util.Log.DEBUG))return;
+            android.text.Layout layout=title.getLayout();if(layout==null)return;
+            boolean complete=layout.getLineCount()==1&&layout.getEllipsisCount(0)==0;
+            android.util.Log.d("KaretaCommunityLayout","font="+getResources().getConfiguration().fontScale+
+                    " category="+caption+" complete="+complete);
+        });
         add(cell,title,4);
         cell.setFocusable(true); cell.setContentDescription(caption); cell.setOnClickListener(v -> action.run());
         DashboardSurface.card(cell,18,true);
@@ -802,13 +820,14 @@ public final class MainActivity extends ThemedActivity {
         add(communityCards,title,0);
         TextView empty=label(this,"Публикации пока не загружены. Лента появится здесь, когда будет доступен источник данных.",14,MUTED,false);
         LinearLayout noPosts=new LinearLayout(this);
-        noPosts.setOrientation(LinearLayout.VERTICAL);pad(noPosts,14,14);
+        noPosts.setOrientation(LinearLayout.HORIZONTAL);noPosts.setGravity(Gravity.CENTER_VERTICAL);pad(noPosts,14,10);
         DashboardSurface.card(noPosts,20,false);
         LinearLayout statusIcon=new LinearLayout(this);statusIcon.setGravity(Gravity.CENTER);
         DashboardSurface.badge(statusIcon,15,false);
         statusIcon.addView(new HomeStyle.Icon(this,"grid",BRAND),new LinearLayout.LayoutParams(dp(this,26),dp(this,26)));
         noPosts.addView(statusIcon,new LinearLayout.LayoutParams(dp(this,44),dp(this,44)));
-        add(noPosts,empty,8);add(communityCards,noPosts,10);
+        LinearLayout.LayoutParams emptySize=new LinearLayout.LayoutParams(0,-2,1);emptySize.leftMargin=dp(this,10);
+        noPosts.addView(empty,emptySize);add(communityCards,noPosts,10);
     }
 
     private View homeLink(String icon, String caption, String detail, Runnable action) {
