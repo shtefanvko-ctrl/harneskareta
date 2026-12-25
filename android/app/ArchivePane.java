@@ -57,14 +57,16 @@ final class ArchivePane {
         if(restored!=null){directory=restored.getBoolean("directory");unified=restored.getBoolean("unified");unifiedReturn=restored.getBoolean("unified_return");directoryParent=restored.getBoolean("directory_parent");contextReturn=restored.getBoolean("context_return");categoryId=restored.getString("category_id","");String k=restored.getString("kind");if(valid(k))kind=k;query=CatalogSnapshot.query(restored.getString("query"));selected=restored.getString("selected");limit=Math.max(ArchiveCatalog.PAGE,Math.min(2000,restored.getInt("limit",ArchiveCatalog.PAGE)));}
         frame=new FrameLayout(host);root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,7);root.setBackgroundColor(BACK);root.setFocusableInTouchMode(true);
         add(root,sectionHeader(host,"Каталоги","Архив и открытые данные",()->{if(!back())exit.run();}),0);
+        // Keep controls and results in one scrollable column so a short display cannot allocate zero result height.
+        LinearLayout scrollBody=new LinearLayout(host);scrollBody.setOrientation(LinearLayout.VERTICAL);
         filters=new LinearLayout(host);filters.setGravity(Gravity.CENTER_VERTICAL);
-        HorizontalScrollView tabs=new HorizontalScrollView(host);tabs.setHorizontalScrollBarEnabled(false);tabs.setFillViewport(true);tabs.addView(filters);add(root,tabs,6);
+        HorizontalScrollView tabs=new HorizontalScrollView(host);tabs.setHorizontalScrollBarEnabled(false);tabs.setFillViewport(true);tabs.addView(filters);add(scrollBody,tabs,6);
         input=new EditText(host);input.setSingleLine(true);input.setTextSize(14);input.setTextColor(INK);input.setHint(unified?"Что нужно найти?":"Поиск в выбранном источнике");input.setHintTextColor(MUTED);input.setText(query);
-        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(120)});input.setMinHeight(dp(host,48));pad(input,12,7);surface(input,PAPER,20,BORDER,false);add(root,input,6);
-        categoryButton=action("Все категории",this::showCategories);add(root,categoryButton,4);
-        moreReference=action("Дополнительный справочник",this::openContextReference);add(root,moreReference,4);
-        state=label(host,"Читаю локальные справочники…",13,MUTED,false);add(root,state,6);
-        scroll=new ScrollView(host);scroll.setFillViewport(false);content=new LinearLayout(host);content.setOrientation(LinearLayout.VERTICAL);pad(content,1,3);scroll.addView(content);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(120)});input.setMinHeight(dp(host,48));pad(input,12,7);surface(input,PAPER,20,BORDER,false);add(scrollBody,input,6);
+        categoryButton=action("Все категории",this::showCategories);add(scrollBody,categoryButton,4);
+        moreReference=action("Дополнительный справочник",this::openContextReference);add(scrollBody,moreReference,4);
+        state=label(host,"Читаю локальные справочники…",13,MUTED,false);add(scrollBody,state,6);
+        scroll=new ScrollView(host);scroll.setFillViewport(false);content=new LinearLayout(host);content.setOrientation(LinearLayout.VERTICAL);pad(content,1,3);add(scrollBody,content,0);scroll.addView(scrollBody);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         frame.addView(root,new FrameLayout.LayoutParams(-1,-1));root.requestFocus();
         input.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int a,int c,int f){}

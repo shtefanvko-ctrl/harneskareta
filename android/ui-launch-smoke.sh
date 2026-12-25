@@ -137,15 +137,93 @@ PY
   "$adb" shell input tap "$x" "$y"
   sleep 1
 }
+# Use the actual visible vertical scroll pane; a fixed screen percentage can land on the taller bottom bar.
+ui_swipe(){
+  local coords x y1 y2
+  coords="$(python3 - "$smoke/ui.xml" "$1" <<'PYSCROLL'
+import re,sys,xml.etree.ElementTree as E
+candidates=[]
+for n in E.parse(sys.argv[1]).getroot().iter("node"):
+ a=n.attrib
+ if a.get("scrollable")!="true":continue
+ m=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",a.get("bounds",""))
+ if m:
+  x,y,r,b=map(int,m.groups())
+  if r-x>=48 and b-y>=80:candidates.append(((r-x)*(b-y),x,y,r,b))
+assert candidates,"No visible scrollable pane"
+_,x,y,r,b=max(candidates)
+top=y+(b-y)//6;bottom=b-(b-y)//6
+if sys.argv[2]=="down":top,bottom=bottom,top
+print((x+r)//2,bottom,top)
+PYSCROLL
+)" || return 1
+  read -r x y1 y2 <<< "$coords"
+  "$adb" shell input swipe "$x" "$y1" "$x" "$y2" 350
+  sleep 1
+}
 ui_dump
 if tap_label 'Не сейчас';then ui_dump;fi
+# Visual regression evidence for synthetic-only UI (no private owner assets).
+visual_dir="${KARETA_UI_SCREENSHOTS:-$smoke/screenshots}"
+mkdir -p "$visual_dir"
+# Distinguish the bottom bar from identical captions in body cards.
+nav_action(){
+  local result density
+  density=$("$adb" shell wm density | tail -1 | grep -oE '[0-9]+' | tail -1)
+  result="$(python3 - "$smoke/ui.xml" "$1" "$2" "$density" <<'PYNAV'
+import sys,re,xml.etree.ElementTree as E
+names=["Главная","Мастера","Услуги","Сообщество","Мой аккаунт"]
+nodes=list(E.parse(sys.argv[1]).getroot().iter("node"))
+found=[]
+for n in nodes:
+ a=n.attrib
+ if a.get("content-desc") not in names or a.get("clickable")!="true":continue
+ m=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",a.get("bounds",""))
+ if m:
+  x,y,r,b=map(int,m.groups())
+  if r>x and b>y:found.append((a,x,y,r,b))
+assert found,"no navigation candidates"
+bottom=max(row[4] for row in found)
+bar=sorted((row for row in found if abs(row[4]-bottom)<=4),key=lambda r:r[1])
+assert len(bar)==5 and [row[0]["content-desc"] for row in bar]==names,[(row[0].get("content-desc"),row[1:]) for row in bar]
+minpx=48*int(sys.argv[4])/160
+for i,(a,x,y,r,b) in enumerate(bar):
+ assert r-x>=minpx-2 and b-y>=minpx-2,("touch bounds",a["content-desc"],r-x,b-y,minpx)
+ if i:assert x>=bar[i-1][3],("overlap",a["content-desc"])
+ if sys.argv[2]=="assert":assert a.get("selected")==("true" if a["content-desc"]==sys.argv[3] else "false"),(a["content-desc"],a.get("selected"))
+ if sys.argv[2]=="tap" and a["content-desc"]==sys.argv[3]:print((x+r)//2,(y+b)//2)
+PYNAV
+)" || return 1
+  if [[ "$1" == tap ]];then
+    read -r x y <<< "$result"
+    "$adb" shell input tap "$x" "$y"
+    sleep 1
+  fi
+}
+nav_action assert 'Главная'
+"$adb" exec-out screencap -p > "$visual_dir/home.png"
+for pair in 'Мастера|masters' 'Услуги|services' 'Сообщество|community' 'Мой аккаунт|account';do
+  label="${pair%|*}";file="${pair#*|}"
+  nav_action tap "$label"
+  ui_dump
+  nav_action assert "$label"
+  "$adb" exec-out screencap -p > "$visual_dir/$file.png"
+  if [[ "$label" != Мастера ]];then
+    nav_action tap "$label"
+    ui_dump
+    nav_action assert "$label"
+  fi
+  nav_action tap 'Главная'
+  ui_dump
+  nav_action assert 'Главная'
+done
+for file in home masters services community account;do test -s "$visual_dir/$file.png";done
+echo 'Navigation repeat and selected-state invariants PASS; five unique controls.'
 # Clean install, no trusted pin and both Wi-Fi/mobile deliberately disabled.
 # Verify the guide is visible and offers setup, not automatic payload transfer.
-for attempt in 1 2 3;do
+for attempt in $(seq 1 10);do
   if grep -Fq 'Подключить Linux по QR' "$smoke/ui.xml";then break;fi
-  dimensions="$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')"
-  width="${dimensions%x*}";height="${dimensions#*x}"
-  "$adb" shell input swipe "$((width/2))" "$((height*8/10))" "$((width/2))" "$((height*4/10))" 400
+  ui_swipe up
   ui_dump
 done
 grep -Fq 'Подключить Linux по QR' "$smoke/ui.xml"
@@ -210,9 +288,7 @@ then
   # with a bounded vertical scroll, never activate the pairing/transfer button.
   for attempt in 1 2 3;do
     if grep -Fq 'Подключить справочники к Linux' "$smoke/ui.xml";then break;fi
-    dimensions="$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')"
-    width="${dimensions%x*}";height="${dimensions#*x}"
-    "$adb" shell input swipe "$((width/2))" "$((height*8/10))" "$((width/2))" "$((height*4/10))" 400
+    ui_swipe up
     ui_dump
   done
   grep -Fq 'Подключить справочники к Linux' "$smoke/ui.xml"
@@ -222,6 +298,21 @@ then
   if grep -q 'Process: org.microcore.genesis.kareta' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
   echo 'Catalog screen without bundled seed PASS; unavailable is not zero.'
 fi
+
+# The 320dp display intentionally has a shallow content viewport. All existing
+# actions must be reachable by real scrolling; never invoke private activities.
+# Returning from another activity may retain the previous scroll offset.
+tap_scrolled(){
+  if tap_label "$1";then return 0;fi
+  for direction in up down;do
+    for attempt in 1 2 3 4 5 6;do
+      ui_swipe "$direction" || break
+      ui_dump
+      if tap_label "$1";then return 0;fi
+    done
+  done
+  echo "Control not found after bounded scrolling: $1";cat "$smoke/ui.xml";return 1
+}
 
 # .85 diagnosis offline entry: local fixture exists only in ephemeral emulator.
 # No Bluetooth pairing, no fabricated DTC in app data, no actual vehicle access.
@@ -234,19 +325,17 @@ ui_dump
 garage_open=0
 for attempt in 1 2 3 4;do
   if tap_label 'Мой гараж';then garage_open=1;break;fi
-  dimensions="$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')"
-  width="${dimensions%x*}";height="${dimensions#*x}"
-  "$adb" shell input swipe "$((width/2))" "$((height*4/10))" "$((width/2))" "$((height*8/10))" 400
+  ui_swipe down
   ui_dump
 done
 [[ "$garage_open" == 1 ]]
 ui_dump
-tap_label 'Диагностика ELM327 · выбрать автомобиль'
+tap_scrolled 'Диагностика ELM327 · выбрать автомобиль'
 ui_dump
 grep -Fq 'Для диагностики нужен автомобиль' "$smoke/ui.xml"
 tap_label 'Отмена'
 ui_dump
-tap_label 'Стенд катушек ESP32 · Wi-Fi'
+tap_scrolled 'Стенд катушек ESP32 · Wi-Fi'
 ui_dump
 "$adb" shell dumpsys activity activities > "$smoke/esp32-preview.txt"
 grep -E 'topResumedActivity|mResumedActivity' "$smoke/esp32-preview.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.IgnitionPreviewActivity'
@@ -258,7 +347,7 @@ grep -Fq 'Нет подтверждённого ответа стенда' "$smo
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
-tap_label '+ Добавить автомобиль'
+tap_scrolled '+ Добавить автомобиль'
 ui_dump
 coords="$(python3 - "$smoke/ui.xml" <<'PY'
 import sys,re,xml.etree.ElementTree as E
@@ -277,7 +366,7 @@ read -r x y <<< "$coords"
 ui_dump
 tap_label 'Сохранить'
 ui_dump
-tap_label 'Диагностика ELM327 · выбрать автомобиль'
+tap_scrolled 'Диагностика ELM327 · выбрать автомобиль'
 ui_dump
 "$adb" shell dumpsys activity activities > "$smoke/obd-direct-activity.txt"
 grep -E 'topResumedActivity|mResumedActivity' "$smoke/obd-direct-activity.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.ObdActivity'
@@ -302,16 +391,6 @@ sleep 1
 ui_dump
 # Enter and verify a real local odometer reading, including history; no ECU claim.
 # Three new summary tiles can place the existing car below the viewport.
-tap_scrolled(){
-  for attempt in 1 2 3 4;do
-    if tap_label "$1";then return 0;fi
-    dimensions="$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')"
-    width="${dimensions%x*}";height="${dimensions#*x}"
-    "$adb" shell input swipe "$((width/2))" "$((height*8/10))" "$((width/2))" "$((height*4/10))" 400
-    ui_dump
-  done
-  echo "Control not found: $1";cat "$smoke/ui.xml";return 1
-}
 tap_scrolled 'CI-Test-Car'
 ui_dump
 tap_scrolled 'Пробег не указан. Ввести пробег. Изменить показание'
@@ -347,9 +426,7 @@ echo 'Garage local odometer and history UI PASS (manual reading).'
 diag_open=0
 for attempt in 1 2 3;do
   if tap_label 'Диагностика ELM327';then diag_open=1;break;fi
-  dimensions="$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')"
-  width="${dimensions%x*}";height="${dimensions#*x}"
-  "$adb" shell input swipe "$((width/2))" "$((height*8/10))" "$((width/2))" "$((height*4/10))" 400
+  ui_swipe up
   ui_dump
 done
 [[ "$diag_open" == 1 ]]
@@ -361,9 +438,7 @@ ui_dump
 # Bounded swipes only if the button is below the viewport.
 for attempt in 1 2 3; do
   if grep -Fq 'Карта ошибок · условная' "$smoke/ui.xml";then break;fi
-  dimensions="$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')"
-  width="${dimensions%x*}"; height="${dimensions#*x}"
-  "$adb" shell input swipe "$((width/2))" "$((height*8/10))" "$((width/2))" "$((height*3/10))" 400
+  ui_swipe up
   ui_dump
 done
 python3 - "$smoke/ui.xml" <<'PY'

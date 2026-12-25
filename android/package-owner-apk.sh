@@ -37,8 +37,9 @@ python3 - "$lab" "$work/raw.apk" "$art" <<'PY'
 import sys,zipfile,pathlib
 base,out,art=sys.argv[1:];p=pathlib.Path(art)
 with zipfile.ZipFile(base) as z,zipfile.ZipFile(out,'a') as w:
- expected={'classes.dex','lib/arm64-v8a/libmicrocore_android.so','assets/zxing-LICENSE.txt','assets/osk-overview.png','assets/pires-obd-java-api-LICENSE.txt','assets/Tomiwa-obd-LICENSE.txt','assets/Tomiwa-obd-NOTICE.txt'}
+ expected={'classes.dex','lib/arm64-v8a/libmicrocore_android.so','assets/zxing-LICENSE.txt','assets/osk-overview.png','assets/pires-obd-java-api-LICENSE.txt','assets/Tomiwa-obd-LICENSE.txt','assets/Tomiwa-obd-NOTICE.txt','assets/Google-Material-Symbols-LICENSE.txt'}
  actual={n for n in z.namelist() if n.startswith(('assets/','lib/')) or n.endswith('.dex')};assert actual==expected and z.testzip() is None,'unexpected CI payload';assert not actual.intersection(w.namelist())
+ assert z.read('assets/Google-Material-Symbols-LICENSE.txt')==pathlib.Path('android/licenses/Google-Material-Symbols-LICENSE.txt').read_bytes(),'icon license mismatch'
  for n in sorted(expected):w.writestr(n,z.read(n),compress_type=zipfile.ZIP_STORED)
  w.writestr('assets/kareta-offline-seed.json',(p/'kareta-offline-seed.json').read_bytes(),compress_type=zipfile.ZIP_DEFLATED)
 PY
@@ -50,6 +51,9 @@ import pathlib,sys,zipfile,hashlib
 p=pathlib.Path(sys.argv[3]);a=zipfile.ZipFile(sys.argv[1]);b=zipfile.ZipFile(sys.argv[2]);assert b.testzip() is None
 for n in a.namelist():
  if n.startswith(('assets/','lib/')) or n.endswith('.dex'):assert a.read(n)==b.read(n),n
+vectors={x for x in a.namelist() if x.startswith('res/drawable/ms_') and x.endswith('.xml')}
+assert len(vectors)==23 and vectors=={x for x in b.namelist() if x.startswith('res/drawable/ms_') and x.endswith('.xml')},'Material Symbols missing'
+for n in vectors:assert a.read(n)==b.read(n),n
 for n in ('kareta_logo_full.png','kareta_logo_icon.png','reference_promo_oil.jpg','reference_promo_plumbing.jpg'):
  hits=[x for x in b.namelist() if x.startswith('res/') and x.endswith('/'+n)];assert len(hits)==1 and b.read(hits[0])==(p/'drawable-nodpi'/n).read_bytes(),n
 assert b.read('assets/kareta-offline-seed.json')==(p/'kareta-offline-seed.json').read_bytes()
