@@ -36,6 +36,12 @@ final class ThemeStore {
     // never the app's navigation cards or the gesture navigation area.
     static void protectNavigation(View root,android.view.WindowInsets insets){
         ThemePalette p=palette(root.getContext());
+        // The view controller is attached by this point; don't depend solely on
+        // the controller available before creation of the first decor surface.
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            android.view.WindowInsetsController controller=root.getWindowInsetsController();
+            if(controller!=null)applyAppearance(controller,p,threeButtonProtection(p,insets));
+        }
         if(!threeButtonProtection(p,insets)||insets==null){
             if(root.getBackground() instanceof NavigationProtection)root.setBackgroundColor(p.background);
             return;
@@ -64,6 +70,11 @@ final class ThemeStore {
         @Override public void setColorFilter(android.graphics.ColorFilter f){paint.setColorFilter(f);invalidateSelf();}
         @Override public int getOpacity(){return alpha==255?android.graphics.PixelFormat.OPAQUE:android.graphics.PixelFormat.TRANSLUCENT;}
     }
+    private static void applyAppearance(android.view.WindowInsetsController controller,ThemePalette p,boolean protectedBar){
+        int status=android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
+        int nav=android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        controller.setSystemBarsAppearance((p.dark?0:status)|(!p.dark||protectedBar?nav:0),status|nav);
+    }
     static void bars(Activity activity){
         ThemePalette p=palette(activity);
         View decor=activity.getWindow().getDecorView();
@@ -74,9 +85,7 @@ final class ThemeStore {
         if(android.os.Build.VERSION.SDK_INT>=30){
             android.view.WindowInsetsController controller=activity.getWindow().getInsetsController();
             if(controller!=null){
-                int status=android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
-                int nav=android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                controller.setSystemBarsAppearance((p.dark?0:status)|(!p.dark||protectedBar?nav:0),status|nav);
+                applyAppearance(controller,p,protectedBar);
             }
         }else{
             int mask=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;

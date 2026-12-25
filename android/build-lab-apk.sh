@@ -128,7 +128,7 @@ cp android/assets/osk-overview.png "$work/payload/assets/osk-overview.png"
 brand=android/assets/brand
 manifest=android/app/AndroidManifest.xml
 "$tools/aapt2" compile --dir android/res -o "$work/base-res.zip"
-res=(-R "$work/base-res.zip")
+res=("$work/base-res.zip")
 if [[ -e "$brand/kareta_logo_full.png" || -e "$brand/kareta_logo_icon.png" || ${MICROCORE_REQUIRE_KARETA_BRAND:-0} == 1 ]]; then
     for name in kareta_logo_full kareta_logo_icon; do
         if [[ ! -s "$brand/$name.png" ]]; then

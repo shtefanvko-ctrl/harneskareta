@@ -304,6 +304,10 @@ theme_select(){
   sleep 2
   ui_dump
 }
+# Check actual visible system glyphs on the current home and immediately after
+# changing tabs, not just the theme dialog's stored value.
+nav_action assert 'Главная'
+nav_contrast 'brand-home'
 nav_action tap 'Мой аккаунт'
 ui_dump
 nav_action assert 'Мой аккаунт'
