@@ -137,6 +137,30 @@ PY
   "$adb" shell input tap "$x" "$y"
   sleep 1
 }
+# Use the actual visible vertical scroll pane; a fixed screen percentage can land on the taller bottom bar.
+ui_swipe(){
+  local coords x y1 y2
+  coords="$(python3 - "$smoke/ui.xml" "$1" <<'PYSCROLL'
+import re,sys,xml.etree.ElementTree as E
+candidates=[]
+for n in E.parse(sys.argv[1]).getroot().iter("node"):
+ a=n.attrib
+ if a.get("scrollable")!="true":continue
+ m=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",a.get("bounds",""))
+ if m:
+  x,y,r,b=map(int,m.groups())
+  if r-x>=48 and b-y>=80:candidates.append(((r-x)*(b-y),x,y,r,b))
+assert candidates,"No visible scrollable pane"
+_,x,y,r,b=max(candidates)
+top=y+(b-y)//6;bottom=b-(b-y)//6
+if sys.argv[2]=="down":top,bottom=bottom,top
+print((x+r)//2,bottom,top)
+PYSCROLL
+)" || return 1
+  read -r x y1 y2 <<< "$coords"
+  "$adb" shell input swipe "$x" "$y1" "$x" "$y2" 350
+  sleep 1
+}
 ui_dump
 if tap_label 'Не сейчас';then ui_dump;fi
 # Visual regression evidence for synthetic-only UI (no private owner assets).
@@ -193,14 +217,13 @@ for pair in 'Мастера|masters' 'Услуги|services' 'Сообществ
   ui_dump
   nav_action assert 'Главная'
 done
+for file in home masters services community account;do test -s "$visual_dir/$file.png";done
 echo 'Navigation repeat and selected-state invariants PASS; five unique controls.'
 # Clean install, no trusted pin and both Wi-Fi/mobile deliberately disabled.
 # Verify the guide is visible and offers setup, not automatic payload transfer.
-for attempt in 1 2 3;do
+for attempt in $(seq 1 10);do
   if grep -Fq 'Подключить Linux по QR' "$smoke/ui.xml";then break;fi
-  dimensions="$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')"
-  width="${dimensions%x*}";height="${dimensions#*x}"
-  "$adb" shell input swipe "$((width/2))" "$((height*8/10))" "$((width/2))" "$((height*4/10))" 400
+  ui_swipe up
   ui_dump
 done
 grep -Fq 'Подключить Linux по QR' "$smoke/ui.xml"
@@ -265,9 +288,7 @@ then
   # with a bounded vertical scroll, never activate the pairing/transfer button.
   for attempt in 1 2 3;do
     if grep -Fq 'Подключить справочники к Linux' "$smoke/ui.xml";then break;fi
-    dimensions="$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')"
-    width="${dimensions%x*}";height="${dimensions#*x}"
-    "$adb" shell input swipe "$((width/2))" "$((height*8/10))" "$((width/2))" "$((height*4/10))" 400
+    ui_swipe up
     ui_dump
   done
   grep -Fq 'Подключить справочники к Linux' "$smoke/ui.xml"
@@ -289,9 +310,7 @@ ui_dump
 garage_open=0
 for attempt in 1 2 3 4;do
   if tap_label 'Мой гараж';then garage_open=1;break;fi
-  dimensions="$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')"
-  width="${dimensions%x*}";height="${dimensions#*x}"
-  "$adb" shell input swipe "$((width/2))" "$((height*4/10))" "$((width/2))" "$((height*8/10))" 400
+  ui_swipe down
   ui_dump
 done
 [[ "$garage_open" == 1 ]]
@@ -360,9 +379,7 @@ ui_dump
 tap_scrolled(){
   for attempt in 1 2 3 4;do
     if tap_label "$1";then return 0;fi
-    dimensions="$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')"
-    width="${dimensions%x*}";height="${dimensions#*x}"
-    "$adb" shell input swipe "$((width/2))" "$((height*8/10))" "$((width/2))" "$((height*4/10))" 400
+    ui_swipe up
     ui_dump
   done
   echo "Control not found: $1";cat "$smoke/ui.xml";return 1
@@ -402,9 +419,7 @@ echo 'Garage local odometer and history UI PASS (manual reading).'
 diag_open=0
 for attempt in 1 2 3;do
   if tap_label 'Диагностика ELM327';then diag_open=1;break;fi
-  dimensions="$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')"
-  width="${dimensions%x*}";height="${dimensions#*x}"
-  "$adb" shell input swipe "$((width/2))" "$((height*8/10))" "$((width/2))" "$((height*4/10))" 400
+  ui_swipe up
   ui_dump
 done
 [[ "$diag_open" == 1 ]]
@@ -416,9 +431,7 @@ ui_dump
 # Bounded swipes only if the button is below the viewport.
 for attempt in 1 2 3; do
   if grep -Fq 'Карта ошибок · условная' "$smoke/ui.xml";then break;fi
-  dimensions="$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')"
-  width="${dimensions%x*}"; height="${dimensions#*x}"
-  "$adb" shell input swipe "$((width/2))" "$((height*8/10))" "$((width/2))" "$((height*3/10))" 400
+  ui_swipe up
   ui_dump
 done
 python3 - "$smoke/ui.xml" <<'PY'
