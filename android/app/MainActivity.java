@@ -547,6 +547,14 @@ public final class MainActivity extends ThemedActivity {
         });
     }
     void openCatalogSetup(){checkCatalogGuide(true);}
+    // The map entry never opens the camera. Pairing is a separate explicit
+    // action in Settings; the protected route screen explains missing trust.
+    private void openGeoCatalogSetup(){
+        if(!visible||isFinishing()||isDestroyed())return;
+        if(android.os.Build.VERSION.SDK_INT<31){Toast.makeText(this,"Загрузка с Linux доступна с Android 12.",Toast.LENGTH_SHORT).show();return;}
+        if(busy){Toast.makeText(this,"Дождитесь текущей операции.",Toast.LENGTH_SHORT).show();return;}
+        startActivity(new Intent(this,CatalogRouteActivity.class).putExtra("entry_geo",true));
+    }
 
     private void renderHermes(LinearLayout column) {
         add(column,homeLink("search","Каталоги","Услуги · мастера · товары · запчасти и другие",this::openCatalogDirectory),0);
@@ -1168,7 +1176,7 @@ public final class MainActivity extends ThemedActivity {
         if(mapSettingsModal==null)mapSettingsModal=new KaretaModal(this);
         mapSettingsModal.show("pin","Карты","",
             new KaretaModal.Action("pin","Открыть карту","Внутри Кареты",()->openMap(false)),
-            new KaretaModal.Action("route","Загрузить географию и карту","Подписанный список и отдельное подтверждение",this::openCatalogSetup));
+            new KaretaModal.Action("route","Загрузить географию и карту","Подписанный список и отдельное подтверждение",this::openGeoCatalogSetup));
     }
     private void openNodeSettings(){
         if(menuDialog!=null&&menuDialog.isShowing())return;

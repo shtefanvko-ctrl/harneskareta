@@ -24,7 +24,7 @@ public final class CatalogRouteActivity extends ThemedActivity {
  private EditText grant;
  private Button begin,copy,review,confirm,prepare,metadata,seedPayload,obdPayload,geoPayload,payload,close;
  private final CatalogPassiveCeremony passive=new CatalogPassiveCeremony();
- private boolean foreground;private String rawChallenge="";
+ private boolean foreground,geoEntry,geoTrusted;private String rawChallenge="";
  private final Runnable expirePassive=()->{if(passive.copied()&&passive.expired(SystemClock.elapsedRealtime()))fail("Срок передачи запроса истёк. Создайте новый запрос.");};
  private String owner,peer,shownRoute,approvedRoute;
  private long choice,choiceGen,choiceBytes,choiceSeedBytes,choiceObdBytes,choiceGeoBytes;
@@ -36,14 +36,26 @@ public final class CatalogRouteActivity extends ThemedActivity {
  private final Runnable timeout=()->fail("Ответ не получен. Закрытие процесса не подтверждено; сохранённые файлы не удаляются.");
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
-  LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);pad(box,16,12);box.setBackgroundColor(ThemeStore.background(box.getContext(),BACK));
-  add(box,label(this,"Справочники Linux",21,INK,true),0);
-  status=label(this,"Пилот: сначала подтвердите маршрут, затем отдельно разрешите список и загрузку.",14,INK,false);add(box,status,7);
+  geoEntry=getIntent().getBooleanExtra("entry_geo",false);
+  LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setClipChildren(false);box.setClipToPadding(false);pad(box,16,12);box.setBackgroundColor(ThemeStore.background(box.getContext(),BACK));
+  add(box,sectionHeader(this,geoEntry?"Карты офлайн":"Справочники Linux",geoEntry?"География и карта":"Защищённая загрузка",this::finish),0);
+  LinearLayout intro=new LinearLayout(this);intro.setOrientation(LinearLayout.VERTICAL);pad(intro,12,10);DashboardSurface.card(intro,20,false);
+  LinearLayout iconRow=new LinearLayout(this);iconRow.setGravity(android.view.Gravity.CENTER_VERTICAL);iconRow.addView(new HomeStyle.Icon(this,geoEntry?"pin":"chip",ACCENT),new LinearLayout.LayoutParams(dp(this,30),dp(this,30)));
+  TextView title=label(this,geoEntry?"Загрузка географии":"Подключение",17,INK,true);pad(title,8,0);iconRow.addView(title,new LinearLayout.LayoutParams(0,-2,1));add(intro,iconRow,0);
+  add(intro,label(this,geoEntry?"Сначала проверим подписанный список. Объём покажем до загрузки. Отдельные пакеты регионов пока не поддерживаются.":"Сначала маршрут и подписанный список, затем отдельное разрешение загрузки.",13,MUTED,false),6);
+  add(box,intro,10);
+  status=label(this,"Сначала подтвердите маршрут.",14,INK,false);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+  if(geoEntry){
+   LinearLayout statusRow=new LinearLayout(this);statusRow.setGravity(android.view.Gravity.CENTER_VERTICAL);pad(statusRow,12,10);DashboardSurface.card(statusRow,18,false);
+   FrameLayout badge=new FrameLayout(this);DashboardSurface.badge(badge,14,false);badge.addView(new HomeStyle.Icon(this,"activity",ACCENT),new FrameLayout.LayoutParams(dp(this,24),dp(this,24),android.view.Gravity.CENTER));
+   statusRow.addView(badge,new LinearLayout.LayoutParams(dp(this,40),dp(this,40)));
+   LinearLayout.LayoutParams copy=new LinearLayout.LayoutParams(0,-2,1);copy.leftMargin=dp(this,10);statusRow.addView(status,copy);add(box,statusRow,8);
+  }else add(box,status,7);
   begin=button(box,"Создать запрос",v->open());
   challenge=label(this,"",12,MUTED,false);challenge.setTextIsSelectable(true);add(box,challenge,5);
   copy=button(box,"Скопировать запрос для Linux",v->copyChallenge());
   grant=new EditText(this);grant.setHint("Подписанный ответ Linux (352 hex-символа)");grant.setSingleLine(false);
-  grant.setFilters(new InputFilter[]{new InputFilter.LengthFilter(352)});grant.setSaveEnabled(false);add(box,grant,5);
+  grant.setFilters(new InputFilter[]{new InputFilter.LengthFilter(352)});grant.setSaveEnabled(false);grant.setTextColor(ThemeStore.foreground(this,INK));grant.setHintTextColor(ThemeStore.foreground(this,MUTED));DashboardSurface.card(grant,16,false);pad(grant,10,8);add(box,grant,5);
   review=button(box,"Проверить ответ",v->{
    try{Bundle b=new Bundle();b.putByteArray("grant",decode(grant.getText().toString()));send(CatalogRouteService.REVIEW,b);}
    catch(IOException e){status.setText("Нужны ровно 352 символа 0–9, a–f.");}
@@ -61,27 +73,49 @@ public final class CatalogRouteActivity extends ThemedActivity {
   close=button(box,"Остановить и закрыть сеанс",v->requestClose());
   ScrollView scroll=new ScrollView(this);scroll.addView(box);setContentView(scroll);controls();
  }
- private Button button(LinearLayout box,String text,View.OnClickListener l){Button b=new Button(this);b.setText(text);b.setMinHeight(dp(this,48));b.setOnClickListener(l);add(box,b,4);return b;}
+ private Button button(LinearLayout box,String text,View.OnClickListener l){Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextSize(14);b.setMinHeight(dp(this,48));b.setTextColor(new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{ThemeStore.foreground(this,MUTED),ThemeStore.foreground(this,ACCENT)}));DashboardSurface.card(b,16,true);pad(b,12,8);b.setOnClickListener(l);add(box,b,6);return b;}
  private boolean running(){return flow.phase()==CatalogTransferUiPolicy.Phase.METADATA||flow.phase()==CatalogTransferUiPolicy.Phase.PAYLOAD;}
  private boolean approved(){return connection!=null&&gate.state()==CatalogRouteReplyGate.State.APPROVED&&approvedRoute!=null;}
  private void controls(){
   boolean active=connection!=null,idle=foreground&&active&&!requests.pending()&&!running();
-  begin.setEnabled(foreground&&!active);copy.setEnabled(idle&&gate.state()==CatalogRouteReplyGate.State.IDLE&&gate.epoch()>0&&shownRoute==null&&approvedRoute==null&&!rawChallenge.isEmpty()&&passive.remaining(SystemClock.elapsedRealtime())>0);review.setEnabled(idle&&gate.state()==CatalogRouteReplyGate.State.IDLE&&gate.epoch()>0&&shownRoute==null);
+  begin.setEnabled(foreground&&!active&&(!geoEntry||geoTrusted));copy.setEnabled(idle&&gate.state()==CatalogRouteReplyGate.State.IDLE&&gate.epoch()>0&&shownRoute==null&&approvedRoute==null&&!rawChallenge.isEmpty()&&passive.remaining(SystemClock.elapsedRealtime())>0);review.setEnabled(idle&&gate.state()==CatalogRouteReplyGate.State.IDLE&&gate.epoch()>0&&shownRoute==null);
   grant.setEnabled(review.isEnabled());confirm.setEnabled(idle&&gate.state()==CatalogRouteReplyGate.State.IDLE&&shownRoute!=null);
   prepare.setVisibility(approved()?View.VISIBLE:View.GONE);prepare.setEnabled(idle&&approved());
   metadata.setVisibility(approved()&&choice>0?View.VISIBLE:View.GONE);metadata.setEnabled(idle&&approved()&&choice>0);
-  seedPayload.setVisibility(approved()&&choiceVerified?View.VISIBLE:View.GONE);seedPayload.setEnabled(idle&&approved()&&choiceVerified&&choice>0&&flow.phase()==CatalogTransferUiPolicy.Phase.STOPPED);
+  seedPayload.setVisibility(!geoEntry&&approved()&&choiceVerified?View.VISIBLE:View.GONE);seedPayload.setEnabled(!geoEntry&&idle&&approved()&&choiceVerified&&choice>0&&flow.phase()==CatalogTransferUiPolicy.Phase.STOPPED);
   if(choiceVerified)seedPayload.setText("Только начальный справочник · "+bytes(choiceSeedBytes));
-  obdPayload.setVisibility(approved()&&choiceVerified?View.VISIBLE:View.GONE);obdPayload.setEnabled(idle&&approved()&&choiceVerified&&choice>0&&flow.phase()==CatalogTransferUiPolicy.Phase.STOPPED);
+  obdPayload.setVisibility(!geoEntry&&approved()&&choiceVerified?View.VISIBLE:View.GONE);obdPayload.setEnabled(!geoEntry&&idle&&approved()&&choiceVerified&&choice>0&&flow.phase()==CatalogTransferUiPolicy.Phase.STOPPED);
   if(choiceVerified)obdPayload.setText("Только справочник ошибок OBD · "+bytes(choiceObdBytes));
   geoPayload.setVisibility(approved()&&choiceVerified?View.VISIBLE:View.GONE);geoPayload.setEnabled(idle&&approved()&&choiceVerified&&choice>0&&flow.phase()==CatalogTransferUiPolicy.Phase.STOPPED);
   if(choiceVerified)geoPayload.setText("Только география и карта · "+bytes(choiceGeoBytes));
-  payload.setVisibility(approved()&&choiceVerified?View.VISIBLE:View.GONE);payload.setEnabled(idle&&approved()&&choiceVerified&&choice>0&&flow.phase()==CatalogTransferUiPolicy.Phase.STOPPED);
+  payload.setVisibility(!geoEntry&&approved()&&choiceVerified?View.VISIBLE:View.GONE);payload.setEnabled(!geoEntry&&idle&&approved()&&choiceVerified&&choice>0&&flow.phase()==CatalogTransferUiPolicy.Phase.STOPPED);
   if(choiceVerified)payload.setText("Разрешить данные · "+bytes(choiceBytes));
   close.setEnabled(active&&gate.state()!=CatalogRouteReplyGate.State.CLOSING);
+  // In the map-only entry, keep the technical ceremony out of an idle
+  // screen. Actual controls appear only after explicit session creation.
+  if(geoEntry&&!active){
+   for(View v:new View[]{challenge,copy,grant,review,preview,confirm,network,progress,close})v.setVisibility(View.GONE);
+  }
+ }
+ private void showGeoCeremony(){
+  if(geoEntry)for(View v:new View[]{challenge,copy,grant,review,preview,confirm,network,progress,close})v.setVisibility(View.VISIBLE);
+ }
+ // A local screen gate only. Existing service/native owner/route/consent
+ // verification stays authoritative; no new entitlement or transfer.
+ private boolean geoPairValid(){
+  try{CatalogPairPin p=CatalogPairPin.read(getApplicationContext());
+   SharedPreferences prefs=getSharedPreferences("lab-trust",MODE_PRIVATE);
+   return p!=null&&p.owner.equals(prefs.getString("peer",""))&&p.route.equals(prefs.getString("route",""));
+  }catch(Exception failure){return false;}
+ }
+ private void refreshGeoTrust(){
+  if(!geoEntry)return;
+  geoTrusted=geoPairValid();
+  if(connection==null)status.setText(geoTrusted?"Сервер выбран. Создайте запрос для проверки маршрута.":"Сервер не подключён. Откройте Настройки → Подключить сервер по QR.");
  }
  private void open(){
   if(connection!=null||!foreground)return;
+  if(geoEntry){refreshGeoTrust();if(!geoTrusted){controls();return;}}
   if(Build.VERSION.SDK_INT<31){status.setText("Пилот доступен с Android 12.");return;}
   flow=new CatalogTransferUiPolicy();passive.begin(SystemClock.elapsedRealtime());final long id=++serial;
   reply=new Messenger(new Handler(Looper.getMainLooper(),msg->{if(id==serial&&connection!=null)receive(msg);return true;}));
@@ -91,7 +125,7 @@ public final class CatalogRouteActivity extends ThemedActivity {
    public void onBindingDied(ComponentName n){if(id==serial)fail("Процесс завершён. Начните заново.");}
    public void onNullBinding(ComponentName n){if(id==serial)fail("Сеанс не разрешён.");}
   };
-  gate.begin();controls();status.setText("Открываем локальный сеанс…");ui.postDelayed(timeout,15000);
+  showGeoCeremony();gate.begin();controls();status.setText("Открываем локальный сеанс…");ui.postDelayed(timeout,15000);
   try{if(!bindService(new Intent(this,CatalogRouteService.class),connection,BIND_AUTO_CREATE))fail("Сеанс недоступен.");}
   catch(RuntimeException e){fail("Сеанс недоступен.");}
  }
@@ -109,6 +143,7 @@ public final class CatalogRouteActivity extends ThemedActivity {
   controls();
  }
  private void consent(CatalogPayloadScope scope){
+  if(geoEntry&&scope!=null&&scope!=CatalogPayloadScope.GEO)return;
   boolean payloadGrant=scope!=null;
   if(!foreground||requests.pending()||running()||choice<=0||!approved())return;
   if(payloadGrant&&(!choiceVerified||choiceGen<=0||choiceBytes<=0||flow.phase()!=CatalogTransferUiPolicy.Phase.STOPPED))return;
@@ -226,6 +261,7 @@ public final class CatalogRouteActivity extends ThemedActivity {
   challenge.setText("");preview.setText("");grant.setText("");network.setText("");progress.setText("");grant.setVisibility(View.VISIBLE);review.setVisibility(View.VISIBLE);confirm.setVisibility(View.VISIBLE);controls();
  }
  @Override protected void onStart(){super.onStart();foreground=true;
+  refreshGeoTrust();
   if(connection!=null&&passive.copied()&&passive.expired(SystemClock.elapsedRealtime()))fail("Срок передачи запроса истёк. Создайте новый запрос.");
   controls();
  }
