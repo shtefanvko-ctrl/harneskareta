@@ -6,6 +6,8 @@ import android.content.SharedPreferences;
 import android.view.View;
 import android.widget.*;
 import android.text.InputFilter;
+import java.util.List;
+import java.util.ArrayList;
 import static org.microcore.genesis.lab.HomeStyle.*;
 
 /** The central content only; the main shell remains attached. */
@@ -80,8 +82,8 @@ final class WorldPane {
             else{
                 add(content,label(host,item.reminder.text+" · "+item.reminder.day+" · "+item.reminder.status(java.time.LocalDate.now()),14,INK,true),6);
                 add(content,action("Изменить напоминание",()->editReminder(current)),4);
-                add(content,action("Отметить выполненным",()->new AlertDialog.Builder(host).setTitle("Отметить обслуживание?").setMessage(current.reminder.text+" будет добавлено в личную историю. Это не подтверждение от мастера.").setNegativeButton("Отмена",null).setPositiveButton("Отметить",(d,w)->saveReminderChange(current,true)).show()),4);
-                add(content,action("Убрать напоминание",()->new AlertDialog.Builder(host).setTitle("Убрать напоминание?").setMessage(current.reminder.text).setNegativeButton("Отмена",null).setPositiveButton("Убрать",(d,w)->saveReminderChange(current,false)).show()),4);
+                add(content,action("Отметить выполненным",()->confirmReminder(current,true)),4);
+                add(content,action("Убрать напоминание",()->confirmReminder(current,false)),4);
             }
             add(content,label(host,"Напоминания видны в приложении; фоновая доставка пока не включена.",12,MUTED,false),5);
             add(content,label(host,"История обслуживания и ремонта",17,INK,true),16);
@@ -115,13 +117,30 @@ final class WorldPane {
         add(labels,label(host,title,18,INK,true),0);add(labels,label(host,subtitle,12,MUTED,false),3);row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));row.addView(new HomeStyle.Icon(host,"chevron",ACCENT),new LinearLayout.LayoutParams(dp(host,25),dp(host,25)));
         row.setContentDescription(title+". "+subtitle+". Изменить показание");row.setFocusable(true);row.setOnClickListener(v->editMileage(item.id));return row;
     }
-    private void showMileageHistory(WorldRegistry.Item item){
-        String[] readings=new String[item.mileage.size()];
-        for(int i=0;i<readings.length;i++){
-            WorldRegistry.Mileage m=item.mileage.get(readings.length-1-i);
-            readings[i]=java.text.NumberFormat.getIntegerInstance().format(m.km)+" км · "+java.time.Instant.ofEpochMilli(m.recordedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate()+(m.correction?" · Исправление":" · Владелец");
+    private KaretaModal worldModal(){
+        if(vehicleChoice==null)vehicleChoice=new KaretaModal(host);
+        return vehicleChoice;
+    }
+    private void showMileageHistory(WorldRegistry.Item item){showMileagePage(item,0);}
+    private void showMileagePage(WorldRegistry.Item item,int requestedPage){
+        List<WorldRegistry.Mileage> page=WorldRegistry.mileageWindow(item,requestedPage);
+        int total=item.mileage.size(),last=Math.max(0,(total-1)/WorldRegistry.MILEAGE_PAGE);
+        int index=Math.max(0,Math.min(last,requestedPage));
+        List<KaretaModal.Action> rows=new ArrayList<>();
+        if(index>0)rows.add(new KaretaModal.Action("chevron","Предыдущая страница","",()->showMileagePage(item,index-1)));
+        for(WorldRegistry.Mileage m:page){
+            String date=java.time.Instant.ofEpochMilli(m.recordedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString();
+            rows.add(new KaretaModal.Action("activity",java.text.NumberFormat.getIntegerInstance().format(m.km)+" км",date+(m.correction?" · Исправление":" · Владелец"),null));
         }
-        new AlertDialog.Builder(host).setTitle("История пробега").setMessage(android.text.TextUtils.join("\n",readings)).setPositiveButton("Закрыть",null).show();
+        if(index<last)rows.add(new KaretaModal.Action("chevron","Следующая страница","",()->showMileagePage(item,index+1)));
+        worldModal().show("activity","История пробега","Личные показания · "+total+(last>0?" · Страница "+(index+1)+" из "+(last+1):""),rows.toArray(new KaretaModal.Action[0]));
+    }
+    private void confirmReminder(WorldRegistry.Item item,boolean done){
+        if(item.reminder==null)return;
+        worldModal().show(done?"activity":"orders",done?"Отметить обслуживание?":"Убрать напоминание?",
+            item.reminder.text+" · "+item.reminder.day,
+            new KaretaModal.Action(done?"orders":"activity",done?"Отметить":"Убрать",
+                done?"Добавить личную запись, без подтверждения мастера":"Убрать только напоминание",()->saveReminderChange(item,done)));
     }
     private void editMileage(String id){
         WorldRegistry.Item item=registry.get(id);if(item==null)return;
@@ -166,7 +185,8 @@ final class WorldPane {
         dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{WorldRegistry next=registry.reminder(item.id,text.getText().toString(),day[0].toString());if(!prefs.edit().putString("registry",next.encode()).commit())throw new IllegalStateException("save");registry=next;dialog.dismiss();render();}catch(Exception e){text.setError("Не удалось сохранить. Проверьте название и дату.");}}));dialog.show();
     }
     private void saveReminderChange(WorldRegistry.Item item,boolean done){
-        try{WorldRegistry next=done?registry.completeReminder(item.id,System.currentTimeMillis()):registry.clearReminder(item.id);if(!prefs.edit().putString("registry",next.encode()).commit())throw new IllegalStateException("save");registry=next;render();}
+        try{WorldRegistry latest=WorldRegistry.decode(prefs.getString("registry",null));
+            WorldRegistry next=latest.resolveReminder(item.id,item.reminder,done,System.currentTimeMillis());if(!prefs.edit().putString("registry",next.encode()).commit())throw new IllegalStateException("save");registry=next;render();}
         catch(Exception e){Toast.makeText(host,"Не удалось сохранить. История не изменена.",Toast.LENGTH_LONG).show();}
     }
     private void editObject(){

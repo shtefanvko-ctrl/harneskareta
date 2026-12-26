@@ -1261,10 +1261,78 @@ tap_scrolled 'История пробега · 1'
 ui_dump
 grep -Fq 'История пробега' "$smoke/ui.xml"
 grep -Fq 'Владелец' "$smoke/ui.xml"
+# Insert while actual mileage history modal is open (before existing "Закрыть").
+python3 - "$smoke/ui.xml" <<'PYHISTORY'
+import sys,xml.etree.ElementTree as E
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+assert any('123' in n.get('text','') and '456' in n.get('text','') and 'км' in n.get('text','') for n in a)
+assert any('Владелец' in n.get('text','') for n in a)
+assert not any(n.get('clickable')=='true' and 'км' in (n.get('text','')+n.get('content-desc','')) for n in a)
+assert sum(n.get('clickable')=='true' and n.get('text')=='Закрыть' for n in a)==1
+PYHISTORY
+"$adb" exec-out screencap -p > "$visual_dir/garage-mileage-history.png"
+modal_nav_contrast garage-mileage-history
 tap_label 'Закрыть'
 ui_dump
-echo 'Garage local odometer and history UI PASS (manual reading).'
+echo 'Garage local odometer and passive history UI PASS (manual reading).'
 "$adb" exec-out screencap -p > "$visual_dir/garage-manual-mileage.png"
+tap_scrolled '+ Назначить напоминание'
+ui_dump
+coords="$(python3 - "$smoke/ui.xml" <<'PYREMINDER'
+import sys,re,xml.etree.ElementTree as E
+for n in E.parse(sys.argv[1]).getroot().iter('node'):
+ a=n.attrib
+ if a.get('class')=='android.widget.EditText' and a.get('enabled')=='true':
+  x,y,r,b=map(int,re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',a['bounds']).groups())
+  if r>x and b>y:print((x+r)//2,(y+b)//2);break
+else:raise AssertionError('Reminder edit missing')
+PYREMINDER
+)"
+read -r x y <<< "$coords"
+"$adb" shell input tap "$x" "$y"
+"$adb" shell input text 'CI-TO'
+ui_dump
+tap_label 'Сохранить'
+ui_dump
+tap_scrolled 'Отметить выполненным'
+ui_dump
+grep -Fq 'Отметить обслуживание?' "$smoke/ui.xml"
+"$adb" exec-out screencap -p > "$visual_dir/garage-reminder-confirm.png"
+modal_nav_contrast garage-reminder-confirm
+tap_label 'Закрыть'
+ui_dump
+tap_scrolled 'Отметить выполненным'
+ui_dump
+grep -Fq 'Отметить обслуживание?' "$smoke/ui.xml"
+tap_label 'Отметить'
+ui_dump
+# A saved note and restored add-reminder action must be seen in the actual scroll.
+note_seen=0;reminder_empty=0
+for attempt in $(seq 1 7);do
+ ui_dump
+ if grep -Fq '+ Назначить напоминание' "$smoke/ui.xml";then reminder_empty=1;fi
+ if grep -Fq 'Отмечено владельцем: CI-TO' "$smoke/ui.xml";then
+  python3 - "$smoke/ui.xml" <<'PYNOTES'
+import sys,xml.etree.ElementTree as E
+nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+assert sum(n.get('text')=='Отмечено владельцем: CI-TO' for n in nodes)==1
+assert not any(n.get('text')=='Отметить выполненным' for n in nodes)
+PYNOTES
+  note_seen=1
+  "$adb" exec-out screencap -p > "$visual_dir/garage-reminder-completed.png"
+ fi
+ if [[ "$note_seen" == 1 && "$reminder_empty" == 1 ]];then break;fi
+ ui_swipe up || break
+done
+[[ "$note_seen" == 1 && "$reminder_empty" == 1 ]]
+# Restore the top of the vehicle so the original ELM scenario follows unchanged.
+for attempt in $(seq 1 7);do
+ ui_dump
+ if grep -Fq 'Диагностика ELM327' "$smoke/ui.xml";then break;fi
+ ui_swipe down || break
+done
+ui_dump
+echo 'Reminder confirm, close without mutation, one local record PASS.'
 # The new mileage controls can move diagnosis below the viewport.
 diag_open=0
 for attempt in 1 2 3;do
