@@ -15,7 +15,7 @@ jobs:
       - name: Install distro runtime on disposable runner
         run: |
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y mariadb-server mariadb-client php-fpm php-cli php-mysql nginx
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y mariadb-server mariadb-client php-fpm php-cli php-mysql php-curl nginx
       - name: Prove APT dependency plan preserves installed MariaDB
         run: bash linux/api-server/tests/package-plan-ci.sh
       - name: Verify API PHP syntax and dispatch
@@ -43,6 +43,8 @@ jobs:
         run: bash linux/api-server/tests/hermes-inbox-ci.sh
       - name: Exercise actual MariaDB OTP atomic issuance and verification budgets
         run: bash linux/api-server/tests/whatsapp-otp-ci.sh
+      - name: Exercise actual MariaDB durable OTP provider attempts (no sends)
+        run: bash linux/api-server/tests/meta-otp-attempt-ci.sh
       - name: Keep isolated request and response receipts
         uses: actions/upload-artifact@v4
         with:
@@ -59,7 +61,7 @@ jobs:
       - name: Ensure Ubuntu MySQL remains installed without removing packages
         run: |
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get --no-remove install -y mysql-server mysql-client php-fpm php-cli php-mysql nginx
+          sudo DEBIAN_FRONTEND=noninteractive apt-get --no-remove install -y mysql-server mysql-client php-fpm php-cli php-mysql php-curl nginx
           sudo systemctl start mysql.service
           mysql --version
           # Official GitHub-hosted runner image fixture credentials, not production.
@@ -75,3 +77,5 @@ jobs:
         run: KARETA_CI_DB_VARIANT=mysql bash linux/api-server/tests/hermes-inbox-ci.sh
       - name: Exercise actual MySQL OTP atomic issuance and verification budgets
         run: KARETA_CI_DB_VARIANT=mysql bash linux/api-server/tests/whatsapp-otp-ci.sh
+      - name: Exercise actual MySQL durable OTP provider attempts (no sends)
+        run: KARETA_CI_DB_VARIANT=mysql bash linux/api-server/tests/meta-otp-attempt-ci.sh
