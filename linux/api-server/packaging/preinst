@@ -1,6 +1,11 @@
 #!/bin/sh
 set -eu
 case "$1" in install|upgrade)
+ # Refuse the incident marker BEFORE unpacking KARETA or restarting services.
+ if [ -e /var/lib/mysql-8.0 ] || [ -L /var/lib/mysql-8.0 ]; then
+  echo 'KARETA: previous MySQL data directory detected; recover and verify it before installing.' >&2
+  exit 1
+ fi
  # Account for source unpack + one immutable generation on same partition; never delete existing data.
  # Reject insufficient free inodes even when bytes are available. No automatic cleanup.
  iu=$(df -Pi /usr | awk 'NR==2{print $4}'); iv=$(df -Pi /var | awk 'NR==2{print $4}')

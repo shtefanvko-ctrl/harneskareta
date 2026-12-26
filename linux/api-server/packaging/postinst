@@ -1,6 +1,10 @@
 #!/bin/sh
 set -eu
 case "$1" in configure)
+ # Also catch interrupted dpkg upgrades before modifying any KARETA state.
+ if [ -e /var/lib/mysql-8.0 ] || [ -L /var/lib/mysql-8.0 ]; then
+  echo 'KARETA API: previous MySQL data directory detected; confirm recovery before provisioning.' >&2; exit 1
+ fi
  if ! getent passwd kareta-microcore >/dev/null; then
   adduser --system --group --home /var/lib/kareta-microcore --no-create-home kareta-microcore
  fi
@@ -17,9 +21,6 @@ case "$1" in configure)
  fi
  # Dedicated API. Never silently report a usable server if the database or local origin failed.
  if [ -d /run/systemd/system ]; then
-  if [ -d /var/lib/mysql-8.0 ]; then
-   echo "KARETA API: previous MySQL data directory detected; confirm recovery before provisioning." >&2; exit 1
-  fi
   # Use the already installed, active database server. Never replace or migrate it.
   if systemctl is-active --quiet mysql.service; then :
   elif systemctl is-active --quiet mariadb.service; then :

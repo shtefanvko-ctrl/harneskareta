@@ -26,20 +26,59 @@ admin(){ sudo "$client" "${admin_options[@]}" --protocol=socket --socket=/run/my
 [[ $(admin -e "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='kareta_microcore_api'; SELECT COUNT(*) FROM mysql.user WHERE User='kareta_api_reader' AND Host='localhost';") == $'0\n0' ]]
 # Synthetic unrelated DB marker must survive untouched.
 admin -e 'CREATE DATABASE kareta_ci_legacy_fixture; CREATE TABLE kareta_ci_legacy_fixture.marker(id INT PRIMARY KEY,value VARCHAR(20)); INSERT INTO kareta_ci_legacy_fixture.marker VALUES(1,"legacy-fixture");'
-sudo install -d -o root -g root -m0755 "$dst" "$dst/api" "$dst/lib" "$dst/sql" "$dst/install"
-for f in "$p/api/"*.php;do sudo install -m0644 "$f" "$dst/api/";done
-sudo install -m0644 "$p/lib/Api.php" "$dst/lib/";sudo install -m0644 "$p/sql/001.sql" "$dst/sql/"
-for f in provision-api.sh fpm-start.sh verify-origin.py grant-policy.py;do sudo install -m0755 "$p/install/$f" "$dst/install/";done
-for f in nginx.conf fastcgi-common.conf php-fpm.conf;do sudo install -m0644 "$p/install/$f" "$dst/install/";done
-for f in kareta-api-fpm.service kareta-api-http.service;do sudo install -m0644 "$p/install/$f" /usr/lib/systemd/system/;done
-sudo "$dst/install/provision-api.sh"
-sudo systemctl daemon-reload
-sudo systemctl enable --now kareta-api-fpm.service kareta-api-http.service
+# Exercise actual DEB maintainer scripts on this isolated VM, not merely file
+# copies and a provision call. The core readiness unit in this CI-specific
+# fixture is a stub; the full private catalog/native generation is separately
+# verified outside GitHub. Production packaging must never use this fixture.
+work=$(mktemp -d "$RUNNER_TEMP/kareta-api-deb.XXXXXX")
+pkg="$work/kareta-api-fixture.deb"; root="$work/root"
+mkdir -p "$root/DEBIAN" "$root/usr/lib/systemd/system" "$root/usr/lib/kareta-microcore/api-server/"{api,lib,sql,install} "$root/usr/share/doc/kareta-microcore"
+install -m0644 "$p/packaging/control" "$root/DEBIAN/control"
+for f in preinst postinst; do install -m0755 "$p/packaging/$f" "$root/DEBIAN/$f";done
+install -m0755 "$p/packaging/preflight-install.sh" "$root/usr/share/doc/kareta-microcore/"
+for f in "$p/api/"*.php;do install -m0644 "$f" "$root$dst/api/";done
+for f in "$p/lib/"*.php;do install -m0644 "$f" "$root$dst/lib/";done
+for f in "$p/sql/"*.sql;do install -m0644 "$f" "$root$dst/sql/";done
+for f in provision-api.sh fpm-start.sh verify-origin.py grant-policy.py;do install -m0755 "$p/install/$f" "$root$dst/install/";done
+for f in nginx.conf fastcgi-common.conf php-fpm.conf;do install -m0644 "$p/install/$f" "$root$dst/install/";done
+for f in kareta-api-fpm.service kareta-api-http.service;do install -m0644 "$p/install/$f" "$root/usr/lib/systemd/system/";done
+cat > "$root/usr/lib/systemd/system/kareta-microcore.service" <<'FIXTURE'
+[Unit]
+Description=CI ONLY: synthetic core-ready gate, no real catalog
+[Service]
+Type=oneshot
+User=kareta-microcore
+Group=kareta-microcore
+StateDirectory=kareta-microcore
+StateDirectoryMode=0700
+ExecStart=/usr/bin/true
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target
+FIXTURE
+dpkg-deb --build --root-owner-group "$root" "$pkg" >/dev/null
+bash "$p/packaging/preflight-install.sh" "$pkg"
+# Test the recovery marker on this disposable runner before changing packages.
+[[ ! -e /var/lib/mysql-8.0 && ! -L /var/lib/mysql-8.0 ]]
+sudo mkdir /var/lib/mysql-8.0
+printf 'ci-known-marker\n' | sudo tee /var/lib/mysql-8.0/ci-marker >/dev/null
+if bash "$p/packaging/preflight-install.sh" "$pkg";then echo "preflight accepted recovery marker" >&2;exit 1;fi
+if sudo "$root/DEBIAN/preinst" install;then echo "preinst accepted recovery marker" >&2;exit 1;fi
+if sudo "$root/DEBIAN/postinst" configure;then echo "postinst accepted recovery marker" >&2;exit 1;fi
+[[ "$(sudo cat /var/lib/mysql-8.0/ci-marker)" == ci-known-marker ]]
+! getent passwd kareta-microcore >/dev/null
+sudo rm /var/lib/mysql-8.0/ci-marker
+sudo rmdir /var/lib/mysql-8.0
+sudo -n env DEBIAN_FRONTEND=noninteractive apt-get -y --no-remove install "$pkg"
+[[ $(dpkg-query -W -f='${db:Status-Status}' kareta-microcore) == installed ]]
+sudo systemctl is-active --quiet kareta-api-fpm.service kareta-api-http.service
 sudo "$dst/install/verify-origin.py"
+echo 'PASS actual DEB dependency/install/postinst on hosted SQL VM (synthetic core-ready fixture, API real)'
 # Hash receipts compare without outputting secret or config content.
 secret1=$(sudo sha256sum /var/lib/kareta-api-install/owner.secret|cut -d' ' -f1);conf1=$(sudo sha256sum /etc/kareta-microcore/api-db.php|cut -d' ' -f1)
 admin < "$p/tests/schema-fixtures.sql"
-sudo "$dst/install/provision-api.sh"
+sudo -n env DEBIAN_FRONTEND=noninteractive apt-get -y --no-remove --reinstall install "$pkg"
+[[ $(dpkg-query -W -f='${db:Status-Status}' kareta-microcore) == installed ]]
 [[ "$secret1" == "$(sudo sha256sum /var/lib/kareta-api-install/owner.secret|cut -d' ' -f1)" && "$conf1" == "$(sudo sha256sum /etc/kareta-microcore/api-db.php|cut -d' ' -f1)" ]]
 sudo systemctl restart kareta-api-fpm.service kareta-api-http.service
 sudo "$dst/install/verify-origin.py"
