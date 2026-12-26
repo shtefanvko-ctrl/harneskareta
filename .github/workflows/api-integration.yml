@@ -39,6 +39,8 @@ jobs:
           java -cp "$RUNNER_TEMP/kareta-api-classes:$RUNNER_TEMP/kareta-jars/json-20250517.jar" org.microcore.genesis.lab.ApiReceiptGate "$RUNNER_TEMP/actual-http-receipt.json"
       - name: Verify actual fresh and repeat provisioning on disposable runner
         run: bash linux/api-server/tests/provision-ci.sh
+      - name: Exercise actual MariaDB Hermes encrypted inbox and concurrent dedup
+        run: bash linux/api-server/tests/hermes-inbox-ci.sh
       - name: Keep isolated request and response receipts
         uses: actions/upload-artifact@v4
         with:
@@ -67,3 +69,5 @@ jobs:
         run: bash linux/api-server/tests/package-plan-ci.sh
       - name: Provision while preserving existing MySQL database and account
         run: KARETA_CI_DB_VARIANT=mysql bash linux/api-server/tests/provision-ci.sh
+      - name: Exercise actual MySQL Hermes encrypted inbox and concurrent dedup
+        run: KARETA_CI_DB_VARIANT=mysql bash linux/api-server/tests/hermes-inbox-ci.sh
