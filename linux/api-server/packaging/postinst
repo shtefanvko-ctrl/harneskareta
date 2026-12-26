@@ -1,5 +1,19 @@
 #!/bin/sh
 set -eu
+# A policy-rc.d refusal can make deb-systemd-invoke return success without
+# actually restarting. Require an active new invocation before declaring the
+# newly installed service usable; do not bypass administrator policy.
+restart_required() {
+ unit=$1
+ prior=$(systemctl show --property=InvocationID --value "$unit") || return 1
+ deb-systemd-invoke restart "$unit" || return 1
+ observed=$(systemctl show --property=InvocationID --value "$unit") || return 1
+ case "$observed" in ''|*[!0-9a-fA-F]*) echo "KARETA: no valid invocation for $unit" >&2; return 1;; esac
+ [ "${#observed}" -eq 32 ] && [ "$observed" != 00000000000000000000000000000000 ] &&
+ [ "$observed" != "$prior" ] && systemctl is-active --quiet "$unit" || {
+  echo "KARETA: fresh active invocation not verified for $unit" >&2; return 1
+ }
+}
 case "$1" in configure)
  # Also catch interrupted dpkg upgrades before modifying any KARETA state.
  if [ -e /var/lib/mysql-8.0 ] || [ -L /var/lib/mysql-8.0 ]; then
@@ -14,7 +28,7 @@ case "$1" in configure)
  if [ -d /run/systemd/system ]; then
   systemctl daemon-reload
   deb-systemd-helper enable kareta-microcore.service >/dev/null
-  deb-systemd-invoke restart kareta-microcore.service
+  restart_required kareta-microcore.service
  else
   deb-systemd-helper enable kareta-microcore.service >/dev/null
   echo 'KARETA: systemd не запущен, подготовка произойдёт после загрузки.'
@@ -30,8 +44,8 @@ case "$1" in configure)
   /usr/lib/kareta-microcore/api-server/install/provision-api.sh
   systemctl daemon-reload
   deb-systemd-helper enable kareta-api-fpm.service kareta-api-http.service >/dev/null
-  deb-systemd-invoke restart kareta-api-fpm.service
-  deb-systemd-invoke restart kareta-api-http.service
+  restart_required kareta-api-fpm.service
+  restart_required kareta-api-http.service
   /usr/lib/kareta-microcore/api-server/install/verify-origin.py
  else
   echo 'KARETA API: systemd недоступен; полная конфигурация не подтверждена.' >&2

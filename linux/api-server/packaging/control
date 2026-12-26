@@ -1,5 +1,5 @@
 Package: kareta-microcore
-Version: 0.147-1~api5
+Version: 0.148-1~api6
 Section: net
 Priority: optional
 Architecture: amd64
