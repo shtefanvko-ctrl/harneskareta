@@ -101,7 +101,7 @@ final class KaretaModal {
             if(window!=null){
                 window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
                 window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                window.setDimAmount(.36f);window.setGravity(Gravity.CENTER);
+                window.setDimAmount(ThemeStore.dialogDim(activity));window.setGravity(Gravity.CENTER);
                 window.setLayout(safe[0],WindowManager.LayoutParams.WRAP_CONTENT);
                 ThemeStore.dialogBars(window,activity);
                 surround.post(()->{if(dialog==opened&&opened.isShowing())ThemeStore.dialogBars(window,activity);});

@@ -284,6 +284,34 @@ PYNAVPIXEL
 nav_contrast pre-city
 # App-owned modal: exact header interaction, repeated open/back/close, no location
 # permission request or city mutation merely from viewing the choices.
+# Strict app-owned floating-dialog contrast, including the expanded 480x800
+# fixture. Three-button icon x coordinates are fixed by this emulator density;
+# actual modal pixels are sampled at the same verified glyph centers.
+modal_nav_contrast(){
+  "$adb" exec-out screencap > "$smoke/modal-nav.raw"
+  python3 - "$smoke/modal-nav.raw" "$1" <<'PYMODALPIXEL'
+import struct,sys
+raw=open(sys.argv[1],"rb").read()
+w,h,fmt=struct.unpack_from("<III",raw)
+assert (w,h) in ((320,640),(480,800)) and fmt in (1,2),(w,h,fmt)
+offset=len(raw)-w*h*4
+assert offset in (12,16),offset
+def pixel(x,y):
+ i=offset+(y*w+x)*4
+ return raw[i:i+3]
+def lum(rgb):
+ a=[v/255 for v in rgb]
+ a=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in a]
+ return sum(x*y for x,y in zip(a,(.2126,.7152,.0722)))
+def contrast(a,b):
+ x,y=sorted((lum(a),lum(b)))
+ return (y+.05)/(x+.05)
+bg=pixel(160,h-40)
+ratios=[contrast(bg,pixel(x,h-24)) for x in (70,160,250)]
+assert min(ratios)>=3,(sys.argv[2],list(bg),[round(r,2) for r in ratios])
+print("Actual floating modal system navigation contrast",sys.argv[2],[round(r,2) for r in ratios],"PASS")
+PYMODALPIXEL
+}
 city_modal_open(){
   local coords
   coords="$(python3 - "$smoke/ui.xml" <<'PYCITY'
@@ -313,6 +341,7 @@ PYMODAL
 }
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-brand.png"
+modal_nav_contrast city-brand
 tap_label 'Закрыть'
 ui_dump
 grep -Fq 'package="org.microcore.genesis.kareta"' "$smoke/ui.xml"
@@ -372,6 +401,7 @@ PYNOTICE
 }
 notices_open
 "$adb" exec-out screencap -p > "$visual_dir/notices-brand.png"
+modal_nav_contrast notices-brand
 tap_label 'Закрыть'
 ui_dump
 grep -Fq 'package="org.microcore.genesis.kareta"' "$smoke/ui.xml"
@@ -396,6 +426,7 @@ notices_capture(){
   ui_dump
   grep -Fq 'Уведомления сервера пока не подключены.' "$smoke/ui.xml"
   "$adb" exec-out screencap -p > "$visual_dir/notices-$tag.png"
+  modal_nav_contrast "notices-$tag"
   for attempt in $(seq 1 5);do
     if tap_label 'Закрыть';then
       ui_dump
@@ -597,6 +628,7 @@ nav_action assert 'Мой аккаунт'
 nav_contrast 'graphite'
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-graphite.png"
+modal_nav_contrast city-graphite
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
@@ -626,6 +658,7 @@ nav_action assert 'Мой аккаунт'
 nav_contrast 'ceramic'
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-ceramic.png"
+modal_nav_contrast city-ceramic
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
@@ -638,6 +671,7 @@ nav_action assert 'Мой аккаунт'
 nav_contrast 'malachite'
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-malachite.png"
+modal_nav_contrast city-malachite
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
@@ -650,6 +684,7 @@ nav_action assert 'Мой аккаунт'
 nav_contrast 'violet'
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-violet.png"
+modal_nav_contrast city-violet
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
@@ -952,6 +987,7 @@ nav_action assert 'Главная'
 "$adb" exec-out screencap -p > "$visual_dir/home-480.png"
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-480.png"
+modal_nav_contrast city-480
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
@@ -976,6 +1012,7 @@ nav_action assert 'Главная'
 "$adb" exec-out screencap -p > "$visual_dir/home-large-font.png"
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-large-font.png"
+modal_nav_contrast city-large-font
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
