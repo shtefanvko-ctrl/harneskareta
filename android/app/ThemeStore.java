@@ -40,7 +40,7 @@ final class ThemeStore {
         // the controller available before creation of the first decor surface.
         if(android.os.Build.VERSION.SDK_INT>=30){
             android.view.WindowInsetsController controller=root.getWindowInsetsController();
-            if(controller!=null)applyAppearance(controller,p,threeButtonProtection(p,insets));
+            if(controller!=null)applyAppearance(controller,p,threeButtonProtection(p,insets),imeVisible(insets));
         }
         if(!threeButtonProtection(p,insets)||insets==null){
             if(root.getBackground() instanceof NavigationProtection)root.setBackgroundColor(p.background);
@@ -70,10 +70,31 @@ final class ThemeStore {
         @Override public void setColorFilter(android.graphics.ColorFilter f){paint.setColorFilter(f);invalidateSelf();}
         @Override public int getOpacity(){return alpha==255?android.graphics.PixelFormat.OPAQUE:android.graphics.PixelFormat.TRANSLUCENT;}
     }
-    private static void applyAppearance(android.view.WindowInsetsController controller,ThemePalette p,boolean protectedBar){
+    private static boolean imeVisible(android.view.WindowInsets insets){
+        return android.os.Build.VERSION.SDK_INT>=30&&insets!=null&&insets.isVisible(android.view.WindowInsets.Type.ime());
+    }
+    private static void applyAppearance(android.view.WindowInsetsController controller,ThemePalette p,boolean protectedBar,boolean ime){
         int status=android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
         int nav=android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-        controller.setSystemBarsAppearance((p.dark?0:status)|(!p.dark||protectedBar?nav:0),status|nav);
+        // Do not force dark glyphs onto the IME's dark navigation strip.
+        controller.setSystemBarsAppearance((p.dark?0:status)|(!ime&&(!p.dark||protectedBar)?nav:0),status|nav);
+    }
+    // Floating app-owned dialogs must request the same system glyph appearance as
+    // their Activity. Otherwise the IME/dialog transition can leave SystemUI using
+    // white glyphs on a light host, even after its own window regains focus.
+    static void dialogBars(android.view.Window window,Activity host){
+        if(window==null||host.isDestroyed())return;
+        ThemePalette p=palette(host);View decor=window.getDecorView();
+        boolean protectedBar=threeButtonProtection(p,host.getWindow().getDecorView().getRootWindowInsets());
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            android.view.WindowInsetsController c=decor.getWindowInsetsController();
+            if(c==null)c=window.getInsetsController();
+            if(c!=null)applyAppearance(c,p,protectedBar,imeVisible(decor.getRootWindowInsets()));
+        }else{
+            int status=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR,nav=View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            int flags=decor.getSystemUiVisibility()&~(status|nav);
+            decor.setSystemUiVisibility(flags|(p.dark?0:status|nav));
+        }
     }
     static void bars(Activity activity){
         ThemePalette p=palette(activity);
@@ -85,7 +106,7 @@ final class ThemeStore {
         if(android.os.Build.VERSION.SDK_INT>=30){
             android.view.WindowInsetsController controller=activity.getWindow().getInsetsController();
             if(controller!=null){
-                applyAppearance(controller,p,protectedBar);
+                applyAppearance(controller,p,protectedBar,imeVisible(decor.getRootWindowInsets()));
             }
         }else{
             int mask=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;

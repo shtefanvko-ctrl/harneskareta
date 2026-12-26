@@ -61,6 +61,11 @@ abstract class ThemedActivity extends Activity {
         View decor=getWindow().getDecorView();
         decor.removeCallbacks(refreshBars);
         decor.postOnAnimation(refreshBars);
+        // A floating dialog or the keyboard may transfer the system bars after
+        // the initial focus callback. Reassert the selected appearance on a few
+        // bounded later frames; no polling and never while another window owns focus.
+        decor.postDelayed(refreshBars,120);
+        decor.postDelayed(refreshBars,450);
     }
     @Override public void onWindowFocusChanged(boolean hasFocus){
         super.onWindowFocusChanged(hasFocus);

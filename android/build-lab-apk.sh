@@ -37,6 +37,9 @@ pires="$jar_cache/obd-java-api-1.0.jar"
 json="$jar_cache/json-20250517.jar"
 mkdir -p "$work/tests" "$work/payload/assets"
 
+javac --release 8 -encoding UTF-8 -cp "$json" -d "$work/tests" android/app/KatoCityIndex.java android/app/KatoCityIndexTest.java
+java -cp "$work/tests:$json" org.microcore.genesis.lab.KatoCityIndexTest android/assets/kz-cities-kato-20261217.json
+
 # Hybrid catalog foundations: synthetic JVM tests only; no native route or live download.
 javac --release 8 -encoding UTF-8 -cp "$json" -d "$work/tests" android/app/PackedBarcode.java android/app/ArchiveCatalog.java android/app/CatalogSnapshot.java android/app/CityBoundary.java android/app/CatalogDatasetSpec.java android/app/CatalogPayloadScope.java android/app/CatalogReceipt.java android/app/CatalogPartWriter.java android/app/CatalogTrustStore.java android/app/CatalogVerifiedResolver.java android/app/CatalogDownloadController.java android/app/CatalogNativeTransport.java android/app/CatalogNativeFileVerifier.java android/app/CatalogStampVerifier.java android/app/CatalogOffIndex.java android/app/CatalogSchemaSpec.java android/app/CatalogProgress.java android/app/CatalogCompanionSpec.java android/app/CatalogReceiptTest.java android/app/CatalogPartWriterTest.java android/app/CatalogTrustStoreTest.java android/app/CatalogVerifiedResolverTest.java android/app/CatalogDownloadControllerTest.java android/app/CatalogNativeTransportTest.java android/app/CatalogStampVerifierTest.java android/app/CatalogOffIndexFixtureTest.java android/app/CatalogRecoveryAdversarialTest.java android/app/CatalogSemanticGateFixTest.java android/app/CatalogProgressTest.java android/app/CatalogReadyRepairTest.java android/app/CatalogRepairCrashTest.java android/app/CatalogStoragePolicyTest.java android/app/CatalogCompanionSpecTest.java android/app/CatalogCompanionGateTest.java
 python3 android/app/test-catalog-db-semantics.py
@@ -60,13 +63,15 @@ java -cp "$work/tests:$json" org.microcore.genesis.lab.HistoricalFuelQueryTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.PackedBarcodeTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.PackedBarcodeShardTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.GeoCityScopeTest
+javac --release 8 -encoding UTF-8 -cp "$work/tests:$json" -d "$work/tests" android/app/KatoGeoScope.java android/app/KatoGeoScopeTest.java
+java -cp "$work/tests:$json" org.microcore.genesis.lab.KatoGeoScopeTest android/assets/kz-cities-kato-20261217.json
 java -cp "$work/tests:$json" org.microcore.genesis.lab.ServiceDraftTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.WorldRegistryTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.WorldReferenceRouteTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.CityBoundaryTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.CityPickerQueryTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.CatalogPaneStateTest
-javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/TsbPackedLinks{,Test}.java android/app/ReferenceCacheInspector{,Test}.java android/app/RegistryQueryEpoch{,Test}.java android/app/CatalogRefreshState{,Test}.java android/app/ContactDiscoveryConsent{,Test}.java android/app/ContactDiscoveryBatch{,Test}.java android/app/ContactDiscoveryResult{,Test}.java android/app/ContactDiscoveryProgress{,Test}.java android/app/ContactDiscoveryDelta{,Test}.java android/app/ContactDiscoverySession{,Test}.java android/app/MainTabModel{,Test}.java android/app/ShellMetrics{,Test}.java android/app/HermesGesture{,Test}.java android/app/HomePalette{,Test}.java android/app/ThemePalette{,Test}.java android/app/ThemeRoles{,Test}.java android/app/ThemeSelection{,Test}.java android/app/DashboardTones{,Test}.java
+javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/TsbPackedLinks{,Test}.java android/app/ReferenceCacheInspector{,Test}.java android/app/RegistryQueryEpoch{,Test}.java android/app/CatalogRefreshState{,Test}.java android/app/ContactDiscoveryConsent{,Test}.java android/app/ContactDiscoveryBatch{,Test}.java android/app/ContactDiscoveryResult{,Test}.java android/app/ContactDiscoveryProgress{,Test}.java android/app/ContactDiscoveryDelta{,Test}.java android/app/ContactDiscoverySession{,Test}.java android/app/MainTabModel{,Test}.java android/app/ShellMetrics{,Test}.java android/app/CityDialogMetrics{,Test}.java android/app/HermesGesture{,Test}.java android/app/HomePalette{,Test}.java android/app/ThemePalette{,Test}.java android/app/ThemeRoles{,Test}.java android/app/ThemeSelection{,Test}.java android/app/DashboardTones{,Test}.java
 java -cp "$work/tests" org.microcore.genesis.lab.RegistryQueryEpochTest
 java -cp "$work/tests" org.microcore.genesis.lab.ReferenceCacheInspectorTest
 java -cp "$work/tests" org.microcore.genesis.lab.TsbPackedLinksTest
@@ -79,6 +84,7 @@ java -cp "$work/tests" org.microcore.genesis.lab.ContactDiscoveryDeltaTest
 java -cp "$work/tests" org.microcore.genesis.lab.ContactDiscoverySessionTest
 java -cp "$work/tests" org.microcore.genesis.lab.MainTabModelTest
 java -cp "$work/tests" org.microcore.genesis.lab.ShellMetricsTest
+java -cp "$work/tests" org.microcore.genesis.lab.CityDialogMetricsTest
 java -cp "$work/tests" org.microcore.genesis.lab.HermesGestureTest
 java -cp "$work/tests" org.microcore.genesis.lab.HomePaletteTest
 java -cp "$work/tests" org.microcore.genesis.lab.ThemePaletteTest
@@ -124,6 +130,7 @@ mapfile -d '' classes < <(find "$work/classes" -type f -name '*.class' -print0)
 cp android/zxing-LICENSE.txt "$work/payload/assets/zxing-LICENSE.txt"
 cp android/licenses/{pires-obd-java-api-LICENSE.txt,Tomiwa-obd-LICENSE.txt,Tomiwa-obd-NOTICE.txt,Google-Material-Symbols-LICENSE.txt} "$work/payload/assets/"
 cp android/assets/osk-overview.png "$work/payload/assets/osk-overview.png"
+cp android/assets/kz-cities-kato-20261217.json "$work/payload/assets/kz-cities-kato-20261217.json"
 # Package only the approved local artwork. The app never fetches branding at runtime.
 brand=android/assets/brand
 manifest=android/app/AndroidManifest.xml
@@ -155,7 +162,7 @@ if [[ -n ${MICROCORE_REFERENCE_ART_DIR:-} ]]; then
     res+=(-R "$work/reference.zip")
 fi
 "$tools/aapt2" link -I "$android" --manifest "$manifest" -o "$work/raw.apk" "${res[@]}"
-(cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt assets/osk-overview.png assets/pires-obd-java-api-LICENSE.txt assets/Tomiwa-obd-LICENSE.txt assets/Tomiwa-obd-NOTICE.txt assets/Google-Material-Symbols-LICENSE.txt)
+(cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt assets/osk-overview.png assets/pires-obd-java-api-LICENSE.txt assets/Tomiwa-obd-LICENSE.txt assets/Tomiwa-obd-NOTICE.txt assets/Google-Material-Symbols-LICENSE.txt assets/kz-cities-kato-20261217.json)
 "$tools/zipalign" -f -P 16 4 "$work/raw.apk" "$work/aligned.apk"
 
 # Explicitly lab-only signing key. Keep this file to update an installed lab APK

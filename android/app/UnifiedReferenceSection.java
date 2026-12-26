@@ -13,10 +13,14 @@ final class UnifiedReferenceSection {
  private SQLiteDatabase product(CatalogReadSelection.Selected chosen,boolean world)throws Exception{
   return ProductRegistryPane.openRead(host,bridge,chosen,world);
  }
- private static GeoCityScope.Match resolve(SQLiteDatabase db,String selected,String region,long id){
+ private GeoCityScope.Match resolve(SQLiteDatabase db,String selected,String region,long id,String kato){
   String primary="",aliases="";
   if(id>0)try(Cursor c=db.rawQuery("SELECT name,alternate_names,region FROM territories WHERE geoname_id=? AND feature_class='P' AND status='reference_only'",new String[]{Long.toString(id)})){if(!c.moveToFirst())return null;primary=c.getString(0);aliases=c.getString(1);String actual=c.getString(2);if(!GeoCityScope.sameIdentity(selected,region,primary,aliases,actual))return null;region=actual;}
   List<GeoCityScope.Match> pairs=new ArrayList<>();try(Cursor c=db.rawQuery("SELECT DISTINCT city,region FROM places WHERE city<>''",null)){while(c.moveToNext())pairs.add(new GeoCityScope.Match(c.getString(0),c.getString(1)));}
+  if(!kato.isEmpty()){
+   if(id!=0)return null;
+   try(InputStream source=host.getAssets().open(KatoCityIndex.ASSET)){return KatoGeoScope.resolve(KatoCityIndex.read(source),kato,selected,region,pairs);}catch(IOException failure){return null;}
+  }
   return GeoCityScope.resolve(selected,region,primary,aliases,pairs);
  }
  private static final class Group{
@@ -34,7 +38,7 @@ final class UnifiedReferenceSection {
   cancel();String q=CatalogSnapshot.query(raw);LinearLayout section=new LinearLayout(host);section.setOrientation(LinearLayout.VERTICAL);
   TextView status=label(host,"Дополняю выдачу по городу и реестрам товаров…",12,MUTED,false);add(section,status,5);
   if(q.isEmpty()){status.setText("Введите запрос для поиска по расширенным источникам.");return section;}
-  SharedPreferences prefs=host.getPreferences(Activity.MODE_PRIVATE);String city=prefs.getString("city_choice",""),region=prefs.getString("city_region","");long id=prefs.getLong("city_geoname_id",0);
+  SharedPreferences prefs=host.getPreferences(Activity.MODE_PRIVATE);String city=prefs.getString("city_choice",""),region=prefs.getString("city_region","");long id=prefs.getLong("city_geoname_id",0);String kato=prefs.getString("city_kato","");
   int ticket=epoch.advance();
   pending=()->IO.execute(()->{
    if(!epoch.isCurrent(ticket))return;List<Group> groups=new ArrayList<>();List<String> notes=new ArrayList<>();Set<String> kzCodes=new HashSet<>();boolean kzOK=false;
@@ -43,7 +47,7 @@ final class UnifiedReferenceSection {
     String attribution=CatalogGeoFamily.verifyAttribution(bridge,geo);
     List<Group> staged=new ArrayList<>();String scopeNote=null;
     try(SQLiteDatabase d=CatalogGeoFamily.open(host,bridge,geo)){
-     GeoCityScope.Match selected=resolve(d,city,region,id);
+     GeoCityScope.Match selected=resolve(d,city,region,id,kato);
      if(selected==null)scopeNote=city.isEmpty()?"Выберите город в шапке для поиска местных точек.":"Город не совпал однозначно с картой; местные точки не угадываю.";
      else for(String kind:new String[]{"service","store"}){
       Bundle b=state(q);b.putBoolean("geo",true);b.putInt("filter",kind.equals("store")?8:9);

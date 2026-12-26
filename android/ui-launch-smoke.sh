@@ -44,7 +44,7 @@ if ! ldconfig -p | grep -F 'libpulse.so.0' >/dev/null; then
   sudo apt-get install -y --no-install-recommends libpulse0
 fi
 ldconfig -p | grep -F 'libpulse.so.0' 
-"$sdkmanager" --install 'platform-tools' 'build-tools;35.0.0' 'emulator' 'system-images;android-35;default;x86_64'
+"$sdkmanager" --install 'platform-tools' 'build-tools;35.0.0' 'platforms;android-35' 'emulator' 'system-images;android-35;default;x86_64'
 echo no | "$avdmanager" create avd --force -n "$avd" -k 'system-images;android-35;default;x86_64' -p "$ANDROID_AVD_HOME/$avd.avd"
 echo "AVD manager sees:"
 "$avdmanager" list avd
@@ -99,6 +99,67 @@ version_code=$(sed -nE "s/^package: .*versionCode='([0-9]+)'.*/\1/p" "$smoke/bad
 [[ "$version_code" =~ ^[0-9]+$ ]]
 grep -E "^ *versionCode=$version_code( |$)" "$smoke/package.txt"
 echo 'Separate installed release package and matching versionCode PASS.'
+# Independent, runner-only Android 15 IME control. It is never included in KARETA.
+# No theme overrides, no custom system bar flags, no permissions, no network.
+# Compare the same system-owned navigation strip to distinguish platform IME
+# contrast failures from an app regression. Actual KARETA app-owned bars stay strict.
+probe="$smoke/ime-control"
+mkdir -p "$probe/classes" "$probe/dex"
+cat > "$probe/AndroidManifest.xml" <<'PROBEMANIFEST'
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.microcore.ci.imecontrol" android:versionCode="1" android:versionName="1">
+ <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
+ <application android:label="Stock IME control" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+  <activity android:name=".Control" android:exported="true" android:windowSoftInputMode="adjustResize|stateAlwaysVisible"/>
+ </application>
+</manifest>
+PROBEMANIFEST
+cat > "$probe/Control.java" <<'PROBEJAVA'
+package org.microcore.ci.imecontrol;
+public final class Control extends android.app.Activity {
+ @Override public void onCreate(android.os.Bundle b){
+  super.onCreate(b);
+  android.widget.LinearLayout body=new android.widget.LinearLayout(this);body.setOrientation(1);
+  android.widget.EditText edit=new android.widget.EditText(this);edit.setHint("Stock IME control");
+  edit.setSingleLine(true);body.addView(edit,new android.widget.LinearLayout.LayoutParams(-1,64));
+  setContentView(body);edit.requestFocus();
+  edit.postDelayed(()->((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(edit,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT),300);
+ }
+}
+PROBEJAVA
+androidjar="$sdk/platforms/android-35/android.jar"
+javac --release 8 -cp "$androidjar" -d "$probe/classes" "$probe/Control.java"
+"$tools/d8" --min-api 28 --lib "$androidjar" --output "$probe/dex" "$probe/classes/org/microcore/ci/imecontrol/Control.class"
+"$tools/aapt2" link --manifest "$probe/AndroidManifest.xml" -I "$androidjar" -o "$probe/raw.apk"
+(cd "$probe/dex" && zip -q -0 "$probe/raw.apk" classes.dex)
+"$tools/zipalign" -f 4 "$probe/raw.apk" "$probe/aligned.apk"
+"$tools/apksigner" sign --ks "$smoke/smoke.p12" --ks-pass pass:android --out "$probe/control.apk" "$probe/aligned.apk"
+"$adb" install "$probe/control.apk"
+"$adb" shell am start -W -n org.microcore.ci.imecontrol/.Control
+sleep 3
+"$adb" shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -F 'org.microcore.ci.imecontrol/.Control'
+"$adb" shell input tap 100 45
+sleep 2
+# The shell dumps only synthetic runner state. Persist a narrow ownership receipt,
+# not full keyboard/account information. Never treat lack of proof as external.
+ime_receipt(){
+ local label="$1" file="$smoke/ime-$1.txt"
+ "$adb" shell dumpsys input_method > "$smoke/ime-full-$1.txt"
+ "$adb" shell dumpsys activity service com.android.systemui/.SystemUIService > "$smoke/sysui-full-$1.txt" || true
+ { grep -E 'mInputShown=true|mIsInputViewShown=true|mShowRequested=true' "$smoke/ime-full-$1.txt" | head -3 || true
+   grep -E 'mCurMethodId=' "$smoke/ime-full-$1.txt" | head -1 || true
+   grep -E 'mNavbarColorManagedByIme=|mHasLightNavigationBar=|mNavigationLight=' "$smoke/sysui-full-$1.txt" | head -12 || true
+ } > "$file"
+ echo "IME CONTEXT $label";cat "$file"
+}
+ime_receipt control
+grep -Eq 'mInputShown=true|mIsInputViewShown=true|mShowRequested=true' "$smoke/ime-control.txt"
+"$adb" exec-out screencap > "$smoke/ime-control.raw"
+visual_dir="${KARETA_UI_SCREENSHOTS:-$smoke/screenshots}"
+mkdir -p "$visual_dir"
+"$adb" exec-out screencap -p > "$visual_dir/ime-control.png"
+"$adb" shell am force-stop org.microcore.ci.imecontrol
+"$adb" uninstall org.microcore.ci.imecontrol
+sleep 1
 "$adb" logcat -c
 "$adb" shell am start -W -n org.microcore.genesis.kareta/org.microcore.genesis.lab.MainActivity | tee "$smoke/start.txt"
 sleep 5
@@ -166,6 +227,61 @@ if tap_label 'Не сейчас';then ui_dump;fi
 # Visual regression evidence for synthetic-only UI (no private owner assets).
 visual_dir="${KARETA_UI_SCREENSHOTS:-$smoke/screenshots}"
 mkdir -p "$visual_dir"
+nav_contrast(){
+  "$adb" exec-out screencap -p > "$visual_dir/nav-contrast-$1.png"
+  "$adb" exec-out screencap > "$smoke/nav-raw.bin"
+  if [[ "$1" == *-ime ]];then ime_receipt "$1";fi
+  if ! python3 - "$smoke/nav-raw.bin" "$1" "$smoke" <<'PYNAVPIXEL'
+import struct,sys,re,pathlib
+raw=open(sys.argv[1],"rb").read()
+w,h,fmt=struct.unpack_from("<III",raw)
+assert (w,h)==(320,640) and fmt in (1,2),(w,h,fmt)
+offset=len(raw)-w*h*4
+assert offset in (12,16),offset
+def pixel(x,y):
+ i=offset+(y*w+x)*4
+ return raw[i:i+3]
+def lum(rgb):
+ a=[v/255 for v in rgb]
+ a=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in a]
+ return sum(x*y for x,y in zip(a,(.2126,.7152,.0722)))
+def contrast(a,b):
+ x,y=sorted((lum(a),lum(b)))
+ return (y+.05)/(x+.05)
+background=pixel(160,600)
+ratios=[contrast(background,pixel(x,616)) for x in (70,160,250)]
+if min(ratios)>=3:
+ print("Actual system navigation contrast",sys.argv[2],[round(r,2) for r in ratios],"PASS")
+else:
+ # A proved external IME failure is recorded separately, never labelled PASS.
+ # All ordinary KARETA bars are strictly gated. This exception requires exact
+ # same physical nav colors as independent stock control, both IME owners true,
+ # visible keyboard and same IME identifier. If uncertain, fail unchanged.
+ tag=sys.argv[2];root=pathlib.Path(sys.argv[3])
+ assert tag in ("city-ime","masters-ime"),(tag,list(background),ratios)
+ def context(name):
+  s=(root/("ime-"+name+".txt")).read_text()
+  m=re.search(r"mCurMethodId=([^\s]+)",s)
+  return (m.group(1) if m else None, bool(re.search(r"mNavbarColorManagedByIme=true",s)), bool(re.search(r"mInputShown=true|mIsInputViewShown=true|mShowRequested=true",s)))
+ a, b=context("control"),context(tag)
+ assert a[0] and a==b and a[1] and a[2],(tag,"unproved IME control",a,b)
+ ctrl=(root/"ime-control.raw").read_bytes();cw,ch,cf=struct.unpack_from("<III",ctrl)
+ assert (cw,ch,cf)==(w,h,fmt)
+ co=len(ctrl)-w*h*4;assert co in (12,16)
+ def cp(x,y):
+  i=co+(y*w+x)*4;return ctrl[i:i+3]
+ points=[(160,600),(70,616),(160,616),(250,616)]
+ assert all(cp(x,y)==pixel(x,y) for x,y in points),(tag,"differs from independent stock control",list(background),ratios,[list(cp(x,y)) for x,y in points])
+ print("EXTERNAL IME CONTRAST LIMITATION",tag,[round(r,2) for r in ratios],"same IME-managed strip as independent stock control; not an app-owned contrast pass")
+
+PYNAVPIXEL
+  then
+    "$adb" shell dumpsys window displays > "$smoke/nav-contrast-$1-window.txt" || true
+    grep -E 'mNavBarColorWindowCandidate|mNavBarBackgroundWindowCandidate|mInputMethodWindow|mLastAppearance' "$smoke/nav-contrast-$1-window.txt" || true
+    return 1
+  fi
+}
+nav_contrast pre-city
 # App-owned modal: exact header interaction, repeated open/back/close, no location
 # permission request or city mutation merely from viewing the choices.
 city_modal_open(){
@@ -174,7 +290,7 @@ city_modal_open(){
 import sys,re,xml.etree.ElementTree as E
 for n in E.parse(sys.argv[1]).getroot().iter('node'):
  a=n.attrib
- if a.get('clickable')!='true' or 'выбрать город' not in a.get('content-desc','').casefold(): continue
+ if a.get('clickable')!='true' or 'выбрать или определить город' not in a.get('content-desc','').casefold(): continue
  m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',a.get('bounds',''))
  if m:
   x,y,r,b=map(int,m.groups());print((x+r)//2,(y+b)//2);break
@@ -188,21 +304,54 @@ PYCITY
   python3 - "$smoke/ui.xml" <<'PYMODAL'
 import sys,xml.etree.ElementTree as E
 a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
-for s in ('Определить автоматически','Выбрать вручную','Закрыть'):
+for s in ('Определить автоматически','Сохранить введённое','Закрыть'):
  hits=[n for n in a if n.get('clickable')=='true' and (n.get('text')==s or n.get('content-desc','').startswith(s))]
  assert len(hits)==1,(s,hits)
 assert not any('Разрешить'==n.get('text') for n in a)
+assert any('90 из 90 городов' in n.get('text','') for n in a),a
 PYMODAL
 }
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-brand.png"
 tap_label 'Закрыть'
 ui_dump
+grep -Fq 'package="org.microcore.genesis.kareta"' "$smoke/ui.xml"
 city_modal_open
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
 echo 'City modal open/close/reopen/back, one action each and no permission prompt PASS.'
+# Search by actual KATO code with the soft keyboard visible, select from official list.
+city_modal_open
+tap_label 'Город или регион'
+"$adb" shell input text 631010000
+sleep 2
+ui_dump
+grep -Fq '1 из 90 городов' "$smoke/ui.xml"
+grep -Fq 'Усть-Каменогорск' "$smoke/ui.xml"
+"$adb" exec-out screencap -p > "$visual_dir/city-search-keyboard.png"
+nav_contrast city-ime
+# Select the visible result without dismissing the dialog. Back can close a
+# dialog when a hardware keyboard is configured; click path is the real goal.
+coords="$(python3 - "$smoke/ui.xml" <<'PYCITYSELECT'
+import re,sys,xml.etree.ElementTree as E
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node') if n.attrib.get('clickable')=='true' and n.attrib.get('content-desc','').startswith('Усть-Каменогорск.')]
+assert len(a)==1,a
+m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',a[0]['bounds']);x,y,r,b=map(int,m.groups());print((x+r)//2,(y+b)//2)
+PYCITYSELECT
+)"
+read -r x y <<< "$coords"
+"$adb" shell input tap "$x" "$y"
+sleep 1
+ui_dump
+grep -Fq 'Город: Усть-Каменогорск' "$smoke/ui.xml"
+city_modal_open
+"$adb" shell input keyevent 4
+sleep 1
+ui_dump
+echo 'Official 90-city offline list, search, actual local selection and restoration PASS.'
+nav_contrast after-city
+
 # Distinguish the bottom bar from identical captions in body cards.
 nav_action(){
   local result density
@@ -315,6 +464,7 @@ PYMASTERFOCUS
 ui_dump
 grep -Fq 'text="CIQA"' "$smoke/ui.xml"
 "$adb" exec-out screencap -p > "$visual_dir/masters-keyboard.png"
+nav_contrast masters-ime
 "$adb" shell dumpsys input_method > "$smoke/master-ime.txt"
 if grep -Eq 'mInputShown=true|mIsInputViewShown=true|mShowRequested=true' "$smoke/master-ime.txt";then "$adb" shell input keyevent 4;fi
 sleep 1
@@ -347,31 +497,7 @@ echo 'Master search edit and tab continuity, map directory entry PASS.'
 # confirmation. The same route must survive the cosmetic Activity recreation.
 # Actual system three-button bar on the pinned 320x640 x86 fixture.
 # Verify pixels rather than treating palette unit tests as system-bar evidence.
-nav_contrast(){
-  "$adb" exec-out screencap > "$smoke/nav-raw.bin"
-  python3 - "$smoke/nav-raw.bin" "$1" <<'PYNAVPIXEL'
-import struct,sys
-raw=open(sys.argv[1],"rb").read()
-w,h,fmt=struct.unpack_from("<III",raw)
-assert (w,h)==(320,640) and fmt in (1,2),(w,h,fmt)
-offset=len(raw)-w*h*4
-assert offset in (12,16),offset
-def pixel(x,y):
- i=offset+(y*w+x)*4
- return raw[i:i+3]
-def lum(rgb):
- a=[v/255 for v in rgb]
- a=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in a]
- return sum(x*y for x,y in zip(a,(.2126,.7152,.0722)))
-def contrast(a,b):
- x,y=sorted((lum(a),lum(b)))
- return (y+.05)/(x+.05)
-background=pixel(160,600)
-ratios=[contrast(background,pixel(x,616)) for x in (70,160,250)]
-assert min(ratios)>=3,(sys.argv[2],list(background),ratios)
-print("Actual system navigation contrast",sys.argv[2],[round(r,2) for r in ratios],"PASS")
-PYNAVPIXEL
-}
+
 theme_dialog(){
   ui_dump
   tap_label 'Меню: площадки и связь'
