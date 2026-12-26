@@ -10,7 +10,6 @@ import org.json.JSONObject;
  * Controller must only call request/verify after explicit user action and v1 capability check.
  */
 final class WhatsAppActivationHttp {
-    private static final String ORIGIN="https://kareta.kz/api/db.php?action=";
     private static final int MAX=16384;
     interface Open { HttpsURLConnection open(URL url)throws IOException; }
     private final Open open;
@@ -26,7 +25,7 @@ final class WhatsAppActivationHttp {
         return WhatsAppActivationContract.session(exchange("auth.whatsapp.verify",WhatsAppActivationContract.verifyBody(challenge,otp,ticket)),challenge);
     }
     private String exchange(String action,JSONObject payload)throws IOException {
-        HttpsURLConnection conn=open.open(new URL(ORIGIN+action));
+        HttpsURLConnection conn=open.open(KaretaApiOrigin.action(action));
         try{
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(7000);conn.setReadTimeout(10000);conn.setUseCaches(false);

@@ -5,7 +5,15 @@ import java.util.*;
 
 /** Separate, read-only reference data; never overwrites a live catalog or booking. */
 final class ArchiveCatalog {
-    static final int MAX_ROWS=12000, PAGE=40;
+    static final int MAX_ROWS=12000, PAGE=40, CATEGORY_PAGE=24;
+    /** Bounded page slice for tactile category dialogs; total stays in the verified catalog. */
+    static int[] categoryPage(int count,int requested){
+        if(count<0||count>MAX_ROWS)throw new IllegalArgumentException("Invalid category count");
+        int last=Math.max(0,(count-1)/CATEGORY_PAGE);
+        int page=Math.max(0,Math.min(last,requested));
+        int start=page*CATEGORY_PAGE;
+        return new int[]{start,Math.min(count,start+CATEGORY_PAGE),last};
+    }
     static final String SERVICES="services",PRODUCTS="products",OEM="oem",STORES="stores",WORKSHOPS="workshops",VEHICLES="vehicles";
     static final class Item {
         final String id,kind,title,detail,source,date,priceHistory,categoryId,categoryTitle;

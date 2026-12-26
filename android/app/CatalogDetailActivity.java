@@ -25,7 +25,7 @@ public final class CatalogDetailActivity extends ThemedActivity {
         super.onCreate(state);
         fromDraft = getIntent().getBooleanExtra("from_saved_draft", false);
         LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
+        page.setOrientation(LinearLayout.VERTICAL);page.setClipChildren(false);page.setClipToPadding(false);
         page.setBackgroundColor(ThemeStore.background(page.getContext(),BACK));
         pad(page, 16, 12);
 
@@ -33,7 +33,7 @@ public final class CatalogDetailActivity extends ThemedActivity {
             : "Карточка каталога", this::finish), 0);
 
         content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
+        content.setOrientation(LinearLayout.VERTICAL);content.setClipChildren(false);content.setClipToPadding(false);
         add(content, label(this, "Открываю сохранённую карточку…", 15, MUTED, false), 0);
         add(page, content, 16);
 
@@ -81,10 +81,10 @@ public final class CatalogDetailActivity extends ThemedActivity {
         String kind = catalogKind(card.section);
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        surface(panel, PAPER, 24, 0, false);
+        DashboardSurface.card(panel,24,false);
         pad(panel, 16, 16);
         HomeStyle.Icon emblem = new HomeStyle.Icon(this, catalogIcon(card.section), GRAPHITE);
-        surface(emblem, SOFT, 20, 0, false);
+        DashboardSurface.badge(emblem,20,false);
         panel.addView(emblem, new LinearLayout.LayoutParams(dp(this, 64),dp(this,64)));
         add(panel, label(this, kind + " · kareta.kz", 13, ACCENT, true), 16);
         TextView title = label(this, card.title, 28, INK, true);
@@ -98,7 +98,7 @@ public final class CatalogDetailActivity extends ThemedActivity {
         LinearLayout info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
         pad(info, 16, 12);
-        surface(info, SOFT, 20, 0, false);
+        DashboardSurface.card(info,20,false);
         add(info, label(this, "Данные каталога", 14, INK, true), 0);
         add(info, label(this, (fresh ? "Снимок от " : "Данные могли измениться. Снимок от ") + date,
             13, fresh ? MUTED : WARNING, false), 4);

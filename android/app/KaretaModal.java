@@ -51,7 +51,9 @@ final class KaretaModal {
         };
         scroll.setFillViewport(false);scroll.setClipToPadding(true);scroll.setClipChildren(true);
         LinearLayout content=new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);content.setClipChildren(true);content.setClipToPadding(true);pad(content,3,3);
+        content.setOrientation(LinearLayout.VERTICAL);
+        // The outer viewport still clips scrolling; give individual card shadows breathing room.
+        content.setClipChildren(false);content.setClipToPadding(false);pad(content,6,6);
         LinearLayout header=new LinearLayout(activity);header.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout badge=new FrameLayout(activity);DashboardSurface.badge(badge,17,false);
         badge.addView(new HomeStyle.Icon(activity,icon,ACCENT),new FrameLayout.LayoutParams(dp(activity,28),dp(activity,28),Gravity.CENTER));

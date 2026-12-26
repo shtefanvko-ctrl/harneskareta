@@ -155,7 +155,7 @@ final class CatalogStore extends SQLiteOpenHelper {
     }
 
     private static String download(String publicAction) throws Exception {
-        URL url = new URL("https://" + KARETA + "/api/db.php?action=" + publicAction);
+        URL url = KaretaApiOrigin.action(publicAction);
         HttpsURLConnection conn = (HttpsURLConnection) url.openConnection();
         conn.setInstanceFollowRedirects(false);
         conn.setConnectTimeout(6000);

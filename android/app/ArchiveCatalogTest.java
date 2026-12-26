@@ -12,6 +12,22 @@ final class ArchiveCatalogTest {
         if(d.filtered(ArchiveCatalog.SERVICES,"","m").size()!=1||!d.filtered(ArchiveCatalog.SERVICES,"","p").isEmpty()||!d.filtered(ArchiveCatalog.PRODUCTS,"масла","p").isEmpty())throw new AssertionError("scoped category and search");
         if(d.filtered(ArchiveCatalog.SERVICES,"заменить масло").size()!=1)throw new AssertionError("explicit Russian forms");
         if(!d.filtered(ArchiveCatalog.PRODUCTS,"масло 12345").isEmpty())throw new AssertionError("identifier fallback cannot ignore words");
+        int[] sizes={0,1,24,25,48,49,ArchiveCatalog.MAX_ROWS};
+        for(int count:sizes){
+            int[] first=ArchiveCatalog.categoryPage(count,Integer.MIN_VALUE);
+            int[] last=ArchiveCatalog.categoryPage(count,Integer.MAX_VALUE);
+            if(first[0]!=0||first[1]!=Math.min(count,ArchiveCatalog.CATEGORY_PAGE)||last[1]!=count||last[1]-last[0]>ArchiveCatalog.CATEGORY_PAGE)
+                throw new AssertionError("bounded modal page");
+            int cursor=0;
+            for(int page=0;page<=last[2];page++){
+                int[] bounds=ArchiveCatalog.categoryPage(count,page);
+                if(bounds[0]!=cursor||bounds[1]-bounds[0]>ArchiveCatalog.CATEGORY_PAGE)throw new AssertionError("gap/overlap");
+                cursor=bounds[1];
+            }
+            if(cursor!=count)throw new AssertionError("category omission");
+        }
+        try{ArchiveCatalog.categoryPage(ArchiveCatalog.MAX_ROWS+1,0);throw new AssertionError("unbounded catalog");}
+        catch(IllegalArgumentException expected){}
         System.out.println("ArchiveCatalogTest passed");
     }
 }

@@ -146,7 +146,7 @@ public final class MainActivity extends ThemedActivity {
         LinearLayout connectionCard = new LinearLayout(this);
         connectionCard.setOrientation(LinearLayout.VERTICAL);
         pad(connectionCard, 14, 12);
-        surface(connectionCard, PAPER, 16, BORDER, false);
+        DashboardSurface.card(connectionCard,16,false);
         mediaRow(connectionCard, "activity", "Связь с устройствами", INK, TINT);
         connectionTitle = label(this, "Нет подключённого узла", 16, INK, true);
         connectionTitle.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -171,14 +171,14 @@ public final class MainActivity extends ThemedActivity {
 
         diagnosticToggle = label(this, "Диагностика  ▾", 15, ACCENT, true);
         pad(diagnosticToggle, 14, 14);
-        surface(diagnosticToggle, PAPER, 14, BORDER, true);
+        DashboardSurface.card(diagnosticToggle,14,true);
         diagnosticToggle.setMinHeight(dp(this,48));
         diagnosticToggle.setOnClickListener(view -> expandDiagnostics(diagnostics.getVisibility() != View.VISIBLE));
         add(menuContent, diagnosticToggle, 12);
         diagnostics = new LinearLayout(this);
         diagnostics.setOrientation(LinearLayout.VERTICAL);
         pad(diagnostics, 14, 12);
-        surface(diagnostics, PAPER, 14, BORDER, false);
+        DashboardSurface.card(diagnostics,14,false);
         add(menuContent, diagnostics, 8);
         diagnostics.setVisibility(View.GONE);
 
@@ -294,8 +294,7 @@ public final class MainActivity extends ThemedActivity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         pad(bar, metrics.navPad, 6);
         bar.setClipChildren(false);bar.setClipToPadding(false);
-        surface(bar,PAPER,20,BORDER,false);
-        bar.setElevation(dp(this,3));
+        DashboardSurface.card(bar,20,false);
         for(int i=0;i<MainTabModel.COUNT;i++){
             final int tab=i;
             navTabs[i]=mapShortcut(MainTabModel.icon(i),MainTabModel.name(i),()->{
@@ -316,8 +315,7 @@ public final class MainActivity extends ThemedActivity {
         masthead.setOrientation(metrics.stackedHeader?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
         masthead.setGravity(Gravity.CENTER);
         pad(masthead, metrics.headerPad, 4);
-        surface(masthead,PAPER,20,BORDER,false);
-        masthead.setElevation(dp(this,3));
+        DashboardSurface.card(masthead,20,false);
         int officialLogo=getResources().getIdentifier("kareta_logo_full","drawable",getPackageName());
         android.widget.ImageView logo=new android.widget.ImageView(this);
         logo.setImageResource(officialLogo!=0?officialLogo:getResources().getIdentifier("kareta_placeholder","drawable",getPackageName()));
@@ -456,7 +454,7 @@ public final class MainActivity extends ThemedActivity {
     private View headerIcon(String icon,String caption,Runnable action) {
         LinearLayout cell = new LinearLayout(this);
         cell.setGravity(Gravity.CENTER);
-        surface(cell,PAPER,20,0,true);
+        DashboardSurface.card(cell,20,true);
         cell.addView(new HomeStyle.Icon(this,icon,GRAPHITE),new LinearLayout.LayoutParams(dp(this,26),dp(this,26)));
         cell.setContentDescription(caption);
         cell.setFocusable(true);
@@ -497,7 +495,7 @@ public final class MainActivity extends ThemedActivity {
     }
 
     private void addCatalogSetupGuide(LinearLayout column){
-        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);pad(box,12,9);surface(box,PAPER,16,BORDER,false);
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);pad(box,12,9);DashboardSurface.card(box,16,false);
         add(box,label(this,"Справочники на телефоне",15,INK,true),0);
         catalogGuideCaption=label(this,"Проверяю локальное состояние…",12,MUTED,false);catalogGuideCaption.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);add(box,catalogGuideCaption,4);
         catalogGuideButton=label(this,"Проверка…",14,ACCENT,true);catalogGuideButton.setMinHeight(dp(this,48));pad(catalogGuideButton,10,8);surface(catalogGuideButton,TINT,12,0,true);catalogGuideButton.setFocusable(true);catalogGuideButton.setOnClickListener(v->openCatalogSetup());add(box,catalogGuideButton,4);
@@ -581,7 +579,7 @@ public final class MainActivity extends ThemedActivity {
         labReceipt.setOrientation(LinearLayout.VERTICAL);
         pad(labReceipt, 12, 9);
         labReceipt.setMinimumHeight(dp(this, 48));
-        surface(labReceipt, PAPER, 14, BORDER, true);
+        DashboardSurface.card(labReceipt,14,true);
         mediaRow(labReceipt, "route", "Учебная заявка · Linux", INK, TINT);
         labReceiptStatus = label(this, "", 13, MUTED, false);
         add(labReceipt, labReceiptStatus, 4);
@@ -1337,9 +1335,9 @@ public final class MainActivity extends ThemedActivity {
         button.setGravity(Gravity.CENTER_VERTICAL);
         pad(button, 12, 10);
         button.setMinimumHeight(dp(this,64));
-        surface(button, PAPER, 16, BORDER, true);
+        DashboardSurface.card(button,16,true);
         HomeStyle.Icon graphic = new HomeStyle.Icon(this, index < 0 ? "globe" : SITE_ICONS[index], ACCENT);
-        surface(graphic, TINT, 12, 0, false);
+        DashboardSurface.badge(graphic,12,false);
         button.addView(graphic, new LinearLayout.LayoutParams(dp(this,40),dp(this,40)));
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);

@@ -53,8 +53,8 @@ java -cp "$work/tests:$json" org.microcore.genesis.lab.UnifiedCatalogSearchTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.UnifiedSourceQueryTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.CatalogDirectoryTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.DtcReferenceQueryTest
-javac --release 8 -encoding UTF-8 -cp "$json" -d "$work/tests" android/app/WhatsAppActivationState{,Test}.java android/app/WhatsAppActivationContract{,Test}.java android/app/WhatsAppActivationHttp{,Test}.java
-for check in WhatsAppActivationStateTest WhatsAppActivationContractTest WhatsAppActivationHttpTest; do
+javac --release 8 -encoding UTF-8 -cp "$json" -d "$work/tests" android/app/WhatsAppActivationState{,Test}.java android/app/WhatsAppActivationContract{,Test}.java android/app/WhatsAppActivationHttp{,Test}.java android/app/KaretaApiOrigin{,Test}.java
+for check in WhatsAppActivationStateTest WhatsAppActivationContractTest WhatsAppActivationHttpTest KaretaApiOriginTest; do
     java -cp "$work/tests:$json" "org.microcore.genesis.lab.$check"
 done
 java -cp "$work/tests:$json" org.microcore.genesis.lab.RawVehicleQueryTest

@@ -71,6 +71,7 @@ final class CatalogPane {
         frame=new android.widget.FrameLayout(host);
         body=new LinearLayout(host);
         body.setOrientation(LinearLayout.VERTICAL);
+        body.setClipChildren(false);body.setClipToPadding(false);
         body.setBackgroundColor(ThemeStore.background(body.getContext(),BACK));
         body.setFocusableInTouchMode(true);
         pad(body, 16, 12);
@@ -83,7 +84,7 @@ final class CatalogPane {
         LinearLayout search = new LinearLayout(host);
         search.setGravity(Gravity.CENTER_VERTICAL);
         pad(search, 12, 0);
-        surface(search, PAPER, 24, BORDER, false);
+        DashboardSurface.card(search,24,false);
         search.addView(new HomeStyle.Icon(host, "search", MUTED), new LinearLayout.LayoutParams(dp(host,24),dp(host,24)));
         filter = new EditText(host);
         filter.setHint("Услуга, мастер, город");
@@ -147,6 +148,7 @@ final class CatalogPane {
         scroll = new ScrollView(host);
         cards = new LinearLayout(host);
         cards.setOrientation(LinearLayout.VERTICAL);
+        cards.setClipChildren(false);cards.setClipToPadding(false);pad(cards,4,4);
         scroll.addView(cards);
         body.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         filter.addTextChangedListener(new TextWatcher() {
@@ -197,7 +199,7 @@ final class CatalogPane {
         view.setGravity(android.view.Gravity.CENTER_VERTICAL);
         view.setFocusable(true);
         view.setOnClickListener(v -> callback.run());
-        surface(view, PAPER, 24, 0, true);
+        DashboardSurface.card(view,24,true);
         return view;
     }
 
@@ -250,12 +252,12 @@ final class CatalogPane {
             LinearLayout row = new LinearLayout(host);
             row.setGravity(Gravity.CENTER_VERTICAL);
             pad(row, 10, 10);
-            surface(row, PAPER, 20, 0, true);
+            DashboardSurface.card(row,20,true);
             row.setFocusable(true);
             String kind = catalogKind(item.section);
             row.setContentDescription("Открыть карточку: " + item.title + ", " + kind);
             row.setOnClickListener(view -> openDetail(item));
-            LinearLayout badge=new LinearLayout(host);badge.setGravity(Gravity.CENTER);surface(badge,TINT,14,0,false);
+            LinearLayout badge=new LinearLayout(host);badge.setGravity(Gravity.CENTER);DashboardSurface.badge(badge,14,false);
             badge.addView(new HomeStyle.Icon(host,catalogIcon(item.section),BRAND),new LinearLayout.LayoutParams(dp(host,26),dp(host,26)));
             row.addView(badge,new LinearLayout.LayoutParams(dp(host,44),dp(host,44)));
             LinearLayout copy = new LinearLayout(host);
@@ -294,7 +296,7 @@ final class CatalogPane {
         long timestamp=cached.fetched;
         LinearLayout panel=new LinearLayout(host);panel.setOrientation(LinearLayout.VERTICAL);pad(panel,16,8);
         add(panel,sectionHeader(host,catalogKind(card.section),"Карточка каталога",this::back),0);
-        LinearLayout content=new LinearLayout(host);content.setOrientation(LinearLayout.VERTICAL);pad(content,12,12);surface(content,PAPER,20,BORDER,false);
+        LinearLayout content=new LinearLayout(host);content.setOrientation(LinearLayout.VERTICAL);pad(content,12,12);DashboardSurface.card(content,20,false);
         add(content,label(host,card.title,21,INK,true),0);
         add(content,label(host,card.detail.isEmpty()?"Подробности не сохранены.":card.detail,14,INK,false),8);
         add(panel,content,8);
@@ -316,6 +318,6 @@ final class CatalogPane {
     private void styleTab(TextView tab, boolean active) {
         tab.setSelected(active);
         tab.setTextColor(active ? android.graphics.Color.WHITE : ThemeStore.foreground(tab.getContext(),GRAPHITE));
-        surface(tab, active ? GRAPHITE : PAPER, 24, 0, true);
+        if(active){surface(tab,GRAPHITE,24,0,true);tab.setElevation(dp(tab.getContext(),2));}else DashboardSurface.card(tab,24,true);
     }
 }
