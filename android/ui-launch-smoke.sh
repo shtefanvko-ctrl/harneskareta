@@ -490,6 +490,24 @@ geo_capture(){
  grep -Fq 'Карты офлайн' "$smoke/ui.xml"
  grep -Fq 'Отдельные пакеты регионов пока не поддерживаются' "$smoke/ui.xml"
  "$adb" exec-out screencap -p > "$visual_dir/map-download-$tag.png"
+ "$adb" exec-out screencap > "$smoke/map-background-$tag.raw"
+ python3 - "$smoke/map-background-$tag.raw" "$tag" <<'PYGEOBG'
+import struct,sys
+raw=open(sys.argv[1],'rb').read();w,h,fmt=struct.unpack_from('<III',raw)
+assert ((w,h)==((480,800) if sys.argv[2]=='480' else (320,640))) and fmt in (1,2),(w,h,fmt)
+off=len(raw)-w*h*4
+assert off in (12,16),off
+def px(x,y):
+ i=off+(y*w+x)*4
+ return raw[i:i+3]
+# The side gutter of the card region and the empty lower viewport must
+# use identical theme surface pixels, not the system default window color.
+top=px(2,100);bottom=px(2,h-80)
+assert top==bottom,(sys.argv[2],list(top),list(bottom))
+print('Full-height GEO background continuity',sys.argv[2],'PASS')
+PYGEOBG
+ modal_nav_contrast "geo-$tag"
+
  for attempt in $(seq 1 5);do
   if python3 - "$smoke/ui.xml" <<'PYGEO'
 import sys,xml.etree.ElementTree as E

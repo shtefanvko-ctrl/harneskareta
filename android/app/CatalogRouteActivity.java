@@ -71,7 +71,7 @@ public final class CatalogRouteActivity extends ThemedActivity {
   payload=button(box,"Разрешить загрузку полного снимка",v->consent(CatalogPayloadScope.FULL));
   progress=label(this,"",14,INK,true);add(box,progress,6);
   close=button(box,"Остановить и закрыть сеанс",v->requestClose());
-  ScrollView scroll=new ScrollView(this);scroll.addView(box);setContentView(scroll);controls();
+  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(ThemeStore.background(scroll.getContext(),BACK));scroll.addView(box);setContentView(scroll);controls();
  }
  private Button button(LinearLayout box,String text,View.OnClickListener l){Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextSize(14);b.setMinHeight(dp(this,48));b.setTextColor(new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{ThemeStore.foreground(this,MUTED),ThemeStore.foreground(this,ACCENT)}));DashboardSurface.card(b,16,true);pad(b,12,8);b.setOnClickListener(l);add(box,b,6);return b;}
  private boolean running(){return flow.phase()==CatalogTransferUiPolicy.Phase.METADATA||flow.phase()==CatalogTransferUiPolicy.Phase.PAYLOAD;}
