@@ -23,7 +23,7 @@ final class MenuSurface {
         int fg=selected?p.accentText:p.icon;
         icon.setMenuColor(fg);label.setTextColor(fg);
         tile.setSelected(selected);
-        tile.setElevation(HomeStyle.dp(c,selected?3:0));
+        tile.setElevation(HomeStyle.dp(c,selected?4:0));
         // Fine white rim and cool-warm ceramic lighting, without a raster dependency.
         Drawable base=selected?(brand?new CeramicDrawable(c,16,TOP,BOTTOM,EDGE,0xffFFFFFF):new CeramicDrawable(c,16,p.paper,p.tint,p.border,p.highlight))
             :HomeStyle.shape(c,HomePalette.PAPER,16,0);

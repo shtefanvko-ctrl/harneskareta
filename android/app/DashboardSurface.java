@@ -15,6 +15,6 @@ final class DashboardSurface {
             :new CeramicDrawable(c,radius,t.top,t.bottom,t.edge,t.glint);
         if(pressable)surface=new RippleDrawable(ColorStateList.valueOf((p.accentText&0x00ffffff)|0x18000000),surface,HomeStyle.shape(c,HomeStyle.PAPER,radius,0));
         view.setBackground(surface);
-        view.setElevation(HomeStyle.dp(c,badge?1:2));
+        view.setElevation(HomeStyle.dp(c,badge?2:5));
     }
 }

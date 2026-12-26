@@ -854,7 +854,53 @@ nav_contrast 'brand-home'
 nav_action tap 'Мой аккаунт'
 ui_dump
 nav_action assert 'Мой аккаунт'
+# Collect accessible real account controls across the native scroll viewport.
+# No server request, profile data or system permission is triggered.
+account_check(){
+ local tag="$1" found="$smoke/account-routes-$1.txt"
+ : > "$found"
+ for attempt in $(seq 1 7);do
+  ui_dump
+  python3 - "$smoke/ui.xml" "$tag" "$found" <<'PYACCOUNT'
+import sys,re,xml.etree.ElementTree as E
+names=['Активировать аккаунт','Мои заявки','Контакты','Город','Доступы приложения','Настройки приложения','Мои площадки']
+nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node') if n.attrib.get('clickable')=='true']
+for name in names:
+ hits=[n for n in nodes if n.get('content-desc')==name]
+ assert len(hits)<=1,(name,hits)
+ if hits:
+  x,y,r,b=map(int,re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',hits[0]['bounds']).groups())
+  if r>x and b>y:
+   assert hits[0].get('enabled')=='true',(name,hits)
+   with open(sys.argv[3],'a') as out:out.write(name+'\n')
+if sys.argv[2]=='large-font':
+ # If two neighbouring quick cards are both visible they occupy separate rows,
+ # never narrow side-by-side columns at 320dp/1.30.
+ for left,right in ((names[0],names[1]),(names[2],names[3])):
+  a=[n for n in nodes if n.get('content-desc')==left]
+  b=[n for n in nodes if n.get('content-desc')==right]
+  if a and b:
+   coords=lambda n:tuple(map(int,re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n['bounds']).groups()))
+   ax,ay,ar,ab=coords(a[0]);bx,by,br,bb=coords(b[0])
+   assert abs(ax-bx)<=2 and by>=ab-2,(left,right,coords(a[0]),coords(b[0]))
+PYACCOUNT
+  if [[ "$(sort -u "$found" | wc -l)" -eq 7 ]];then break;fi
+  ui_swipe up || break
+ done
+ [[ "$(sort -u "$found" | wc -l)" -eq 7 ]]
+ "$adb" exec-out screencap -p > "$visual_dir/account-settings-$tag.png"
+ for attempt in $(seq 1 7);do
+  ui_dump
+  if grep -Fq 'Локальный профиль KARETA' "$smoke/ui.xml";then break;fi
+  ui_swipe down || break
+ done
+ ui_dump
+ grep -Fq 'Локальный профиль KARETA' "$smoke/ui.xml"
+ echo "Actual account $tag: seven distinct enabled routes and adaptive layout PASS."
+}
 nav_contrast 'brand'
+"$adb" exec-out screencap -p > "$visual_dir/account-material-brand.png"
+account_check brand
 theme_dialog
 theme_assert 'Фирменная Карета'
 theme_select 'Тёмный графит'
@@ -1287,7 +1333,8 @@ geo_capture large-font
 nav_action tap 'Мой аккаунт'
 ui_dump
 nav_action assert 'Мой аккаунт'
-"$adb" exec-out screencap -p > "$visual_dir/account-large-font.png"
+ "$adb" exec-out screencap -p > "$visual_dir/account-large-font.png"
+account_check large-font
 chat_capture large-font
 activation_viewport large-font
 # Visual regression: actual Android TextView Layout must not split a whole word
