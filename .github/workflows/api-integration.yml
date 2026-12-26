@@ -41,6 +41,8 @@ jobs:
         run: bash linux/api-server/tests/provision-ci.sh
       - name: Exercise actual MariaDB Hermes encrypted inbox and concurrent dedup
         run: bash linux/api-server/tests/hermes-inbox-ci.sh
+      - name: Exercise actual MariaDB OTP atomic issuance and verification budgets
+        run: bash linux/api-server/tests/whatsapp-otp-ci.sh
       - name: Keep isolated request and response receipts
         uses: actions/upload-artifact@v4
         with:
@@ -71,3 +73,5 @@ jobs:
         run: KARETA_CI_DB_VARIANT=mysql bash linux/api-server/tests/provision-ci.sh
       - name: Exercise actual MySQL Hermes encrypted inbox and concurrent dedup
         run: KARETA_CI_DB_VARIANT=mysql bash linux/api-server/tests/hermes-inbox-ci.sh
+      - name: Exercise actual MySQL OTP atomic issuance and verification budgets
+        run: KARETA_CI_DB_VARIANT=mysql bash linux/api-server/tests/whatsapp-otp-ci.sh
