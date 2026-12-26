@@ -40,28 +40,46 @@ public final class ObdActivity extends ThemedActivity {
   if(car==null){finish();return;}carName=car.title;
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(ThemeStore.background(scroll.getContext(),BACK));
   LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);pad(content,16,12);scroll.addView(content);
-  add(content,sectionHeader(this,"Диагностика ELM327","Мой гараж",this::finish),0);
+  content.setClipChildren(false);content.setClipToPadding(false);
+  LinearLayout heading=sectionHeader(this,"Диагностика ELM327","Мой гараж",this::finish);DashboardSurface.card(heading,20,false);add(content,heading,0);
   add(content,label(this,carName,22,INK,true),12);
   add(content,label(this,"Стационарная проверка. Автоматический протокол OBD-II, только чтение; без очистки ошибок. Первый пилот для сопряжённых Classic Bluetooth SPP.",14,MUTED,false),8);
-  selected=label(this,"Адаптер не выбран",14,INK,true);add(content,selected,10);
-  select=new Button(this);select.setText("Автоподключение ELM327");select.setOnClickListener(v->choose(true));add(content,select,6);
-  manual=new Button(this);manual.setText("Выбрать другой адаптер");manual.setOnClickListener(v->choose(false));add(content,manual,3);
-  start=new Button(this);start.setText("Начать проверку");start.setEnabled(false);start.setOnClickListener(v->scan());add(content,start,6);
-  liveButton=new Button(this);liveButton.setText("Живые графики · до 2 минут");liveButton.setEnabled(false);liveButton.setOnClickListener(v->startLive());add(content,liveButton,3);
+  selected=label(this,"Адаптер не выбран",14,INK,true);DashboardSurface.card(selected,16,false);pad(selected,12,10);add(content,selected,10);
+  select=diagnosticButton("Автоподключение ELM327","chip",true);select.setOnClickListener(v->choose(true));add(content,select,6);
+  manual=diagnosticButton("Выбрать другой адаптер","tools",false);manual.setOnClickListener(v->choose(false));add(content,manual,3);
+  start=diagnosticButton("Начать проверку","activity",true);start.setEnabled(false);start.setOnClickListener(v->scan());add(content,start,6);
+  liveButton=diagnosticButton("Живые графики · до 2 минут","activity",false);liveButton.setEnabled(false);liveButton.setOnClickListener(v->startLive());add(content,liveButton,3);
   liveChannels=new Spinner(this);liveChannels.setVisibility(View.GONE);add(content,liveChannels,4);
   liveGraph=new ObdTelemetryView(this);liveGraph.setVisibility(View.GONE);content.addView(liveGraph,new LinearLayout.LayoutParams(-1,dp(this,220)));
   liveChannels.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
    public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){if(pos>=0&&pos<liveChoices.size()&&currentLive!=null){shownChannel=liveChoices.get(pos);liveGraph.show(shownChannel,currentLive.telemetry.snapshot(shownChannel));}}
    public void onNothingSelected(android.widget.AdapterView<?> p){}
   });
-  stop=new Button(this);stop.setText("Отменить");stop.setEnabled(false);stop.setOnClickListener(v->cancelNow());add(content,stop,3);
-  status=label(this,"Нажмите «Автоподключение» или выберите сопряжённый адаптер",14,INK,true);add(content,status,12);
-  result=label(this,"",14,INK,false);result.setTextIsSelectable(true);pad(result,12,12);surface(result,PAPER,14,BORDER,false);add(content,result,6);
-  visual=new Button(this);visual.setText("Карта ошибок · условная");visual.setEnabled(false);visual.setOnClickListener(v->openDiagnosticMap());add(content,visual,4);
-  Button codes=new Button(this);codes.setText("Расшифровать коды OBD-II");codes.setOnClickListener(v->openReference());add(content,codes,3);
-  save=new Button(this);save.setText("Сохранить отчёт в историю автомобиля");save.setEnabled(false);save.setOnClickListener(v->store());add(content,save,6);
-  add(content,label(this,"История диагностик",17,INK,true),16);history=label(this,"",13,MUTED,false);add(content,history,6);
+  stop=diagnosticButton("Отменить","open",false);stop.setEnabled(false);stop.setOnClickListener(v->cancelNow());add(content,stop,3);
+  status=label(this,"Нажмите «Автоподключение» или выберите сопряжённый адаптер",14,INK,true);DashboardSurface.card(status,16,false);pad(status,12,10);add(content,status,12);
+  result=label(this,"",14,INK,false);result.setTextIsSelectable(true);pad(result,12,12);DashboardSurface.card(result,16,false);add(content,result,6);
+  visual=diagnosticButton("Карта ошибок · условная","pin",false);visual.setEnabled(false);visual.setOnClickListener(v->openDiagnosticMap());add(content,visual,4);
+  Button codes=diagnosticButton("Расшифровать коды OBD-II","search",false);codes.setOnClickListener(v->openReference());add(content,codes,3);
+  save=diagnosticButton("Сохранить отчёт в историю автомобиля","orders",true);save.setEnabled(false);save.setOnClickListener(v->store());add(content,save,6);
+  add(content,label(this,"История диагностик",17,INK,true),16);history=label(this,"",13,MUTED,false);DashboardSurface.card(history,16,false);pad(history,12,10);add(content,history,6);
   setContentView(scroll);showHistory();
+ }
+ /** Presentation only: disabled native buttons still gate the existing actions. */
+ private Button diagnosticButton(String text,String icon,boolean primary){
+  Button button=new Button(this);button.setAllCaps(false);button.setText(text);button.setTextSize(15);
+  button.setGravity(android.view.Gravity.CENTER_VERTICAL|android.view.Gravity.START);
+  button.setMinHeight(dp(this,48));button.setSingleLine(false);button.setMaxLines(Integer.MAX_VALUE);
+  int active=ThemeStore.foreground(this,primary?ACCENT:INK),inactive=ThemeStore.foreground(this,MUTED);
+  android.content.res.ColorStateList colors=new android.content.res.ColorStateList(
+    new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{inactive,active});
+  button.setTextColor(colors);
+  // The shared card face guarantees contrast for both ink/accent and disabled muted text.
+  DashboardSurface.card(button,16,true);
+  int resource=getResources().getIdentifier("ms_"+icon,"drawable",getPackageName());
+  if(resource!=0){android.graphics.drawable.Drawable mark=getDrawable(resource).mutate();
+   mark.setTintList(colors);mark.setBounds(0,0,dp(this,22),dp(this,22));
+   button.setCompoundDrawablesRelative(mark,null,null,null);button.setCompoundDrawablePadding(dp(this,10));}
+  pad(button,12,9);return button;
  }
  private WorldRegistry.Item validCar(){
   if(carId==null||carId.length()>128)return null;
