@@ -51,6 +51,8 @@ jobs:
         run: |
           set -euo pipefail
           for test in WhatsAppIngressContractTest OtpBoundedBodyTest OtpPeerScopeTest OtpConsentBindingTest; do php "linux/api-server/tests/$test.php"; done
+      - name: Exercise actual MariaDB registered-device proof and reservation budget
+        run: bash linux/api-server/tests/otp-device-proof-ci.sh
       - name: Keep isolated request and response receipts
         uses: actions/upload-artifact@v4
         with:
@@ -91,3 +93,5 @@ jobs:
         run: |
           set -euo pipefail
           for test in WhatsAppIngressContractTest OtpBoundedBodyTest OtpPeerScopeTest OtpConsentBindingTest; do php "linux/api-server/tests/$test.php"; done
+      - name: Exercise actual MySQL registered-device proof and reservation budget
+        run: KARETA_CI_DB_VARIANT=mysql bash linux/api-server/tests/otp-device-proof-ci.sh
