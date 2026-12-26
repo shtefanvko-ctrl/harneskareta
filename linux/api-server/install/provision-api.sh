@@ -12,8 +12,14 @@ if [[ -e "$state" ]];then [[ -d "$state" && $(stat -c '%u:%a' "$state") == 0:700
 exec 9>"$state/install.lock";flock -n 9 || { echo 'KARETA API: installer busy' >&2;exit 1;}
 # Database is accessed by local privileged Unix socket only, not a remote or hard-coded password.
 client=$(command -v mysql || command -v mariadb) || { echo "KARETA API: existing SQL client unavailable" >&2; exit 1; }
-mysql(){ "$client" --no-defaults --protocol=socket --socket=/run/mysqld/mysqld.sock --user=root --batch --skip-column-names "$@"; }
-mysql -e 'SELECT 1' >/dev/null
+admin_options=(--no-defaults)
+admin_file="$conf/mysql-admin.cnf"
+if [[ -e "$admin_file" || -L "$admin_file" ]];then
+ [[ -f "$admin_file" && ! -L "$admin_file" && $(stat -c '%u:%a' "$admin_file") == 0:600 ]] || { echo "KARETA API: administrator option file must be root-owned mode 0600" >&2;exit 1; }
+ admin_options=(--defaults-file="$admin_file")
+fi
+mysql(){ "$client" "${admin_options[@]}" --protocol=socket --socket=/run/mysqld/mysqld.sock --user=root --batch --skip-column-names "$@"; }
+mysql -e 'SELECT 1' >/dev/null 2>&1 || { echo 'KARETA API: existing database administrator authentication unavailable; no passwords changed.' >&2;exit 1; }
 check_exists(){ mysql -e "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='kareta_microcore_api'; SELECT COUNT(*) FROM mysql.user WHERE User='kareta_api_reader' AND Host='localhost';"; }
 fail(){ printf '%s\n' "KARETA API: $*" >&2;exit 1; }
 secret_file="$state/owner.secret"
