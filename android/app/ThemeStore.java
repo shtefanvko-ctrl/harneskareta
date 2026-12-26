@@ -15,6 +15,10 @@ final class ThemeStore {
         catch(ClassCastException invalid){return ThemePalette.Theme.BRAND;}
     }
     static ThemePalette palette(Context context){return ThemePalette.select(current(context));}
+    // Android 15 dims the host's light three-button protection surface too.
+    // Keep a floating graphite dialog's system glyphs readable without changing
+    // the real modal/host palette. Light palettes retain the original depth.
+    static float dialogDim(Context context){return palette(context).dark?.16f:.36f;}
     static int background(Context context,int token){return ThemeRoles.background(current(context),token);}
     static int foreground(Context context,int token){return ThemeRoles.foreground(current(context),token);}
     enum Change { UNCHANGED, SAVED, FAILED }

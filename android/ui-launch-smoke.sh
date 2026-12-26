@@ -284,6 +284,34 @@ PYNAVPIXEL
 nav_contrast pre-city
 # App-owned modal: exact header interaction, repeated open/back/close, no location
 # permission request or city mutation merely from viewing the choices.
+# Strict app-owned floating-dialog contrast, including the expanded 480x800
+# fixture. Three-button icon x coordinates are fixed by this emulator density;
+# actual modal pixels are sampled at the same verified glyph centers.
+modal_nav_contrast(){
+  "$adb" exec-out screencap > "$smoke/modal-nav.raw"
+  python3 - "$smoke/modal-nav.raw" "$1" <<'PYMODALPIXEL'
+import struct,sys
+raw=open(sys.argv[1],"rb").read()
+w,h,fmt=struct.unpack_from("<III",raw)
+assert (w,h) in ((320,640),(480,800)) and fmt in (1,2),(w,h,fmt)
+offset=len(raw)-w*h*4
+assert offset in (12,16),offset
+def pixel(x,y):
+ i=offset+(y*w+x)*4
+ return raw[i:i+3]
+def lum(rgb):
+ a=[v/255 for v in rgb]
+ a=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in a]
+ return sum(x*y for x,y in zip(a,(.2126,.7152,.0722)))
+def contrast(a,b):
+ x,y=sorted((lum(a),lum(b)))
+ return (y+.05)/(x+.05)
+bg=pixel(160,h-40)
+ratios=[contrast(bg,pixel(x,h-24)) for x in (70,160,250)]
+assert min(ratios)>=3,(sys.argv[2],list(bg),[round(r,2) for r in ratios])
+print("Actual floating modal system navigation contrast",sys.argv[2],[round(r,2) for r in ratios],"PASS")
+PYMODALPIXEL
+}
 city_modal_open(){
   local coords
   coords="$(python3 - "$smoke/ui.xml" <<'PYCITY'
@@ -313,6 +341,7 @@ PYMODAL
 }
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-brand.png"
+modal_nav_contrast city-brand
 tap_label 'Закрыть'
 ui_dump
 grep -Fq 'package="org.microcore.genesis.kareta"' "$smoke/ui.xml"
@@ -351,6 +380,67 @@ sleep 1
 ui_dump
 echo 'Official 90-city offline list, search, actual local selection and restoration PASS.'
 nav_contrast after-city
+
+# Insert after city test and before bottom navigation test in current smoke.
+# Native notification permission stays untouched; no push or requests sent.
+notices_open(){
+  ui_dump
+  tap_label 'Уведомления'
+  ui_dump
+  python3 - "$smoke/ui.xml" <<'PYNOTICE'
+import sys,re,xml.etree.ElementTree as E
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+assert any(n.get('text')=='Уведомления сервера пока не подключены.' for n in a),a
+for title in ('Мои заявки','Настройки уведомлений','Закрыть'):
+ hits=[n for n in a if n.get('clickable')=='true' and (n.get('text')==title or n.get('content-desc','').startswith(title+'.'))]
+ assert len(hits)==1,(title,hits)
+ x,y,r,b=map(int,re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',hits[0]['bounds']).groups())
+ assert r>x and b>y,(title,hits)
+assert not any(n.get('text')=='Разрешить' for n in a)
+PYNOTICE
+}
+notices_open
+"$adb" exec-out screencap -p > "$visual_dir/notices-brand.png"
+modal_nav_contrast notices-brand
+tap_label 'Закрыть'
+ui_dump
+grep -Fq 'package="org.microcore.genesis.kareta"' "$smoke/ui.xml"
+notices_open
+"$adb" shell input keyevent 4
+sleep 1
+ui_dump
+notices_open
+tap_label 'Мои заявки'
+ui_dump
+grep -Fq 'Пока нет черновика' "$smoke/ui.xml"
+"$adb" shell input keyevent 4
+sleep 1
+ui_dump
+echo 'Notifications actual modal close/back/reopen and local order entry PASS; no push sent.'
+# At every palette/size, capture the actual modal and confirm its visible title,
+# then reach its close action within bounded scrolling rather than assume fit.
+notices_capture(){
+  local tag="$1" attempt
+  ui_dump
+  tap_label 'Уведомления'
+  ui_dump
+  grep -Fq 'Уведомления сервера пока не подключены.' "$smoke/ui.xml"
+  "$adb" exec-out screencap -p > "$visual_dir/notices-$tag.png"
+  modal_nav_contrast "notices-$tag"
+  for attempt in $(seq 1 5);do
+    if tap_label 'Закрыть';then
+      ui_dump
+      if ! grep -Fq 'Уведомления сервера пока не подключены.' "$smoke/ui.xml";then
+        echo "Notification modal palette/viewport $tag PASS."
+        return 0
+      fi
+    fi
+    ui_swipe up
+    ui_dump
+  done
+  echo "Notification close inaccessible: $tag" >&2;cat "$smoke/ui.xml";return 1
+}
+
 
 # Distinguish the bottom bar from identical captions in body cards.
 nav_action(){
@@ -538,9 +628,11 @@ nav_action assert 'Мой аккаунт'
 nav_contrast 'graphite'
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-graphite.png"
+modal_nav_contrast city-graphite
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
+notices_capture graphite
 for pair in 'Главная|home' 'Мастера|masters' 'Услуги|services' 'Сообщество|community';do
  label=${pair%|*};file=${pair#*|}
  nav_action tap "$label"
@@ -566,9 +658,11 @@ nav_action assert 'Мой аккаунт'
 nav_contrast 'ceramic'
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-ceramic.png"
+modal_nav_contrast city-ceramic
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
+notices_capture ceramic
 theme_dialog
 theme_assert 'Светлая керамика'
 theme_select 'Гармония · малахит'
@@ -577,9 +671,11 @@ nav_action assert 'Мой аккаунт'
 nav_contrast 'malachite'
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-malachite.png"
+modal_nav_contrast city-malachite
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
+notices_capture malachite
 theme_dialog
 theme_assert 'Гармония · малахит'
 theme_select 'Гармония · фиалка'
@@ -588,9 +684,11 @@ nav_action assert 'Мой аккаунт'
 nav_contrast 'violet'
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-violet.png"
+modal_nav_contrast city-violet
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
+notices_capture violet
 theme_dialog
 theme_assert 'Гармония · фиалка'
 theme_select 'Фирменная Карета'
@@ -667,6 +765,24 @@ grep -E 'topResumedActivity|mResumedActivity' "$smoke/returned.txt" | grep -F 'o
 "$adb" logcat -d -s AndroidRuntime:E > "$smoke/runtime.txt"
 if grep -q 'Process: org.microcore.genesis.kareta' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
 echo 'Account activation offline UI PASS; no OTP sent, no real server verification.'
+# Protected activation must remain usable at alternate viewport sizes. No screenshots
+# of FLAG_SECURE or real network/OTP actions; only synthetic visible controls.
+activation_viewport(){
+  local tag="$1"
+  tap_scrolled 'Активировать аккаунт'
+  sleep 2
+  ui_dump
+  "$adb" shell dumpsys activity activities > "$smoke/auth-viewport.txt"
+  grep -E 'topResumedActivity|mResumedActivity' "$smoke/auth-viewport.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.WhatsAppActivationActivity'
+  activation_assert_button 'Проверить доступность сервера' true down
+  activation_assert_button 'Получить код через WhatsApp' false up
+  activation_assert_button 'Подтвердить код' false up
+  "$adb" shell input keyevent 4
+  sleep 1
+  ui_dump
+  nav_action assert 'Мой аккаунт'
+  echo "Protected activation viewport $tag PASS; no code request."
+}
 
 # Compact client lab APK has no seed or catalog snapshot; absence must not
 # crash the normal service UI or be reported as zero records.
@@ -871,13 +987,16 @@ nav_action assert 'Главная'
 "$adb" exec-out screencap -p > "$visual_dir/home-480.png"
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-480.png"
+modal_nav_contrast city-480
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
+notices_capture 480
 nav_action tap 'Мой аккаунт'
 ui_dump
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-480.png"
+activation_viewport 480
 nav_action tap 'Сообщество'
 ui_dump
 nav_action assert 'Сообщество'
@@ -893,13 +1012,16 @@ nav_action assert 'Главная'
 "$adb" exec-out screencap -p > "$visual_dir/home-large-font.png"
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-large-font.png"
+modal_nav_contrast city-large-font
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
+notices_capture large-font
 nav_action tap 'Мой аккаунт'
 ui_dump
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-large-font.png"
+activation_viewport large-font
 # Visual regression: actual Android TextView Layout must not split a whole word
 # or ellipsize a caption. Accessibility names and touch targets are checked above.
 "$adb" logcat -d -s KaretaNavLayout:D > "$smoke/nav-caption-layout.txt"
