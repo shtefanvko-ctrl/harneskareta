@@ -1,7 +1,7 @@
 package org.microcore.genesis.lab;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.SharedPreferences;
 import android.view.View;
 import android.widget.*;
@@ -23,6 +23,7 @@ final class WorldPane {
     private ScrollView scroll;
     private boolean invalid;
     private KaretaModal vehicleChoice;
+    private KaretaFormDialog formDialog;
     WorldPane(Activity a,String category,String object,Runnable exit,java.util.function.Consumer<WorldRegistry.Item> reference){
         this.host=a;this.category=WorldRegistry.validCategory(category)?category:"garage";this.selected=object;this.exit=exit;this.reference=reference;
         prefs=a.getSharedPreferences("private_world_v1",Activity.MODE_PRIVATE);
@@ -40,7 +41,7 @@ final class WorldPane {
         render();return scroll;
     }
     View view(){return scroll;}
-    void dismissVehicleChoice(){if(vehicleChoice!=null)vehicleChoice.dismiss();}
+    void dismissVehicleChoice(){if(vehicleChoice!=null)vehicleChoice.dismiss();if(formDialog!=null)formDialog.dismiss();}
     boolean back(){if(selected==null)return false;selected=null;render();return true;}
     private TextView action(String caption,Runnable run){
         TextView t=label(host,caption,15,ACCENT,true);pad(t,14,12);t.setMinHeight(dp(host,48));DashboardSurface.badge(t,16,true);
@@ -142,18 +143,24 @@ final class WorldPane {
             new KaretaModal.Action(done?"orders":"activity",done?"Отметить":"Убрать",
                 done?"Добавить личную запись, без подтверждения мастера":"Убрать только напоминание",()->saveReminderChange(item,done)));
     }
+    private KaretaFormDialog beginForm(String icon,String title,LinearLayout form){
+        if(host.isFinishing()||host.isDestroyed()||(formDialog!=null&&formDialog.isShowing()))return null;
+        KaretaFormDialog opened=new KaretaFormDialog(host,icon,title,form);formDialog=opened;
+        opened.setOnDismissListener(d->{if(formDialog==opened)formDialog=null;});return opened;
+    }
     private void editMileage(String id){
         WorldRegistry.Item item=registry.get(id);if(item==null)return;
         LinearLayout form=new LinearLayout(host);form.setOrientation(LinearLayout.VERTICAL);pad(form,20,6);
         EditText value=new EditText(host);value.setHint("Пробег, км");value.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);value.setFilters(new InputFilter[]{new InputFilter.LengthFilter(8)});form.addView(value);
         WorldRegistry.Mileage previous=item.latestMileage();if(previous!=null)add(form,label(host,"Последнее показание: "+previous.km+" км",13,MUTED,false),6);
-        AlertDialog dialog=new AlertDialog.Builder(host).setTitle("Текущий пробег").setView(form).setPositiveButton("Сохранить",null).setNegativeButton("Отмена",null).create();
-        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{long km=Long.parseLong(value.getText().toString().trim());if(km<0||km>WorldRegistry.MAX_KM)throw new IllegalArgumentException();long expected=previous==null?0:previous.recordedAt;
-            if(previous!=null&&km<previous.km)new AlertDialog.Builder(host).setTitle("Пробег стал меньше") .setMessage("Это исправление или замена одометра? Прежнее показание сохранится.").setNegativeButton("Отмена",null).setPositiveButton("Подтвердить",(a,b)->saveMileage(id,km,expected,true,dialog,value)).show();
+        KaretaFormDialog dialog=beginForm("activity","Текущий пробег",form);if(dialog==null)return;
+        dialog.onSave(()->{try{long km=Long.parseLong(value.getText().toString().trim());if(km<0||km>WorldRegistry.MAX_KM)throw new IllegalArgumentException();long expected=previous==null?0:previous.recordedAt;
+            if(previous!=null&&km<previous.km)worldModal().show("activity","Пробег стал меньше","Это исправление или замена одометра? Прежнее показание сохранится.",
+                new KaretaModal.Action("orders","Подтвердить","Записать исправление",()->{if(dialog.isShowing())saveMileage(id,km,expected,true,dialog,value);}));
             else saveMileage(id,km,expected,false,dialog,value);
-        }catch(Exception error){value.setError("Введите целое число от 0 до "+WorldRegistry.MAX_KM);}}));dialog.show();
+        }catch(Exception error){value.setError("Введите целое число от 0 до "+WorldRegistry.MAX_KM);}});dialog.show();
     }
-    private void saveMileage(String id,long km,long expected,boolean correction,AlertDialog dialog,EditText value){
+    private void saveMileage(String id,long km,long expected,boolean correction,Dialog dialog,EditText value){
         try{WorldRegistry latest=WorldRegistry.decode(prefs.getString("registry",null));WorldRegistry.Item item=latest.get(id);if(item==null)throw new IllegalStateException();WorldRegistry.Mileage prior=item.latestMileage();if((prior==null?0:prior.recordedAt)!=expected)throw new IllegalStateException();WorldRegistry next=latest.recordMileage(id,km,System.currentTimeMillis(),correction);
             if(!prefs.edit().putString("registry",next.encode()).commit())throw new IllegalStateException();registry=next;dialog.dismiss();render();
         }catch(Exception error){value.setError("Не сохранено. Проверьте показание и обновите карточку.");}
@@ -181,8 +188,8 @@ final class WorldPane {
         EditText text=new EditText(host);text.setHint("Что необходимо сделать");text.setFilters(new InputFilter[]{new InputFilter.LengthFilter(160)});if(item.reminder!=null)text.setText(item.reminder.text);form.addView(text);
         java.time.LocalDate[] day={item.reminder==null?java.time.LocalDate.now().plusDays(1):java.time.LocalDate.parse(item.reminder.day)};
         TextView choose=action(day[0].toString()+" · выбрать дату",()->{});choose.setOnClickListener(v->new android.app.DatePickerDialog(host,(picker,y,m,d)->{day[0]=java.time.LocalDate.of(y,m+1,d);choose.setText(day[0].toString()+" · выбрать дату");},day[0].getYear(),day[0].getMonthValue()-1,day[0].getDayOfMonth()).show());form.addView(choose);
-        AlertDialog dialog=new AlertDialog.Builder(host).setTitle("Напоминание об обслуживании").setView(form).setPositiveButton("Сохранить",null).setNegativeButton("Отмена",null).create();
-        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{WorldRegistry next=registry.reminder(item.id,text.getText().toString(),day[0].toString());if(!prefs.edit().putString("registry",next.encode()).commit())throw new IllegalStateException("save");registry=next;dialog.dismiss();render();}catch(Exception e){text.setError("Не удалось сохранить. Проверьте название и дату.");}}));dialog.show();
+        KaretaFormDialog dialog=beginForm("orders","Напоминание об обслуживании",form);if(dialog==null)return;
+        dialog.onSave(()->{try{WorldRegistry next=registry.reminder(item.id,text.getText().toString(),day[0].toString());if(!prefs.edit().putString("registry",next.encode()).commit())throw new IllegalStateException("save");registry=next;dialog.dismiss();render();}catch(Exception e){text.setError("Не удалось сохранить. Проверьте название и дату.");}});dialog.show();
     }
     private void saveReminderChange(WorldRegistry.Item item,boolean done){
         try{WorldRegistry latest=WorldRegistry.decode(prefs.getString("registry",null));
@@ -194,25 +201,25 @@ final class WorldPane {
         LinearLayout form=new LinearLayout(host);form.setOrientation(LinearLayout.VERTICAL);pad(form,20,6);
         EditText name=new EditText(host);name.setHint(objectHint());name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(80)});name.setText(item.title);form.addView(name);
         EditText detail=new EditText(host);detail.setHint(detailHint());detail.setFilters(new InputFilter[]{new InputFilter.LengthFilter(240)});detail.setText(item.detail);form.addView(detail);
-        AlertDialog dialog=new AlertDialog.Builder(host).setTitle("Редактировать объект").setView(form).setPositiveButton("Сохранить",null).setNegativeButton("Отмена",null).create();
-        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+        KaretaFormDialog dialog=beginForm(icon(),"Редактировать объект",form);if(dialog==null)return;
+        dialog.onSave(()->{
             try{WorldRegistry next=registry.edit(item.id,name.getText().toString(),detail.getText().toString());
                 if(!prefs.edit().putString("registry",next.encode()).commit())throw new IllegalStateException("Не удалось сохранить");
                 registry=next;dialog.dismiss();render();
             }catch(Exception error){name.setError("Не удалось сохранить. Проверьте текст и свободное место.");}
-        }));dialog.show();
+        });dialog.show();
     }
     private void edit(boolean note){
         LinearLayout form=new LinearLayout(host);form.setOrientation(LinearLayout.VERTICAL);pad(form,20,6);
         EditText name=new EditText(host);name.setHint(note?"Что сделано, когда":objectHint());name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(note?240:80)});form.addView(name);
         EditText detail=new EditText(host);detail.setHint(detailHint());detail.setFilters(new InputFilter[]{new InputFilter.LengthFilter(240)});if(!note)form.addView(detail);
-        AlertDialog dialog=new AlertDialog.Builder(host).setTitle(note?"Запись обслуживания":"Добавить "+objectName()).setView(form).setPositiveButton("Сохранить",null).setNegativeButton("Отмена",null).create();
-        dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+        KaretaFormDialog dialog=beginForm(note?"orders":icon(),note?"Запись обслуживания":"Добавить "+objectName(),form);if(dialog==null)return;
+        dialog.onSave(()->{
             try{
                 WorldRegistry next=note?registry.note(selected,name.getText().toString(),System.currentTimeMillis()):registry.add(category,name.getText().toString(),detail.getText().toString());
                 if(!prefs.edit().putString("registry",next.encode()).commit())throw new IllegalStateException("Не удалось сохранить");
                 registry=next;dialog.dismiss();render();
             }catch(Exception error){name.setError("Не удалось сохранить. Проверьте текст и свободное место.");}
-        }));dialog.show();
+        });dialog.show();
     }
 }
