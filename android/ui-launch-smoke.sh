@@ -1191,6 +1191,23 @@ sleep 1
 ui_dump
 tap_scrolled '+ Добавить автомобиль'
 ui_dump
+grep -Fq 'Добавить автомобиль' "$smoke/ui.xml"
+"$adb" exec-out screencap -p > "$visual_dir/garage-add-form.png"
+modal_nav_contrast garage-add-form
+tap_scrolled 'Сохранить'
+ui_dump
+grep -Fq 'Добавить автомобиль' "$smoke/ui.xml"
+tap_scrolled 'Отмена'
+ui_dump
+empty_world=0
+for attempt in $(seq 1 5);do
+ if grep -Fq 'Здесь будут ваши личные объекты' "$smoke/ui.xml";then empty_world=1;break;fi
+ ui_swipe up || break
+ ui_dump
+done
+[[ "$empty_world" == 1 ]]
+tap_scrolled '+ Добавить автомобиль'
+ui_dump
 coords="$(python3 - "$smoke/ui.xml" <<'PY'
 import sys,re,xml.etree.ElementTree as E
 for n in E.parse(sys.argv[1]).getroot().iter('node'):
@@ -1206,7 +1223,11 @@ read -r x y <<< "$coords"
 "$adb" shell input tap "$x" "$y"
 "$adb" shell input text 'CI-Test-Car'
 ui_dump
-tap_label 'Сохранить'
+"$adb" exec-out screencap -p > "$visual_dir/garage-add-keyboard.png"
+"$adb" shell dumpsys input_method > "$smoke/garage-add-keyboard-ime.txt"
+if grep -Eq 'mInputShown=true|mIsInputViewShown=true|mShowRequested=true' "$smoke/garage-add-keyboard-ime.txt";then "$adb" shell input keyevent 4;fi
+ui_dump
+tap_scrolled 'Сохранить'
 ui_dump
 tap_scrolled 'Диагностика ELM327 · выбрать автомобиль'
 ui_dump
@@ -1254,7 +1275,11 @@ read -r x y <<< "$coords"
 
 "$adb" shell input text '123456'
 ui_dump
-tap_label 'Сохранить'
+"$adb" exec-out screencap -p > "$visual_dir/garage-mileage-keyboard.png"
+"$adb" shell dumpsys input_method > "$smoke/garage-mileage-keyboard-ime.txt"
+if grep -Eq 'mInputShown=true|mIsInputViewShown=true|mShowRequested=true' "$smoke/garage-mileage-keyboard-ime.txt";then "$adb" shell input keyevent 4;fi
+ui_dump
+tap_scrolled 'Сохранить'
 ui_dump
 grep -Fq 'Введено владельцем' "$smoke/ui.xml"
 tap_scrolled 'История пробега · 1'
@@ -1292,7 +1317,11 @@ read -r x y <<< "$coords"
 "$adb" shell input tap "$x" "$y"
 "$adb" shell input text 'CI-TO'
 ui_dump
-tap_label 'Сохранить'
+"$adb" exec-out screencap -p > "$visual_dir/garage-reminder-keyboard.png"
+"$adb" shell dumpsys input_method > "$smoke/garage-reminder-keyboard-ime.txt"
+if grep -Eq 'mInputShown=true|mIsInputViewShown=true|mShowRequested=true' "$smoke/garage-reminder-keyboard-ime.txt";then "$adb" shell input keyevent 4;fi
+ui_dump
+tap_scrolled 'Сохранить'
 ui_dump
 tap_scrolled 'Отметить выполненным'
 ui_dump
