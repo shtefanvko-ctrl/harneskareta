@@ -13,6 +13,7 @@ report_failure(){
   exit "$status"
 }
 trap report_failure ERR
+bash "$p/tests/postinst-readiness-ci.sh"
 
 for t in "$dst" /etc/kareta-microcore/api-db.php /var/lib/kareta-api-install;do [[ ! -e "$t" && ! -L "$t" ]] || { echo 'preexisting host state; do not proceed' >&2; exit 1; };done
 ! getent passwd kareta-api >/dev/null
@@ -71,7 +72,11 @@ sudo rm /var/lib/mysql-8.0/ci-marker
 sudo rmdir /var/lib/mysql-8.0
 sudo -n env DEBIAN_FRONTEND=noninteractive apt-get -y --no-remove install "$pkg"
 [[ $(dpkg-query -W -f='${db:Status-Status}' kareta-microcore) == installed ]]
-sudo systemctl is-active --quiet kareta-api-fpm.service kareta-api-http.service
+sudo systemctl is-active --quiet kareta-microcore.service kareta-api-fpm.service kareta-api-http.service
+invocations(){ for unit in kareta-microcore.service kareta-api-fpm.service kareta-api-http.service;do sudo systemctl show --property=InvocationID --value "$unit";done; }
+mapfile -t initial_invocations < <(invocations)
+[[ ${#initial_invocations[@]} == 3 ]]
+for id in "${initial_invocations[@]}";do [[ "$id" =~ ^[a-fA-F0-9]{32}$ && "$id" != 00000000000000000000000000000000 ]];done
 sudo "$dst/install/verify-origin.py"
 echo 'PASS actual DEB dependency/install/postinst on hosted SQL VM (synthetic core-ready fixture, API real)'
 # Hash receipts compare without outputting secret or config content.
@@ -80,6 +85,11 @@ admin < "$p/tests/schema-fixtures.sql"
 sudo -n env DEBIAN_FRONTEND=noninteractive apt-get -y --no-remove --reinstall install "$pkg"
 [[ $(dpkg-query -W -f='${db:Status-Status}' kareta-microcore) == installed ]]
 [[ "$secret1" == "$(sudo sha256sum /var/lib/kareta-api-install/owner.secret|cut -d' ' -f1)" && "$conf1" == "$(sudo sha256sum /etc/kareta-microcore/api-db.php|cut -d' ' -f1)" ]]
+sudo systemctl is-active --quiet kareta-microcore.service kareta-api-fpm.service kareta-api-http.service
+mapfile -t renewed_invocations < <(invocations)
+[[ ${#renewed_invocations[@]} == 3 ]]
+for i in 0 1 2;do [[ "${renewed_invocations[i]}" =~ ^[a-fA-F0-9]{32}$ && "${renewed_invocations[i]}" != 00000000000000000000000000000000 && "${renewed_invocations[i]}" != "${initial_invocations[i]}" ]];done
+echo 'PASS all three actual systemd invocations refreshed during DEB reinstall'
 sudo systemctl restart kareta-api-fpm.service kareta-api-http.service
 sudo "$dst/install/verify-origin.py"
 admin < "$p/tests/schema-assert.sql"
