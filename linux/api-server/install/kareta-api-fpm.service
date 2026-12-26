@@ -1,0 +1,19 @@
+[Unit]
+Description=KARETA MicroCore API dedicated PHP-FPM
+After=mariadb.service
+Requires=mariadb.service
+[Service]
+Type=simple
+User=kareta-api
+Group=kareta-api
+RuntimeDirectory=kareta-api
+RuntimeDirectoryMode=0700
+ExecStart=/usr/lib/kareta-microcore/api-server/install/fpm-start.sh
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+[Install]
+WantedBy=multi-user.target

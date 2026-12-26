@@ -1,0 +1,47 @@
+name: KARETA API integration
+on:
+  pull_request:
+    paths: ['linux/api-server/**', '.github/workflows/api-integration.yml']
+  push:
+    paths: ['linux/api-server/**', '.github/workflows/api-integration.yml']
+permissions:
+  contents: read
+jobs:
+  isolated-api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install distro runtime on disposable runner
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y mariadb-server mariadb-client php-fpm php-cli php-mysql nginx
+      - name: Verify API PHP syntax and dispatch
+        run: |
+          cd linux/api-server
+          for src in api/*.php lib/*.php tests/test.php; do php -l "$src"; done
+          python3 tests/test_grant_policy.py
+          php tests/test.php "$RUNNER_TEMP/fixture-receipt.json"
+          python3 tests/test_grant_policy.py
+      - name: Exercise real isolated MariaDB PDO and HTTP
+        run: bash linux/api-server/tests/real-integration-ci.sh "$RUNNER_TEMP/actual-http-receipt.json"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Parse actual HTTP receipts with exact Android contract
+        run: |
+          bash android/fetch-pinned-jars.sh "$RUNNER_TEMP/kareta-jars"
+          mkdir -p "$RUNNER_TEMP/kareta-api-classes"
+          javac -encoding UTF-8 -cp "$RUNNER_TEMP/kareta-jars/json-20250517.jar" -d "$RUNNER_TEMP/kareta-api-classes" android/app/{KaretaApiOrigin,CatalogSnapshot,WhatsAppActivationContract,WhatsAppActivationState}.java linux/api-server/tests/ApiReceiptGate.java
+          java -cp "$RUNNER_TEMP/kareta-api-classes:$RUNNER_TEMP/kareta-jars/json-20250517.jar" org.microcore.genesis.lab.ApiReceiptGate "$RUNNER_TEMP/actual-http-receipt.json"
+      - name: Verify actual fresh and repeat provisioning on disposable runner
+        run: bash linux/api-server/tests/provision-ci.sh
+      - name: Keep isolated request and response receipts
+        uses: actions/upload-artifact@v4
+        with:
+          name: kareta-api-isolated-receipts
+          path: |
+            ${{ runner.temp }}/fixture-receipt.json
+            ${{ runner.temp }}/actual-http-receipt.json
+          if-no-files-found: error
