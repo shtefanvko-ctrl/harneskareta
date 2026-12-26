@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.microcore.genesis.kareta" android:versionCode="125" android:versionName="0.125">
+    package="org.microcore.genesis.kareta" android:versionCode="126" android:versionName="0.126">
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Normal permissions for observing Wi-Fi and binding only the dedicated catalog process. -->
@@ -35,7 +35,7 @@
         <activity android:name="org.microcore.genesis.lab.ScanActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name="org.microcore.genesis.lab.CatalogRouteActivity" android:exported="false" />
         <service android:name="org.microcore.genesis.lab.CatalogRouteService" android:process=":catalog" android:exported="false" android:stopWithTask="true" />
-        <activity android:name="org.microcore.genesis.lab.MainActivity" android:exported="true">
+        <activity android:name="org.microcore.genesis.lab.MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

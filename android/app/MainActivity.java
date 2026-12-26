@@ -244,11 +244,26 @@ public final class MainActivity extends ThemedActivity {
         screen.addView(sectionHost,new LinearLayout.LayoutParams(-1,0,1f));
         LinearLayout.LayoutParams navSize = new LinearLayout.LayoutParams(-1,-2);
         navSize.setMargins(dp(this,metrics.navMargin),dp(this,4),dp(this,metrics.navMargin),dp(this,8));
-        screen.addView(bottomNavigation(),navSize);
+        View navigation=bottomNavigation();
+        screen.addView(navigation,navSize);
         screen.setOnApplyWindowInsetsListener((view, insets) -> {
             ThemeStore.protectNavigation(view,insets);
-            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            // A 320x640 phone with IME has only about half of its height.
+            // Preserve the editable section instead of measuring the fixed
+            // masthead and navigation above it and ejecting focus from search.
+            boolean keyboard;
+            int left=insets.getSystemWindowInsetLeft(),top=insets.getSystemWindowInsetTop();
+            int right=insets.getSystemWindowInsetRight(),bottom=insets.getSystemWindowInsetBottom();
+            if(android.os.Build.VERSION.SDK_INT>=30){
+                keyboard=insets.isVisible(android.view.WindowInsets.Type.ime());
+                android.graphics.Insets area=insets.getInsets(android.view.WindowInsets.Type.systemBars()
+                        |android.view.WindowInsets.Type.displayCutout()|android.view.WindowInsets.Type.ime());
+                left=area.left;top=area.top;right=area.right;bottom=area.bottom;
+            }else keyboard=bottom>insets.getStableInsetBottom()+dp(this,80);
+            int shellVisibility=keyboard?View.GONE:View.VISIBLE;
+            if(sharedHead.getVisibility()!=shellVisibility)sharedHead.setVisibility(shellVisibility);
+            if(navigation.getVisibility()!=shellVisibility)navigation.setVisibility(shellVisibility);
+            view.setPadding(left,top,right,bottom);
             return insets.consumeSystemWindowInsets();
         });
         setContentView(screen);

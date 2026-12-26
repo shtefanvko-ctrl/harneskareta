@@ -47,7 +47,7 @@ final class MasterPane {
         TextView title=label(host,organizations?"СТО и организации":"Мастера",19,INK,true);title.setAccessibilityHeading(true);
         top.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         refresh=label(host,"Обновить",13,ACCENT,true);refresh.setGravity(Gravity.CENTER);
-        refresh.setMinHeight(dp(host,44));pad(refresh,10,4);surface(refresh,PAPER,16,BORDER,true);
+        refresh.setMinHeight(dp(host,48));pad(refresh,10,4);DashboardSurface.card(refresh,16,true);
         refresh.setFocusable(true);refresh.setOnClickListener(v->refresh(true));top.addView(refresh);
         add(root,top,0);
         query=new EditText(host);query.setSingleLine(true);query.setTextSize(14);query.setHint(organizations?"Название, город":"Мастер, профессия, город");
@@ -55,12 +55,31 @@ final class MasterPane {
         query.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         query.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         query.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});
-        query.setMinHeight(dp(host,48));pad(query,14,8);surface(query,PAPER,24,BORDER,false);
+        query.setMinHeight(dp(host,48));pad(query,6,8);query.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         if(restore!=null)query.setText(restore.getString("query",""));
-        add(root,query,5);
+        LinearLayout search=new LinearLayout(host);search.setGravity(Gravity.CENTER_VERTICAL);
+        pad(search,10,0);DashboardSurface.card(search,20,false);
+        search.addView(new HomeStyle.Icon(host,"search",MUTED),new LinearLayout.LayoutParams(dp(host,24),dp(host,24)));
+        search.addView(query,new LinearLayout.LayoutParams(0,-2,1));add(root,search,5);
         status=label(host,"Читаю сохранённые карточки…",13,MUTED,false);
-        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);add(root,status,5);
-        if(directory!=null){TextView link=label(host,"Мастерские на карте",13,ACCENT,true);link.setMinHeight(dp(host,44));link.setGravity(Gravity.CENTER);surface(link,TINT,14,0,true);link.setFocusable(true);link.setOnClickListener(v->directory.run());add(root,link,5);}
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        LinearLayout stateRow=new LinearLayout(host);stateRow.setGravity(Gravity.CENTER_VERTICAL);pad(stateRow,10,6);
+        DashboardSurface.card(stateRow,16,false);
+        LinearLayout iconBadge=new LinearLayout(host);iconBadge.setGravity(Gravity.CENTER);
+        DashboardSurface.badge(iconBadge,12,false);
+        iconBadge.addView(new HomeStyle.Icon(host,"grid",BRAND),new LinearLayout.LayoutParams(dp(host,22),dp(host,22)));
+        stateRow.addView(iconBadge,new LinearLayout.LayoutParams(dp(host,32),dp(host,32)));
+        LinearLayout.LayoutParams desc=new LinearLayout.LayoutParams(0,-2,1);desc.leftMargin=dp(host,9);
+        stateRow.addView(status,desc);add(root,stateRow,5);
+        if(directory!=null){
+            LinearLayout link=new LinearLayout(host);link.setGravity(Gravity.CENTER_VERTICAL);
+            pad(link,12,4);link.setMinimumHeight(dp(host,48));DashboardSurface.badge(link,16,true);
+            link.addView(new HomeStyle.Icon(host,"pin",BRAND),new LinearLayout.LayoutParams(dp(host,24),dp(host,24)));
+            TextView caption=label(host,"Мастерские на карте",14,ACCENT,true);caption.setGravity(Gravity.CENTER);
+            link.addView(caption,new LinearLayout.LayoutParams(0,-2,1));
+            link.addView(new HomeStyle.Icon(host,"chevron",MUTED),new LinearLayout.LayoutParams(dp(host,20),dp(host,20)));
+            link.setContentDescription("Мастерские на карте");link.setFocusable(true);link.setOnClickListener(v->directory.run());add(root,link,5);
+        }
         list=new ListView(host);list.setDivider(null);list.setDividerHeight(dp(host,4));
         list.setPadding(0,dp(host,4),0,dp(host,8));list.setClipToPadding(false);
         adapter=new BaseAdapter(){
@@ -70,8 +89,8 @@ final class MasterPane {
             public View getView(int i,View old,ViewGroup parent){
                 CatalogSnapshot.Card card=shown.get(i);
                 LinearLayout row=new LinearLayout(host);row.setGravity(Gravity.CENTER_VERTICAL);
-                pad(row,10,8);surface(row,PAPER,16,BORDER,true);
-                HomeStyle.Icon icon=new HomeStyle.Icon(host,organizations?"building":"tools",BRAND);surface(icon,TINT,12,0,false);
+                pad(row,10,8);DashboardSurface.card(row,16,true);
+                HomeStyle.Icon icon=new HomeStyle.Icon(host,organizations?"building":"tools",BRAND);DashboardSurface.badge(icon,12,false);
                 row.addView(icon,new LinearLayout.LayoutParams(dp(host,40),dp(host,40)));
                 LinearLayout copy=new LinearLayout(host);copy.setOrientation(LinearLayout.VERTICAL);
                 TextView name=label(host,card.title,15,INK,true);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -133,12 +152,12 @@ final class MasterPane {
         long fetched=snapshot.fetched;
         LinearLayout panel=new LinearLayout(host);panel.setOrientation(LinearLayout.VERTICAL);pad(panel,16,6);
         TextView back=label(host,organizations?"‹  К организациям":"‹  К мастерам",14,ACCENT,true);
-        back.setMinHeight(dp(host,44));back.setGravity(Gravity.CENTER_VERTICAL);pad(back,10,5);
-        surface(back,PAPER,16,BORDER,true);back.setFocusable(true);back.setOnClickListener(v->back());
+        back.setMinHeight(dp(host,48));back.setGravity(Gravity.CENTER_VERTICAL);pad(back,10,5);
+        DashboardSurface.card(back,16,true);back.setFocusable(true);back.setOnClickListener(v->back());
         add(panel,back,0);
         LinearLayout card=new LinearLayout(host);card.setOrientation(LinearLayout.VERTICAL);pad(card,12,12);
-        surface(card,PAPER,18,BORDER,false);card.setElevation(dp(host,1));
-        HomeStyle.Icon icon=new HomeStyle.Icon(host,organizations?"building":"tools",BRAND);surface(icon,TINT,14,0,false);
+        DashboardSurface.card(card,18,false);
+        HomeStyle.Icon icon=new HomeStyle.Icon(host,organizations?"building":"tools",BRAND);DashboardSurface.badge(icon,14,false);
         card.addView(icon,new LinearLayout.LayoutParams(dp(host,48),dp(host,48)));
         add(card,label(host,organizations?"Организация · KARETA.KZ":"Мастер · KARETA.KZ",12,ACCENT,true),8);
         TextView title=label(host,item.title,20,INK,true);title.setAccessibilityHeading(true);add(card,title,5);
