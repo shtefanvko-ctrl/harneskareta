@@ -1,0 +1,20 @@
+[Unit]
+Description=KARETA MicroCore API loopback origin
+After=kareta-api-fpm.service
+Requires=kareta-api-fpm.service
+PartOf=kareta-api-fpm.service
+[Service]
+Type=simple
+User=kareta-api
+Group=kareta-api
+ExecStart=/usr/sbin/nginx -c /usr/lib/kareta-microcore/api-server/install/nginx.conf
+Restart=on-failure
+RestartSec=2s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/run/kareta-api
+UMask=0077
+[Install]
+WantedBy=multi-user.target

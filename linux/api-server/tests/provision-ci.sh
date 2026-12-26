@@ -1,0 +1,62 @@
+#!/bin/bash
+# ONLY disposable hosted Ubuntu CI VM. Root service/account changes; never run on KaretaMeneger.
+set -Eeuo pipefail
+[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && -n ${RUNNER_TEMP:-} && $(id -u) != 0 ]] || { echo 'Hosted CI only' >&2;exit 1; }
+p=$(cd "$(dirname "$0")/.." && pwd);dst=/usr/lib/kareta-microcore/api-server
+# Hosted fixture diagnostics only; never print database config or credentials.
+report_failure(){
+  local status=$?;trap - ERR
+  sudo systemctl status --no-pager kareta-api-fpm.service kareta-api-http.service || true
+  sudo journalctl --no-pager -n 60 -u kareta-api-fpm.service -u kareta-api-http.service || true
+  sudo tail -n 30 /run/kareta-api/fpm-error.log 2>/dev/null || true
+  sudo stat -c '%n %U:%G %a %F' /run/kareta-api /run/kareta-api/php-fpm.sock /etc/kareta-microcore /etc/kareta-microcore/api-db.php || true
+  exit "$status"
+}
+trap report_failure ERR
+
+for t in "$dst" /etc/kareta-microcore/api-db.php /var/lib/kareta-api-install;do [[ ! -e "$t" && ! -L "$t" ]] || { echo 'preexisting host state; do not proceed' >&2; exit 1; };done
+! getent passwd kareta-api >/dev/null
+sudo systemctl start mariadb.service
+admin(){ sudo mariadb --no-defaults --protocol=socket --socket=/run/mysqld/mysqld.sock --user=root --batch --skip-column-names "$@"; }
+[[ $(admin -e "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='kareta_microcore_api'; SELECT COUNT(*) FROM mysql.user WHERE User='kareta_api_reader' AND Host='localhost';") == $'0\n0' ]]
+# Synthetic unrelated DB marker must survive untouched.
+admin -e 'CREATE DATABASE kareta_ci_legacy_fixture; CREATE TABLE kareta_ci_legacy_fixture.marker(id INT PRIMARY KEY,value VARCHAR(20)); INSERT INTO kareta_ci_legacy_fixture.marker VALUES(1,"legacy-fixture");'
+sudo install -d -o root -g root -m0755 "$dst" "$dst/api" "$dst/lib" "$dst/sql" "$dst/install"
+for f in "$p/api/"*.php;do sudo install -m0644 "$f" "$dst/api/";done
+sudo install -m0644 "$p/lib/Api.php" "$dst/lib/";sudo install -m0644 "$p/sql/001.sql" "$dst/sql/"
+for f in provision-api.sh fpm-start.sh verify-origin.py grant-policy.py;do sudo install -m0755 "$p/install/$f" "$dst/install/";done
+for f in nginx.conf fastcgi-common.conf php-fpm.conf;do sudo install -m0644 "$p/install/$f" "$dst/install/";done
+for f in kareta-api-fpm.service kareta-api-http.service;do sudo install -m0644 "$p/install/$f" /usr/lib/systemd/system/;done
+sudo "$dst/install/provision-api.sh"
+sudo systemctl daemon-reload
+sudo systemctl enable --now kareta-api-fpm.service kareta-api-http.service
+sudo "$dst/install/verify-origin.py"
+# Hash receipts compare without outputting secret or config content.
+secret1=$(sudo sha256sum /var/lib/kareta-api-install/owner.secret|cut -d' ' -f1);conf1=$(sudo sha256sum /etc/kareta-microcore/api-db.php|cut -d' ' -f1)
+admin < "$p/tests/schema-fixtures.sql"
+sudo "$dst/install/provision-api.sh"
+[[ "$secret1" == "$(sudo sha256sum /var/lib/kareta-api-install/owner.secret|cut -d' ' -f1)" && "$conf1" == "$(sudo sha256sum /etc/kareta-microcore/api-db.php|cut -d' ' -f1)" ]]
+sudo systemctl restart kareta-api-fpm.service kareta-api-http.service
+sudo "$dst/install/verify-origin.py"
+admin < "$p/tests/schema-assert.sql"
+[[ $(admin -e 'SELECT value FROM kareta_ci_legacy_fixture.marker WHERE id=1') == legacy-fixture ]]
+python3 - <<'PY'
+import json,urllib.request
+r=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+def query(a):
+ with r.open('http://127.0.0.1:17887/api/db.php?action='+a,timeout=3) as s:return json.load(s)
+a=query('services.catalog');b=query('masters.catalog&type=all');assert [x['id'] for x in a['data']['services']]==['fixture-public'];assert [x['id'] for x in b['data']['masters']]==['fixture-m'];assert [x['id'] for x in b['data']['stations']]==['fixture-s']
+assert query('auth.whatsapp.capabilities')['enabled'] is False
+PY
+# Refuse unexpected existing config, preserve exact bytes, then restore own fixture in this disposable CI environment.
+sudo cp --preserve=mode,ownership /etc/kareta-microcore/api-db.php /etc/kareta-microcore/api-db.php.ci-backup
+restore(){ sudo mv -T /etc/kareta-microcore/api-db.php.ci-backup /etc/kareta-microcore/api-db.php; };trap restore EXIT
+printf '\n// CI deliberately changed configuration\n' | sudo tee -a /etc/kareta-microcore/api-db.php >/dev/null
+bad=$(sudo sha256sum /etc/kareta-microcore/api-db.php|cut -d' ' -f1)
+if sudo "$dst/install/provision-api.sh";then echo 'unexpected config accepted' >&2;exit 1;fi
+[[ "$bad" == "$(sudo sha256sum /etc/kareta-microcore/api-db.php|cut -d' ' -f1)" ]]
+restore;trap - EXIT
+sudo "$dst/install/verify-origin.py"
+# Deactivation only of these fixture services; no DB removal, no unrelated service change.
+sudo systemctl stop kareta-api-http.service kareta-api-fpm.service
+printf '%s\n' 'PASS actual hosted clean provisioning, local systemd origin, restart/reinstall, source-backed visibility, conflict refusal, unrelated legacy preserved'
