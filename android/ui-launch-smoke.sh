@@ -199,6 +199,7 @@ city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-brand.png"
 tap_label 'Закрыть'
 ui_dump
+grep -Fq 'package="org.microcore.genesis.kareta"' "$smoke/ui.xml"
 city_modal_open
 "$adb" shell input keyevent 4
 sleep 1

@@ -55,7 +55,7 @@ final class CityPicker {
         modes.addView(citiesMode,left);modes.addView(placesMode,right);add(content,modes,8);paintModes();
         state=label(host,"",12,MUTED,false);add(content,state,6);
         state.setOnClickListener(v->{if(allPlaces||kato==null)return;showSource=!showSource;updateSource(kato.search(input.getText().toString()).size());});
-        ScrollView scroll=new ScrollView(host);scroll.setClipToPadding(false);scroll.setClipChildren(false);
+        ScrollView scroll=new ScrollView(host);scroll.setClipToPadding(true);scroll.setClipChildren(true);
         results=new LinearLayout(host);results.setOrientation(LinearLayout.VERTICAL);results.setClipChildren(false);results.setClipToPadding(false);pad(results,2,3);
         scroll.addView(results);content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         View locate=choiceRow("route","Определить автоматически","",()->{
@@ -64,7 +64,7 @@ final class CityPicker {
         View manual=choiceRow("pin","Сохранить введённое","",()->{
             String clean=CatalogSnapshot.query(input.getText().toString());if(clean.isEmpty()){input.setError("Укажите название");return;}choose(new Selection(clean,"",0));
         });add(content,manual,5);
-        TextView close=label(host,"Закрыть",14,ACCENT,true);close.setGravity(Gravity.CENTER);close.setMinHeight(dp(host,44));DashboardSurface.card(close,16,true);close.setOnClickListener(v->dialog.dismiss());add(content,close,5);
+        TextView close=label(host,"Закрыть",14,ACCENT,true);close.setGravity(Gravity.CENTER);close.setMinHeight(dp(host,48));DashboardSurface.card(close,16,true);close.setOnClickListener(v->dialog.dismiss());add(content,close,5);
         outer.addView(content,new FrameLayout.LayoutParams(-1,-1));dialog.setContentView(outer);
         // On narrow phones keep the input and at least the result viewport while the IME is visible.
         final boolean[] compact={false};
@@ -78,18 +78,45 @@ final class CityPicker {
                 ime=host.getResources().getDisplayMetrics().heightPixels-visible.bottom>dp(host,130);
             }
             if(compact[0]==ime)return;compact[0]=ime;int visibility=ime?View.GONE:View.VISIBLE;
+            Window current=dialog.getWindow();
+            if(current!=null){
+                int[] safe=safeDialogSize();
+                android.graphics.Rect frame=new android.graphics.Rect();outer.getWindowVisibleDisplayFrame(frame);
+                int height=ime&&frame.height()>0?Math.min(safe[1],CityDialogMetrics.extent(frame.height(),0,0,dp(host,8),dp(host,680))):safe[1];
+                current.setLayout(safe[0],height);
+            }
             heading.setVisibility(visibility);modes.setVisibility(visibility);locate.setVisibility(visibility);
             manual.setVisibility(visibility);close.setVisibility(visibility);
         });
         dialog.setOnDismissListener(d->{epoch.advance();if(pending!=null)ui.removeCallbacks(pending);});
         input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){epoch.advance();if(pending!=null)ui.removeCallbacks(pending);if(allPlaces){results.removeAllViews();state.setText("Ищу в справочнике…");pending=()->load();ui.postDelayed(pending,250);}else renderKato();}public void afterTextChanged(Editable e){}});
-        content.setFocusableInTouchMode(true);content.requestFocus();dialog.show();Window window=dialog.getWindow();
-        if(window!=null){window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setDimAmount(.36f);
-            android.content.res.Configuration config=host.getResources().getConfiguration();
-            window.setLayout(Math.min(dp(host,480),host.getResources().getDisplayMetrics().widthPixels-dp(host,20)),Math.min(dp(host,680),dp(host,Math.max(280,config.screenHeightDp-32))));
+        content.setFocusableInTouchMode(true);content.requestFocus();
+        Window window=dialog.getWindow();
+        if(window!=null){
+            window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setDimAmount(.36f);window.setGravity(Gravity.CENTER);
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
+        dialog.show();
+        if(window!=null){int[] safe=safeDialogSize();window.setLayout(safe[0],safe[1]);}
         renderKato();
+    }
+    private int[] safeDialogSize(){
+        // Display configuration height alone can include the Android navigation strip.
+        // Size an explicitly centered floating window inside real system-bar/cutout bounds.
+        android.util.DisplayMetrics display=host.getResources().getDisplayMetrics();
+        int width=display.widthPixels,height=display.heightPixels,left=0,right=0,top=dp(host,24),bottom=dp(host,48);
+        if(Build.VERSION.SDK_INT>=30){
+            WindowMetrics metrics=host.getWindowManager().getCurrentWindowMetrics();
+            width=metrics.getBounds().width();height=metrics.getBounds().height();
+            android.graphics.Insets bars=metrics.getWindowInsets().getInsetsIgnoringVisibility(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+            left=bars.left;right=bars.right;top=bars.top;bottom=bars.bottom;
+        }else{
+            WindowInsets bars=host.getWindow().getDecorView().getRootWindowInsets();
+            if(bars!=null){left=bars.getStableInsetLeft();right=bars.getStableInsetRight();top=bars.getStableInsetTop();bottom=bars.getStableInsetBottom();}
+        }
+        return new int[]{CityDialogMetrics.extent(width,left,right,dp(host,10),dp(host,480)),
+            CityDialogMetrics.extent(height,top,bottom,dp(host,16),dp(host,680))};
     }
     private TextView mode(String text,Runnable change){TextView t=label(host,text,14,INK,true);t.setGravity(Gravity.CENTER);t.setMinHeight(dp(host,44));t.setFocusable(true);t.setOnClickListener(v->change.run());return t;}
     private void paintModes(){for(TextView v:new TextView[]{citiesMode,placesMode}){boolean selected=v==(allPlaces?placesMode:citiesMode);v.setSelected(selected);v.setTextColor(ThemeStore.foreground(host,selected?ACCENT:INK));if(selected)DashboardSurface.badge(v,14,true);else DashboardSurface.card(v,14,true);}}
