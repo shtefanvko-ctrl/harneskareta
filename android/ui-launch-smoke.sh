@@ -1412,6 +1412,22 @@ obd_palette_capture(){
  "$adb" shell dumpsys activity activities > "$smoke/obd-palette-$tag.txt"
  grep -E 'topResumedActivity|mResumedActivity' "$smoke/obd-palette-$tag.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.ObdActivity'
  grep -Fq 'CI-Test-Car' "$smoke/ui.xml"
+ # The screen must not be under the Android status/navigation bars.
+ # These exact three-button fixture dimensions are observed from wm size.
+ local dimensions width height
+ dimensions=$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')
+ width=${dimensions%x*};height=${dimensions#*x}
+ python3 - "$smoke/ui.xml" "$density" <<'PYOBDTOP'
+import sys,re,xml.etree.ElementTree as E
+minimum=round(24*int(sys.argv[2])/160)
+nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+for n in nodes:
+ if n.get('text')=='Диагностика ELM327':
+  m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n.get('bounds',''))
+  assert m and int(m[2])>=minimum,n
+  break
+else:raise AssertionError('ELM heading missing')
+PYOBDTOP
  "$adb" exec-out screencap -p > "$visual_dir/elm-$tag-top.png"
  : > "$observed"
  for attempt in 1 2 3 4 5 6;do
@@ -1430,6 +1446,23 @@ PYOBDPALETTE
   ui_dump
  done
  [[ "$(sort -u "$observed"|wc -l)" -eq 8 ]]
+ # Reach the actual last row rather than stopping once controls have been seen.
+ local history_visible=0
+ for attempt in 1 2 3 4;do
+  if python3 - "$smoke/ui.xml" "$density" "$height" <<'PYOBDHISTORY'
+import sys,re,xml.etree.ElementTree as E
+minimum=round(24*int(sys.argv[2])/160);maximum=int(sys.argv[3])-round(48*int(sys.argv[2])/160)
+for n in E.parse(sys.argv[1]).getroot().iter('node'):
+ if n.attrib.get('text')!='Нет сохранённых диагностик':continue
+ m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n.attrib.get('bounds',''))
+ if m and int(m[2])>=minimum and int(m[4])<=maximum and int(m[4])-int(m[2])>=round(28*int(sys.argv[2])/160):sys.exit(0)
+sys.exit(1)
+PYOBDHISTORY
+  then history_visible=1;break;fi
+  ui_swipe up
+  ui_dump
+ done
+ [[ "$history_visible" == 1 ]]
  "$adb" exec-out screencap -p > "$visual_dir/elm-$tag-bottom.png"
  "$adb" shell input keyevent 4
  sleep 1

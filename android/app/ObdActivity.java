@@ -57,12 +57,25 @@ public final class ObdActivity extends ThemedActivity {
   });
   stop=diagnosticButton("Отменить","open",false);stop.setEnabled(false);stop.setOnClickListener(v->cancelNow());add(content,stop,3);
   status=label(this,"Нажмите «Автоподключение» или выберите сопряжённый адаптер",14,INK,true);DashboardSurface.card(status,16,false);pad(status,12,10);add(content,status,12);
-  result=label(this,"",14,INK,false);result.setTextIsSelectable(true);pad(result,12,12);DashboardSurface.card(result,16,false);add(content,result,6);
+  result=label(this,"Результат проверки ещё не получен",14,INK,false);result.setTextIsSelectable(true);pad(result,12,12);DashboardSurface.card(result,16,false);add(content,result,6);
   visual=diagnosticButton("Карта ошибок · условная","pin",false);visual.setEnabled(false);visual.setOnClickListener(v->openDiagnosticMap());add(content,visual,4);
   Button codes=diagnosticButton("Расшифровать коды OBD-II","search",false);codes.setOnClickListener(v->openReference());add(content,codes,3);
   save=diagnosticButton("Сохранить отчёт в историю автомобиля","orders",true);save.setEnabled(false);save.setOnClickListener(v->store());add(content,save,6);
   add(content,label(this,"История диагностик",17,INK,true),16);history=label(this,"",13,MUTED,false);DashboardSurface.card(history,16,false);pad(history,12,10);add(content,history,6);
-  setContentView(scroll);showHistory();
+  // API 35 enforces edge-to-edge. Keep actual cards outside both system bars,
+  // including the last history row, using the existing app protection pattern.
+  scroll.setClipToPadding(true);
+  scroll.setOnApplyWindowInsetsListener((view,insets)->{
+   ThemeStore.protectNavigation(view,insets);
+   int left=insets.getSystemWindowInsetLeft(),top=insets.getSystemWindowInsetTop();
+   int right=insets.getSystemWindowInsetRight(),bottom=insets.getSystemWindowInsetBottom();
+   if(Build.VERSION.SDK_INT>=30){
+    android.graphics.Insets safe=insets.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout()|android.view.WindowInsets.Type.ime());
+    left=safe.left;top=safe.top;right=safe.right;bottom=safe.bottom;
+   }
+   view.setPadding(left,top,right,bottom);return insets.consumeSystemWindowInsets();
+  });
+  setContentView(scroll);scroll.requestApplyInsets();showHistory();
  }
  /** Presentation only: disabled native buttons still gate the existing actions. */
  private Button diagnosticButton(String text,String icon,boolean primary){
@@ -118,7 +131,7 @@ public final class ObdActivity extends ThemedActivity {
  private void scan(){
   if(running||device==null||!permitted()||validCar()==null)return;
   final BluetoothDevice target=device;running=true;cancel.set(false);saved=false;report=null;
-  select.setEnabled(false);manual.setEnabled(false);start.setEnabled(false);liveButton.setEnabled(false);stop.setEnabled(true);save.setEnabled(false);visual.setEnabled(false);result.setText("");liveChannels.setVisibility(View.GONE);liveGraph.setVisibility(View.GONE);
+  select.setEnabled(false);manual.setEnabled(false);start.setEnabled(false);liveButton.setEnabled(false);stop.setEnabled(true);save.setEnabled(false);visual.setEnabled(false);result.setText("Данные ЭБУ ещё не получены");liveChannels.setVisibility(View.GONE);liveGraph.setVisibility(View.GONE);
   status.setText("Соединяюсь, адаптер подбирает протокол…");
   IO.execute(()->{
    ObdScan.Report r=ObdScan.run(()->openLink(target),cancel::get);
@@ -148,7 +161,7 @@ public final class ObdActivity extends ThemedActivity {
  private void runLive(){
   if(running||device==null||!permitted()||validCar()==null)return;
   final BluetoothDevice target=device;running=true;cancel.set(false);report=null;saved=false;
-  select.setEnabled(false);manual.setEnabled(false);start.setEnabled(false);liveButton.setEnabled(false);stop.setEnabled(true);save.setEnabled(false);visual.setEnabled(false);result.setText("");
+  select.setEnabled(false);manual.setEnabled(false);start.setEnabled(false);liveButton.setEnabled(false);stop.setEnabled(true);save.setEnabled(false);visual.setEnabled(false);result.setText("Данные ЭБУ ещё не получены");
   status.setText("Подключаю адаптер и определяю поддерживаемые PID…");
   liveChoices.clear();shownChannel=null;liveChannels.setVisibility(View.GONE);liveGraph.setVisibility(View.GONE);
   final ObdLive live=new ObdLive();currentLive=live;
