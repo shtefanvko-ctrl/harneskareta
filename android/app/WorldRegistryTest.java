@@ -49,5 +49,18 @@ final class WorldRegistryTest {
         if(due.objects!=1||due.due!=1||due.planned!=0||due.inWork!=null)throw new AssertionError("known counts, unknown live work");
         WorldSummary home=WorldSummary.of(mileageRestored,"home",java.time.LocalDate.parse("2027-01-20"));if(home.objects!=1||home.withoutReminder!=1||home.due!=0)throw new AssertionError("category isolated");
         System.out.println("WorldRegistry, mileage and summary PASS");
+        WorldRegistry guarded=again.resolveReminder(id,again.get(id).reminder,true,123456790L);
+        if(guarded.get(id).reminder!=null||guarded.get(id).notes.size()!=again.get(id).notes.size()+1)throw new AssertionError("guarded complete");
+        try{guarded.resolveReminder(id,again.get(id).reminder,true,123456791L);throw new AssertionError("duplicate completion");}catch(IllegalStateException expected){}
+        WorldRegistry changedReminder=again.reminder(id,"Другой срок","2027-01-21");
+        try{changedReminder.resolveReminder(id,again.get(id).reminder,false,123456791L);throw new AssertionError("stale reminder");}catch(IllegalStateException expected){}
+        if(changedReminder.get(id).reminder==null)throw new AssertionError("stale reminder modified");
+        WorldRegistry history=WorldRegistry.empty().add("garage","CI", "");String car=history.items.get(0).id;
+        for(int n=0;n<WorldRegistry.MAX_READINGS;n++)history=history.recordMileage(car,n,n+1L,false);
+        int k=WorldRegistry.MAX_READINGS-1;
+        for(int p=0;p<9;p++)for(WorldRegistry.Mileage m:WorldRegistry.mileageWindow(history.get(car),p))
+            if(m.km!=k--)throw new AssertionError("history page sequence");
+        if(k!=-1||WorldRegistry.mileageWindow(history.get(car),Integer.MAX_VALUE).size()!=8||
+            WorldRegistry.mileageWindow(history.get(car),Integer.MIN_VALUE).get(0).km!=199)throw new AssertionError("history page coverage");
     }
 }

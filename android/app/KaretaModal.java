@@ -64,7 +64,7 @@ final class KaretaModal {
         if(caption!=null&&!caption.isEmpty())add(content,label(activity,caption,13,MUTED,false),8);
         for(Action action:actions){
             LinearLayout row=new LinearLayout(activity);row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setMinimumHeight(dp(activity,60));pad(row,10,10);DashboardSurface.card(row,18,true);
+            row.setMinimumHeight(dp(activity,60));pad(row,10,10);DashboardSurface.card(row,18,action.perform!=null);
             FrameLayout mark=new FrameLayout(activity);DashboardSurface.badge(mark,14,false);
             mark.addView(new HomeStyle.Icon(activity,action.icon,ACCENT),new FrameLayout.LayoutParams(dp(activity,24),dp(activity,24),Gravity.CENTER));
             row.addView(mark,new LinearLayout.LayoutParams(dp(activity,40),dp(activity,40)));
@@ -72,13 +72,15 @@ final class KaretaModal {
             add(copy,label(activity,action.title,15,INK,true),0);
             if(action.detail!=null&&!action.detail.isEmpty())add(copy,label(activity,action.detail,12,MUTED,false),3);
             row.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
-            row.addView(new HomeStyle.Icon(activity,"chevron",MUTED),new LinearLayout.LayoutParams(dp(activity,18),dp(activity,18)));
-            row.setContentDescription(action.title+(action.detail==null||action.detail.isEmpty()?"":". "+action.detail));row.setFocusable(true);
-            row.setOnClickListener(v->{
+            if(action.perform!=null){
+                row.addView(new HomeStyle.Icon(activity,"chevron",MUTED),new LinearLayout.LayoutParams(dp(activity,18),dp(activity,18)));
+                row.setContentDescription(action.title+(action.detail==null||action.detail.isEmpty()?"":". "+action.detail));row.setFocusable(true);
+                row.setOnClickListener(v->{
                 if(consumed[0]||dialog!=opened||!opened.isShowing())return;
                 consumed[0]=true;opened.dismiss();
                 if(!activity.isFinishing()&&!activity.isDestroyed())action.perform.run();
-            });
+                });
+            }
             add(content,row,12);
         }
         TextView close=label(activity,"Закрыть",15,ACCENT,true);close.setGravity(Gravity.CENTER);close.setMinHeight(dp(activity,48));

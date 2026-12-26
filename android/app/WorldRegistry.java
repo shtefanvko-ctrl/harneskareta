@@ -80,6 +80,23 @@ final class WorldRegistry {
         Item existing=get(id);if(existing==null||existing.reminder==null)throw new IllegalArgumentException("Напоминание не найдено");
         return note(id,"Отмечено владельцем: "+existing.reminder.text,time).clearReminder(id);
     }
+    /** Apply only to the reminder displayed at confirmation, not a changed one. */
+    WorldRegistry resolveReminder(String id,Reminder expected,boolean complete,long time){
+        Item item=get(id);
+        if(item==null||item.reminder==null||expected==null
+                ||!item.reminder.text.equals(expected.text)||!item.reminder.day.equals(expected.day))
+            throw new IllegalStateException("Reminder changed");
+        return complete?completeReminder(id,time):clearReminder(id);
+    }
+    static final int MILEAGE_PAGE=24;
+    /** Newest-first read-only slice; no records are changed or silently omitted. */
+    static List<Mileage> mileageWindow(Item item,int requestedPage){
+        int n=item.mileage.size(),last=Math.max(0,(n-1)/MILEAGE_PAGE);
+        int start=Math.max(0,Math.min(last,requestedPage))*MILEAGE_PAGE;
+        List<Mileage> out=new ArrayList<>();
+        for(int i=start;i<Math.min(n,start+MILEAGE_PAGE);i++)out.add(item.mileage.get(n-1-i));
+        return Collections.unmodifiableList(out);
+    }
     WorldRegistry recordMileage(String id,long km,long recordedAt,boolean correction){
         Item existing=get(id);if(existing==null||!"garage".equals(existing.category))throw new IllegalArgumentException("Автомобиль не найден");
         if(existing.mileage.size()>=MAX_READINGS||km<0||km>MAX_KM||recordedAt<=0)throw new IllegalArgumentException("Проверьте пробег и дату");
