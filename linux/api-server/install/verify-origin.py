@@ -9,6 +9,7 @@ def get(path):
         raw=r.read(524289)
         if len(raw)>524288:raise RuntimeError('too large')
         return json.loads(raw)
+last="not started"
 for i in range(30):
     try:
         assert get('')['api']=='kareta-microcore'
@@ -18,5 +19,7 @@ for i in range(30):
         assert c['version']==1 and c['enabled'] is False
         print('KARETA API: real localhost catalog + disabled WhatsApp capability verified')
         break
-    except (OSError, ValueError, KeyError, AssertionError, RuntimeError):time.sleep(1)
-else:raise SystemExit('KARETA API: localhost integration verification failed; not ready')
+    except (OSError, ValueError, KeyError, AssertionError, RuntimeError) as exc:
+        last=type(exc).__name__ + (f" HTTP {exc.code}" if isinstance(exc,urllib.error.HTTPError) else "")
+        time.sleep(1)
+else:raise SystemExit('KARETA API: localhost integration verification failed; not ready: '+last)

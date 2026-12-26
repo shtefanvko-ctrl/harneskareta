@@ -1,8 +1,18 @@
 #!/bin/bash
 # ONLY disposable hosted Ubuntu CI VM. Root service/account changes; never run on KaretaMeneger.
-set -euo pipefail
+set -Eeuo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && -n ${RUNNER_TEMP:-} && $(id -u) != 0 ]] || { echo 'Hosted CI only' >&2;exit 1; }
 p=$(cd "$(dirname "$0")/.." && pwd);dst=/usr/lib/kareta-microcore/api-server
+# Hosted fixture diagnostics only; never print database config or credentials.
+report_failure(){
+  local status=$?;trap - ERR
+  sudo systemctl status --no-pager kareta-api-fpm.service kareta-api-http.service || true
+  sudo journalctl --no-pager -n 60 -u kareta-api-fpm.service -u kareta-api-http.service || true
+  sudo stat -c '%n %U:%G %a %F' /run/kareta-api /run/kareta-api/php-fpm.sock /etc/kareta-microcore /etc/kareta-microcore/api-db.php || true
+  exit "$status"
+}
+trap report_failure ERR
+
 for t in "$dst" /etc/kareta-microcore/api-db.php /var/lib/kareta-api-install;do [[ ! -e "$t" && ! -L "$t" ]] || { echo 'preexisting host state; do not proceed' >&2; exit 1; };done
 ! getent passwd kareta-api >/dev/null
 sudo systemctl start mariadb.service
