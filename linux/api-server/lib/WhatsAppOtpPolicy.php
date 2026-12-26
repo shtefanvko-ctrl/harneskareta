@@ -72,6 +72,16 @@ final class OtpPolicy {
             'attempts'=>0,'state'=>'pending_delivery'];
         return ['record'=>$record,'transport_code'=>$code];
     }
+    /** Internal send claim binds the transient code and confirmed recipient to the existing pending row. */
+    public function matchesPendingDelivery(array $row,#[\SensitiveParameter] string $phone,
+                                           #[\SensitiveParameter] string $nonce,#[\SensitiveParameter] string $code,int $now):bool {
+        self::validate($row);
+        if($row['state']!=='pending_delivery'||$now<$row['created_at']||$now>=$row['expires_at']||
+           !preg_match('/^[0-9]{6}$/D',$code))return false;
+        try{$p=$this->phoneKey($phone);$n=$this->nonceKey($nonce);}catch(InvalidArgumentException){return false;}
+        return hash_equals($row['phone_key'],$p)&&hash_equals($row['nonce_key'],$n)&&
+            hash_equals($row['code_hash'],$this->codeHash($row['id'],$p,$n,$code));
+    }
     /** State transition only after verified transport acceptance; no invented provider result. */
     public function deliveryResult(array $row,bool $accepted,int $now):array {
         self::validate($row);
