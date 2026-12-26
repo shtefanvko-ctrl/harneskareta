@@ -85,7 +85,7 @@ public final class MainActivity extends ThemedActivity {
     private int accountScroll;
     private boolean themeRebuild;
     private android.app.Dialog menuDialog,platformsDialog;
-    private KaretaModal burgerModal,appSettingsModal,mapSettingsModal,rulesModal;
+    private KaretaModal burgerModal,appSettingsModal,mapSettingsModal,rulesModal,qrModal,platformRemoveModal;
     private CityPicker cityPicker;
     private KaretaModal noticesModal;
     private static final String[] OPEN_SITES = {"kareta.kz", "vseuslugi.kz", "electric.kz"};
@@ -603,6 +603,7 @@ public final class MainActivity extends ThemedActivity {
         boolean overlay=worldPane!=null||shopsVisible||organizationPane!=null||catalogPane!=null||archivePane!=null||mapVisible||contactsPane!=null;
         if(currentTab==tab&&!overlay)return;
         if(currentTab==ACCOUNT_TAB&&!overlay&&accountScrollView!=null)accountScroll=accountScrollView.getScrollY();
+        if(worldPane!=null)worldPane.dismissVehicleChoice();
         worldPane=null;shopsVisible=false;mapVisible=false;
         if(servicesTabPane!=null){servicesTabState=servicesTabPane.saveState();servicesTabPane.close();servicesTabPane=null;}
         if(archivePane!=null){archivePane.close();archivePane=null;}
@@ -719,9 +720,10 @@ public final class MainActivity extends ThemedActivity {
     }
 
     @Override protected void onDestroy(){
+        if(worldPane!=null)worldPane.dismissVehicleChoice();
         if(cityPicker!=null){cityPicker.dismiss();cityPicker=null;}
         if(noticesModal!=null){noticesModal.dismiss();noticesModal=null;}
-        for(KaretaModal d:new KaretaModal[]{burgerModal,appSettingsModal,mapSettingsModal,rulesModal})if(d!=null)d.dismiss();
+        for(KaretaModal d:new KaretaModal[]{burgerModal,appSettingsModal,mapSettingsModal,rulesModal,qrModal,platformRemoveModal})if(d!=null)d.dismiss();
         if(menuDialog!=null)menuDialog.dismiss();if(platformsDialog!=null)platformsDialog.dismiss();
         if(contactsPane!=null){contactsPane.close();contactsPane=null;}
         if(servicesTabPane!=null){servicesTabPane.close();servicesTabPane=null;}
@@ -1242,6 +1244,7 @@ public final class MainActivity extends ThemedActivity {
         }
         if(catalogPane!=null)catalogPane.close();
         if(archivePane!=null){archivePane.close();archivePane=null;}
+        if(worldPane!=null)worldPane.dismissVehicleChoice();
         worldPane=null;shopsVisible=false;mapVisible=false;
         if(organizationPane!=null){organizationPane.close();organizationPane=null;}
         if(currentTab==ACCOUNT_TAB&&contactsPane!=null){contactsPane.close();contactsPane=null;}
@@ -1356,13 +1359,13 @@ public final class MainActivity extends ThemedActivity {
                 : new Intent(this, PlatformActivity.class).putExtra("domain", domain));
         });
         if (removable) button.setOnLongClickListener(view -> {
-            new AlertDialog.Builder(this).setTitle("Убрать " + domain + "?")
-                .setNegativeButton("Отмена", null).setPositiveButton("Убрать", (dialog, which) -> {
-                    Set<String> added = addedSites();
-                    added.remove(domain);
-                    if (sitesPrefs().edit().putStringSet("domains", added).commit()) renderPlatforms();
-                    else Toast.makeText(this, "Не удалось изменить список", Toast.LENGTH_SHORT).show();
-                }).show();
+            if(platformRemoveModal==null)platformRemoveModal=new KaretaModal(this);
+            platformRemoveModal.show("grid","Убрать площадку?",domain,
+                new KaretaModal.Action("grid","Убрать","Только из вашего списка",()->{
+                    Set<String> added=addedSites();added.remove(domain);
+                    if(sitesPrefs().edit().putStringSet("domains",added).commit())renderPlatforms();
+                    else Toast.makeText(this,"Не удалось изменить список",Toast.LENGTH_SHORT).show();
+                }));
             return true;
         });
         add(platforms,button,8);
@@ -1396,40 +1399,27 @@ public final class MainActivity extends ThemedActivity {
         }
         if ((code != SCAN&&code!=SCAN_SERVER) || result != RESULT_OK) return;
         QrInvite invite = QrInvite.parse(data == null ? null : data.getStringExtra("qr"));
+        if(qrModal==null)qrModal=new KaretaModal(this);
         if(invite!=null&&!invite.acceptsPurpose(code==SCAN_SERVER)){
-            new AlertDialog.Builder(this).setMessage(code==SCAN_SERVER?"Для подключения нужен QR Linux / MicroCore.":"Для QR сервера используйте Настройки → Подключить сервер по QR.")
-                .setPositiveButton("Понятно",null).show();return;
+            qrModal.show("qr","Другой тип QR",code==SCAN_SERVER?"Для подключения нужен QR Linux / MicroCore.":"Для QR сервера используйте Настройки → Подключить сервер по QR.");return;
         }
-        if (invite == null) {
-            new AlertDialog.Builder(this).setMessage("Этот QR не является площадкой HTTPS или приглашением MicroCore LAN.")
-                .setPositiveButton("Понятно", null).show();
-        } else if (invite.domain != null) {
-            new AlertDialog.Builder(this).setTitle("Добавить " + invite.domain + "?")
-                .setMessage("Площадка добавляется как источник данных. Внешние сайты не открываются. Контакты, заказы и история не передаются.")
-                .setNegativeButton("Отмена", null).setPositiveButton("Добавить", (dialog, which) -> {
-                    Set<String> added = addedSites();
-                    if (Arrays.asList(OPEN_SITES).contains(invite.domain) || added.contains(invite.domain)) {
-                        Toast.makeText(this, "Уже в списке", Toast.LENGTH_SHORT).show();
-                    } else if (added.size() >= 32 || !sitesPrefs().edit().putStringSet("domains", append(added, invite.domain)).commit()) {
-                        Toast.makeText(this, "Не удалось добавить площадку", Toast.LENGTH_SHORT).show();
-                    } else renderPlatforms();
-                }).show();
-        } else if (invite.token != null) {
-            if (localId == null) return;
-            new AlertDialog.Builder(this).setTitle("Подключить Linux-узел?")
-                .setMessage("Адрес: " + invite.route + "\nID Linux: " + invite.peer
-                    + "\n\nНа Linux сверь ID этого телефона: " + localId)
-                .setNegativeButton("Отмена", null).setPositiveButton("Подключить", (dialog, which) -> pair(invite))
-                .show();
-        } else {
-            new AlertDialog.Builder(this).setTitle("Тестовый Linux-узел")
-                .setMessage(invite.route + "\nПубличный ID: " + invite.peer
-                    + "\nПодключение сработает, если Linux уже разрешил этому телефону доступ.")
-                .setNegativeButton("Отмена", null).setPositiveButton("Сохранить и подключиться", (dialog, which) -> {
-                    peer.setText(invite.peer);
-                    address.setText(invite.route);
-                    saveTrust();
-                }).show();
+        if(invite==null){
+            qrModal.show("qr","QR не распознан","Код не является площадкой HTTPS или приглашением MicroCore LAN.");
+        }else if(invite.domain!=null){
+            qrModal.show("grid","Добавить площадку?",invite.domain+"\nВнешний сайт не открывается. Контакты, заказы и история не передаются.",
+                new KaretaModal.Action("grid","Добавить","Источник данных",()->{
+                    Set<String> added=addedSites();
+                    if(Arrays.asList(OPEN_SITES).contains(invite.domain)||added.contains(invite.domain))Toast.makeText(this,"Уже в списке",Toast.LENGTH_SHORT).show();
+                    else if(added.size()>=32||!sitesPrefs().edit().putStringSet("domains",append(added,invite.domain)).commit())Toast.makeText(this,"Не удалось добавить площадку",Toast.LENGTH_SHORT).show();
+                    else renderPlatforms();
+                }));
+        }else if(invite.token!=null){
+            if(localId==null)return;
+            qrModal.show("qr","Подключить Linux-узел?","Адрес: "+invite.route+"\nID Linux: "+invite.peer+"\n\nНа Linux сверьте ID этого телефона: "+localId,
+                new KaretaModal.Action("route","Подключить","После сверки идентификаторов",()->pair(invite)));
+        }else{
+            qrModal.show("qr","Тестовый Linux-узел",invite.route+"\nПубличный ID: "+invite.peer+"\nПодключение сработает, если Linux уже разрешил доступ этого телефона.",
+                new KaretaModal.Action("route","Сохранить и подключиться","Явное подтверждение",()->{peer.setText(invite.peer);address.setText(invite.route);saveTrust();}));
         }
     }
 

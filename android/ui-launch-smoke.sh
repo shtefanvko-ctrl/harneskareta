@@ -1097,8 +1097,23 @@ ui_dump
 tap_scrolled 'Диагностика ELM327 · выбрать автомобиль'
 ui_dump
 grep -Fq 'Для диагностики нужен автомобиль' "$smoke/ui.xml"
-tap_label 'Отмена'
+"$adb" exec-out screencap -p > "$visual_dir/elm-vehicle-empty.png"
+modal_nav_contrast elm-vehicle-empty
+tap_label 'Закрыть'
 ui_dump
+tap_scrolled 'Диагностика ELM327 · выбрать автомобиль'
+ui_dump
+grep -Fq 'Для диагностики нужен автомобиль' "$smoke/ui.xml"
+"$adb" shell input keyevent 4
+sleep 1
+ui_dump
+grep -Fq 'Добавить автомобиль' "$smoke/ui.xml"
+tap_scrolled 'Диагностика ELM327 · выбрать автомобиль'
+ui_dump
+grep -Fq 'Для диагностики нужен автомобиль' "$smoke/ui.xml"
+tap_label 'Закрыть'
+ui_dump
+echo 'ELM empty modal: close/back/reopen PASS; no automobile added or adapter started.'
 tap_scrolled 'Стенд катушек ESP32 · Wi-Fi'
 ui_dump
 "$adb" shell dumpsys activity activities > "$smoke/esp32-preview.txt"
