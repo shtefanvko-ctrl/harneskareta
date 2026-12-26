@@ -85,7 +85,7 @@ public final class MainActivity extends ThemedActivity {
     private int accountScroll;
     private boolean themeRebuild;
     private AlertDialog menuDialog;
-    private KaretaModal cityModal;
+    private CityPicker cityPicker;
     private static final String[] OPEN_SITES = {"kareta.kz", "vseuslugi.kz", "electric.kz"};
     private Button trust;
     private Button forget;
@@ -429,24 +429,21 @@ public final class MainActivity extends ThemedActivity {
         cityControl.setTooltipText(caption);
         cityControl.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
     }
-    private void showCityChoice(){
-        if(cityModal==null)cityModal=new KaretaModal(this);
-        String current=cityPrefs().getString("city_choice","");
-        cityModal.show("pin","Город",current.isEmpty()?"Город ещё не выбран":cityCaption(),
-            new KaretaModal.Action("route","Определить автоматически","По геолокации",()->{
-                if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED){
-                    requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION},CITY_ACCESS);
-                }else{cityPrefs().edit().putBoolean("city_auto",true).apply();detectCity();}
-            }),
-            new KaretaModal.Action("search","Выбрать вручную","Поиск города",this::manualCity));
+    private void showCityChoice(){manualCity();}
+    private void requestAutomaticCity(){
+        if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION},CITY_ACCESS);
+        }else{cityPrefs().edit().putBoolean("city_auto",true).apply();detectCity();}
     }
     private void manualCity(){
-        new CityPicker(this,value->{
+        if(cityPicker!=null&&cityPicker.isShowing())return;
+        cityPicker=new CityPicker(this,value->{
             if(value.name.isEmpty())return;
-            boolean changed=!value.name.equals(cityPrefs().getString("city_choice",""))||!value.region.equals(cityPrefs().getString("city_region",""))||value.geonameId!=cityPrefs().getLong("city_geoname_id",0);
-            cityLocation.cancel();cityPrefs().edit().putString("city_choice",value.name).putString("city_region",value.region).putLong("city_geoname_id",value.geonameId).putBoolean("city_auto",false).apply();
+            boolean changed=!value.name.equals(cityPrefs().getString("city_choice",""))||!value.region.equals(cityPrefs().getString("city_region",""))||value.geonameId!=cityPrefs().getLong("city_geoname_id",0)||!value.katoCode.equals(cityPrefs().getString("city_kato",""));
+            cityLocation.cancel();cityPrefs().edit().putString("city_choice",value.name).putString("city_region",value.region).putLong("city_geoname_id",value.geonameId).putString("city_kato",value.katoCode).putBoolean("city_auto",false).apply();
             updateCityIcon(cityCaption());if(changed)refreshVisibleReference();
-        }).show(cityPrefs().getString("city_choice",""));
+        },this::requestAutomaticCity);
+        cityPicker.show(cityPrefs().getString("city_choice",""));
     }
     private void detectCity(){
         if(cityControl==null||cityLocation==null||checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED)return;
@@ -454,8 +451,8 @@ public final class MainActivity extends ThemedActivity {
         cityLocation.start(result->{
             if(!cityPrefs().getBoolean("city_auto",false))return;
             if(!result.city.isEmpty()){
-                boolean changed=!result.city.equals(cityPrefs().getString("city_choice",""))||!result.region.equals(cityPrefs().getString("city_region",""))||cityPrefs().getLong("city_geoname_id",0)!=0;
-                cityPrefs().edit().putString("city_choice",result.city).putString("city_region",result.region).remove("city_geoname_id").apply();updateCityIcon(cityCaption());if(changed)refreshVisibleReference();
+                boolean changed=!result.city.equals(cityPrefs().getString("city_choice",""))||!result.region.equals(cityPrefs().getString("city_region",""))||cityPrefs().getLong("city_geoname_id",0)!=0||!cityPrefs().getString("city_kato","").isEmpty();
+                cityPrefs().edit().putString("city_choice",result.city).putString("city_region",result.region).remove("city_geoname_id").remove("city_kato").apply();updateCityIcon(cityCaption());if(changed)refreshVisibleReference();
             }else{String last=cityPrefs().getString("city_choice","");
                 updateCityIcon(!result.region.isEmpty()?"Регион: "+result.region+" · уточнить город":last.isEmpty()?"Город не определён · выбрать":"Последний город: "+last+" · уточнить");}
         });
@@ -714,7 +711,7 @@ public final class MainActivity extends ThemedActivity {
     }
 
     @Override protected void onDestroy(){
-        if(cityModal!=null){cityModal.dismiss();cityModal=null;}
+        if(cityPicker!=null){cityPicker.dismiss();cityPicker=null;}
         if(contactsPane!=null){contactsPane.close();contactsPane=null;}
         if(servicesTabPane!=null){servicesTabPane.close();servicesTabPane=null;}
         if(masterPane!=null){masterPane.close();masterPane=null;}

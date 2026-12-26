@@ -51,7 +51,7 @@ final class NationalRegistryPane {
         if(chosen.source==CatalogReadSelection.Source.BUNDLED_ARCHIVE)return SQLiteDatabase.openDatabase(CatalogSealedArchive.open(host,id,extra?EXTRA_SIZE:CLASS_SIZE,extra?EXTRA_SHA:CLASS_SHA).getAbsolutePath(),null,SQLiteDatabase.OPEN_READONLY);
         return bridge.openSignedDatabase(chosen,id);
     }
-    private GeoCityScope.Match resolveCity(SQLiteDatabase db,String selected,String selectedRegion,long id){
+    private GeoCityScope.Match resolveCity(SQLiteDatabase db,String selected,String selectedRegion,long id,String kato){
         String primary="",aliases="",region=selectedRegion;
         if(id>0)try(Cursor c=db.rawQuery("SELECT name,alternate_names,region FROM territories WHERE geoname_id=? AND feature_class='P' AND status='reference_only'",new String[]{Long.toString(id)})){
             if(!c.moveToFirst())return null;primary=c.getString(0);aliases=c.getString(1);region=c.getString(2);
@@ -61,11 +61,17 @@ final class NationalRegistryPane {
         try(Cursor c=db.rawQuery("SELECT DISTINCT city,region FROM places WHERE city<>''",null)){
             while(c.moveToNext())pairs.add(new GeoCityScope.Match(c.getString(0),c.getString(1)));
         }
+        if(!kato.isEmpty()){
+            if(id!=0)return null;
+            try(InputStream source=host.getAssets().open(KatoCityIndex.ASSET)){
+                return KatoGeoScope.resolve(KatoCityIndex.read(source),kato,selected,selectedRegion,pairs);
+            }catch(IOException failure){return null;}
+        }
         return GeoCityScope.resolve(selected,region,primary,aliases,pairs);
     }
     private void load(){
         if(closed)return;int request=generation.advance(),requestedPage=page,f=filter;String q=query;boolean g=geo,e=extra,territory=NationalRegistryQuery.territories(geo,filter);state.setText("Читаю данные…");provenance.setText("Источник проверяется…");attribution.setText("");attribution.setVisibility(View.GONE);rows.removeAllViews();prev.setEnabled(false);next.setEnabled(false);
-        android.content.SharedPreferences prefs=host.getPreferences(Activity.MODE_PRIVATE);String selectedCity=prefs.getString("city_choice",""),selectedRegion=prefs.getString("city_region","");long selectedId=prefs.getLong("city_geoname_id",0);
+        android.content.SharedPreferences prefs=host.getPreferences(Activity.MODE_PRIVATE);String selectedCity=prefs.getString("city_choice",""),selectedRegion=prefs.getString("city_region","");long selectedId=prefs.getLong("city_geoname_id",0);String selectedKato=prefs.getString("city_kato","");
         boolean scoped=!e&&NationalRegistryQuery.localCity(g,f);
         IO.execute(()->{
             if(!generation.isCurrent(request))return;
@@ -75,7 +81,7 @@ final class NationalRegistryPane {
                 source=CatalogReaderSource.label(chosen,e?"Архив KARETA":g?"OSM / GeoNames":"БНС РК / UN CPC");
                 if(g&&!e)license=CatalogGeoFamily.verifyAttribution(bridge,chosen)+"\nGeoNames · CC BY 4.0 · https://www.geonames.org/export/";
                 if(!generation.isCurrent(request))return;try(SQLiteDatabase db=open(chosen,g,e)){
-                GeoCityScope.Match city=scoped?resolveCity(db,selectedCity,selectedRegion,selectedId):null;
+                GeoCityScope.Match city=scoped?resolveCity(db,selectedCity,selectedRegion,selectedId,selectedKato):null;
                 if(scoped){if(city==null)throw new IOException("city unavailable");scopeLabel=city.name+(city.region.isEmpty()?"":" · "+city.region);}
                 String table=territory?"territories":g?"places":"codes",where=e?NationalRegistryQuery.whereExtra(f):NationalRegistryQuery.where(g,f,city);String[] args=e?NationalRegistryQuery.argsExtra(f,q):NationalRegistryQuery.args(g,f,q,city);
                 try(Cursor c=db.rawQuery("SELECT COUNT(*) FROM "+table+" WHERE "+where,args)){if(c.moveToFirst())count=c.getInt(0);}

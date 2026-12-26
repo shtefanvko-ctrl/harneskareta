@@ -174,7 +174,7 @@ city_modal_open(){
 import sys,re,xml.etree.ElementTree as E
 for n in E.parse(sys.argv[1]).getroot().iter('node'):
  a=n.attrib
- if a.get('clickable')!='true' or 'выбрать город' not in a.get('content-desc','').casefold(): continue
+ if a.get('clickable')!='true' or 'выбрать или определить город' not in a.get('content-desc','').casefold(): continue
  m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',a.get('bounds',''))
  if m:
   x,y,r,b=map(int,m.groups());print((x+r)//2,(y+b)//2);break
@@ -188,10 +188,11 @@ PYCITY
   python3 - "$smoke/ui.xml" <<'PYMODAL'
 import sys,xml.etree.ElementTree as E
 a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
-for s in ('Определить автоматически','Выбрать вручную','Закрыть'):
+for s in ('Определить автоматически','Сохранить введённое','Закрыть'):
  hits=[n for n in a if n.get('clickable')=='true' and (n.get('text')==s or n.get('content-desc','').startswith(s))]
  assert len(hits)==1,(s,hits)
 assert not any('Разрешить'==n.get('text') for n in a)
+assert any('90 из 90 городов' in n.get('text','') for n in a),a
 PYMODAL
 }
 city_modal_open
@@ -203,6 +204,35 @@ city_modal_open
 sleep 1
 ui_dump
 echo 'City modal open/close/reopen/back, one action each and no permission prompt PASS.'
+# Search by actual KATO code with the soft keyboard visible, select from official list.
+city_modal_open
+tap_label 'Город или регион'
+"$adb" shell input text 631010000
+sleep 2
+ui_dump
+grep -Fq '1 из 90 городов' "$smoke/ui.xml"
+grep -Fq 'Усть-Каменогорск' "$smoke/ui.xml"
+"$adb" exec-out screencap -p > "$visual_dir/city-search-keyboard.png"
+# Select the visible result without dismissing the dialog. Back can close a
+# dialog when a hardware keyboard is configured; click path is the real goal.
+coords="$(python3 - "$smoke/ui.xml" <<'PYCITYSELECT'
+import re,sys,xml.etree.ElementTree as E
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node') if n.attrib.get('clickable')=='true' and n.attrib.get('content-desc','').startswith('Усть-Каменогорск.')]
+assert len(a)==1,a
+m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',a[0]['bounds']);x,y,r,b=map(int,m.groups());print((x+r)//2,(y+b)//2)
+PYCITYSELECT
+)"
+read -r x y <<< "$coords"
+"$adb" shell input tap "$x" "$y"
+sleep 1
+ui_dump
+grep -Fq 'Город: Усть-Каменогорск' "$smoke/ui.xml"
+city_modal_open
+"$adb" shell input keyevent 4
+sleep 1
+ui_dump
+echo 'Official 90-city offline list, search, actual local selection and restoration PASS.'
+
 # Distinguish the bottom bar from identical captions in body cards.
 nav_action(){
   local result density
