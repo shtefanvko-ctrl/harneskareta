@@ -7,6 +7,6 @@ mkdir -p "$w/root/DEBIAN";cp "$p/packaging/control" "$w/root/DEBIAN/control"
 # Metadata-identical empty test package: no scripts, payload or actual install.
 dpkg-deb --build --root-owner-group "$w/root" "$w/kareta-plan.deb" >/dev/null
 LC_ALL=C apt-get -s --no-remove install "$w/kareta-plan.deb" | tee "$w/plan"
-! grep -Eq '^Remv |^Purg |^Conf (mysql-server|mysql-server-8.0|mariadb-server) ' "$w/plan"
+if grep -Eq '^Remv |^Purg |^Conf (mysql-server|mysql-server-8.0|mariadb-server) ' "$w/plan"; then echo 'Unsafe APT plan' >&2; exit 1; fi
 grep -q '^Inst kareta-microcore ' "$w/plan"
 printf '%s\n' 'PASS apt simulation: no removal, no database server reconfiguration'
