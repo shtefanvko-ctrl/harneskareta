@@ -467,6 +467,77 @@ grep -Fq 'Темы оформления' "$smoke/ui.xml"
 tap_label 'Закрыть'
 ui_dump
 echo 'Settings-only burger has seven entries and one server-QR action; no scanner opened.'
+# Map download has its own passive scope entry. No scan, permission or service
+# until pairing via Settings and then a separate explicit request.
+geo_entry_open(){
+ local attempt
+ burger_open
+ for attempt in $(seq 1 5);do
+  if tap_label 'Карты';then break;fi
+  ui_swipe up
+  ui_dump
+ done
+ ui_dump
+ grep -Fq 'Загрузить географию и карту' "$smoke/ui.xml"
+ tap_label 'Загрузить географию и карту'
+ ui_dump
+ "$adb" shell dumpsys activity activities > "$smoke/geo-entry-activity.txt"
+ grep -E 'topResumedActivity|mResumedActivity' "$smoke/geo-entry-activity.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.CatalogRouteActivity'
+}
+geo_capture(){
+ local tag="$1" attempt
+ geo_entry_open
+ grep -Fq 'Карты офлайн' "$smoke/ui.xml"
+ grep -Fq 'Отдельные пакеты регионов пока не поддерживаются' "$smoke/ui.xml"
+ "$adb" exec-out screencap -p > "$visual_dir/map-download-$tag.png"
+ "$adb" exec-out screencap > "$smoke/map-background-$tag.raw"
+ python3 - "$smoke/map-background-$tag.raw" "$tag" <<'PYGEOBG'
+import struct,sys
+raw=open(sys.argv[1],'rb').read();w,h,fmt=struct.unpack_from('<III',raw)
+assert ((w,h)==((480,800) if sys.argv[2]=='480' else (320,640))) and fmt in (1,2),(w,h,fmt)
+off=len(raw)-w*h*4
+assert off in (12,16),off
+def px(x,y):
+ i=off+(y*w+x)*4
+ return raw[i:i+3]
+# The side gutter of the card region and the empty lower viewport must
+# use identical theme surface pixels, not the system default window color.
+top=px(2,100);bottom=px(2,h-80)
+assert top==bottom,(sys.argv[2],list(top),list(bottom))
+print('Full-height GEO background continuity',sys.argv[2],'PASS')
+PYGEOBG
+ modal_nav_contrast "geo-$tag"
+
+ for attempt in $(seq 1 5);do
+  if python3 - "$smoke/ui.xml" <<'PYGEO'
+import sys,xml.etree.ElementTree as E
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+if not a or any(n.get('package') not in ('','org.microcore.genesis.kareta') for n in a if n.get('package')):print(a);sys.exit(2)
+if any(n.get('text','').startswith(('Загрузить только начальный справочник','Загрузить только справочник ошибок OBD','Разрешить загрузку полного снимка','Разрешить получение подписанного списка','Загрузить только географию и карту')) for n in a):print(a);sys.exit(2)
+if any(n.get('text','').startswith(('Скопировать запрос для Linux','Подписанный ответ Linux','Проверить ответ','Подтвердить этот маршрут','Остановить и закрыть сеанс')) or n.get('class')=='android.widget.EditText' for n in a):print(a);sys.exit(2)
+status=any('Сервер не подключён.' in n.get('text','') for n in a)
+buttons=[n for n in a if n.get('text')=='Создать запрос' and n.get('class')=='android.widget.Button']
+if not (status and buttons):sys.exit(1)
+if len(buttons)!=1 or buttons[0].get('enabled')!='false':print(buttons);sys.exit(2)
+PYGEO
+  then break;else local rc=$?;if [ "$rc" -ne 1 ];then return "$rc";fi;fi
+  ui_swipe up
+  ui_dump
+ done
+ python3 - "$smoke/ui.xml" <<'PYGEOCHECK'
+import sys,xml.etree.ElementTree as E
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+assert any('Сервер не подключён.' in n.get('text','') for n in a)
+assert any(n.get('text')=='Создать запрос' and n.get('enabled')=='false' for n in a)
+PYGEOCHECK
+ if "$adb" shell pidof org.microcore.genesis.kareta:catalog;then echo 'Unexpected catalog worker';return 1;fi
+ "$adb" shell input keyevent 4
+ sleep 1
+ ui_dump
+ grep -Fq 'package="org.microcore.genesis.kareta"' "$smoke/ui.xml"
+ echo "Map download passive unpaired entry $tag PASS; no scan, request or payload."
+}
+geo_capture brand
 burger_capture(){
  local tag="$1" attempt found name closed=0
  burger_open
@@ -799,6 +870,7 @@ sleep 1
 ui_dump
 notices_capture graphite
 burger_capture graphite
+geo_capture graphite
 for pair in 'Главная|home' 'Мастера|masters' 'Услуги|services' 'Сообщество|community';do
  label=${pair%|*};file=${pair#*|}
  nav_action tap "$label"
@@ -831,6 +903,7 @@ sleep 1
 ui_dump
 notices_capture ceramic
 burger_capture ceramic
+geo_capture ceramic
 theme_dialog
 theme_assert 'Светлая керамика'
 theme_select 'Гармония · малахит'
@@ -846,6 +919,7 @@ sleep 1
 ui_dump
 notices_capture malachite
 burger_capture malachite
+geo_capture malachite
 theme_dialog
 theme_assert 'Гармония · малахит'
 theme_select 'Гармония · фиалка'
@@ -861,6 +935,7 @@ sleep 1
 ui_dump
 notices_capture violet
 burger_capture violet
+geo_capture violet
 theme_dialog
 theme_assert 'Гармония · фиалка'
 theme_select 'Фирменная Карета'
@@ -1165,6 +1240,7 @@ sleep 1
 ui_dump
 notices_capture 480
 burger_capture 480
+geo_capture 480
 nav_action tap 'Мой аккаунт'
 ui_dump
 nav_action assert 'Мой аккаунт'
@@ -1192,6 +1268,7 @@ sleep 1
 ui_dump
 notices_capture large-font
 burger_capture large-font
+geo_capture large-font
 nav_action tap 'Мой аккаунт'
 ui_dump
 nav_action assert 'Мой аккаунт'
