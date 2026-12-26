@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+case "$1" in install|upgrade)
+ # Account for source unpack + one immutable generation on same partition; never delete existing data.
+ # Reject insufficient free inodes even when bytes are available. No automatic cleanup.
+ iu=$(df -Pi /usr | awk 'NR==2{print $4}'); iv=$(df -Pi /var | awk 'NR==2{print $4}')
+ if [ "$(stat -c %d /usr)" = "$(stat -c %d /var)" ]; then
+  [ "$iu" -ge 4000 ] || { echo 'KARETA: insufficient free inodes' >&2; exit 1; }
+ else
+  [ "$iu" -ge 2000 ] && [ "$iv" -ge 2000 ] || { echo 'KARETA: insufficient free inodes' >&2; exit 1; }
+ fi
+ u=$(df -Pk /usr | awk 'NR==2{print $4}'); v=$(df -Pk /var | awk 'NR==2{print $4}')
+ if [ "$(stat -c %d /usr)" = "$(stat -c %d /var)" ]; then
+  [ "$u" -ge 3000000 ] || { echo 'KARETA: требуется минимум 3 ГБ свободного места для установки и поколения' >&2; exit 1; }
+ else
+  [ "$u" -ge 1500000 ] && [ "$v" -ge 1500000 ] || { echo 'KARETA: /usr и /var должны иметь по 1.5 ГБ свободного места' >&2; exit 1; }
+ fi;;
+esac

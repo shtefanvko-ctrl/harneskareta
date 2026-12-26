@@ -1,7 +1,7 @@
 [Unit]
 Description=KARETA MicroCore API dedicated PHP-FPM
-After=mariadb.service
-Requires=mariadb.service
+After=mysql.service mariadb.service
+# Order after whichever existing database service is active; never pull in both engines.
 [Service]
 Type=simple
 User=kareta-api
@@ -9,6 +9,7 @@ Group=kareta-api
 RuntimeDirectory=kareta-api
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=restart
+ExecStartPre=/usr/bin/test -S /run/mysqld/mysqld.sock
 ExecStart=/usr/lib/kareta-microcore/api-server/install/fpm-start.sh
 ExecStartPost=/bin/sh -c 'for i in 1 2 3 4 5 6 7 8 9 10; do [ -S /run/kareta-api/php-fpm.sock ] && exit 0; sleep 0.5; done; exit 1'
 Restart=on-failure
