@@ -73,7 +73,7 @@ public final class MainActivity extends ThemedActivity {
     private LinearLayout platforms;
     private static final int SCAN = 40;
     private static final int CAMERA = 41;
-    private static final int FIRST_ACCESS=42, CITY_ACCESS=43;
+    private static final int FIRST_ACCESS=42, CITY_ACCESS=43, SCAN_SERVER=44, CAMERA_SERVER=45;
     private CityLocation cityLocation;
     private View cityControl;
     private LinearLayout hermesBar;
@@ -84,7 +84,8 @@ public final class MainActivity extends ThemedActivity {
     private ScrollView accountScrollView;
     private int accountScroll;
     private boolean themeRebuild;
-    private AlertDialog menuDialog;
+    private android.app.Dialog menuDialog,platformsDialog;
+    private KaretaModal burgerModal,appSettingsModal,mapSettingsModal,rulesModal;
     private CityPicker cityPicker;
     private KaretaModal noticesModal;
     private static final String[] OPEN_SITES = {"kareta.kz", "vseuslugi.kz", "electric.kz"};
@@ -137,15 +138,9 @@ public final class MainActivity extends ThemedActivity {
         menuContent = new LinearLayout(this);
         menuContent.setOrientation(LinearLayout.VERTICAL);
         pad(menuContent, 16, 12);
-        add(menuContent,homeLink("grid","Темы оформления",themeLabel(ThemeStore.current(this)),this::openThemeChooser),0);
-
-        TextView catalogue = label(this, "Площадки", 23, INK, true);
-        catalogue.setAccessibilityHeading(true);
-        add(menuContent, catalogue, 0);
-        add(menuContent, label(this, "Каталоги и добавленные площадки", 14, MUTED, false), 3);
+        // Independent platforms are reachable from the account, not the settings-only burger.
         platforms = new LinearLayout(this);
         platforms.setOrientation(LinearLayout.VERTICAL);
-        add(menuContent, platforms, 4);
         renderPlatforms();
 
         LinearLayout connectionCard = new LinearLayout(this);
@@ -172,8 +167,7 @@ public final class MainActivity extends ThemedActivity {
         });
         add(connectionCard, checkConnection, 6);
         add(menuContent, connectionCard, 14);
-        TextView storage=label(this,"Хранилище справочников",15,ACCENT,true);pad(storage,14,12);surface(storage,PAPER,14,BORDER,true);storage.setMinHeight(dp(this,48));storage.setOnClickListener(v->ReferenceStorageDialog.show(this));add(menuContent,storage,8);
-        add(menuContent,homeLink("route","Справочники Linux","Подключение, загрузка и обновление",this::openCatalogSetup),6);
+
 
         diagnosticToggle = label(this, "Диагностика  ▾", 15, ACCENT, true);
         pad(diagnosticToggle, 14, 14);
@@ -346,7 +340,7 @@ public final class MainActivity extends ThemedActivity {
         updateCityIcon(cityCaption());
         actions.addView(cityControl,new LinearLayout.LayoutParams(dp(this,metrics.button),dp(this,48)));
         actions.addView(headerIcon("bell","Уведомления",this::localNotices),new LinearLayout.LayoutParams(dp(this,metrics.button),dp(this,48)));
-        actions.addView(headerIcon("menu","Меню: площадки и связь",this::openMenu),new LinearLayout.LayoutParams(dp(this,metrics.button),dp(this,48)));
+        actions.addView(headerIcon("menu","Меню настроек",this::openMenu),new LinearLayout.LayoutParams(dp(this,metrics.button),dp(this,48)));
         masthead.addView(actions,new LinearLayout.LayoutParams(-2,-2));
         add(column,masthead,0);
         LinearLayout hero=new LinearLayout(this);hermesBar=hero;
@@ -362,7 +356,7 @@ public final class MainActivity extends ThemedActivity {
         shortcuts.addView(heroShortcut("chat","Чаты",()->new AlertDialog.Builder(this).setTitle("Чаты Гермеса").setMessage("Живой диалог пока не подключён. Поиск по каталогу доступен в общей строке Гермеса.").setNeutralButton("Поиск",(d,w)->openUnifiedSearch()).setNegativeButton("Активировать аккаунт",(d,w)->openAccountActivation()).setPositiveButton("Закрыть",null).show()),chatSize);
         LinearLayout.LayoutParams qrSize=new LinearLayout.LayoutParams(dp(this,48),dp(this,48));
         qrSize.leftMargin=dp(this,metrics.heroGap);
-        shortcuts.addView(heroShortcut("qr","Сканировать QR",this::startScan),qrSize);
+        shortcuts.addView(heroShortcut("qr","QR площадки",this::startScan),qrSize);
         LinearLayout.LayoutParams shortcutSize=new LinearLayout.LayoutParams(metrics.stackedHermes?-1:-2,-2);
         if(metrics.stackedHermes)shortcutSize.topMargin=dp(this,metrics.heroGap);
         hero.addView(shortcuts,shortcutSize);
@@ -486,7 +480,8 @@ public final class MainActivity extends ThemedActivity {
             AccountSurface.tile(this,"pin","Город","Выбор или автоопределение",this::showCityChoice)),10);
         TextView settings=label(this,"Настройки",16,INK,true);settings.setAccessibilityHeading(true);add(body,settings,16);
         add(body,AccountSurface.setting(this,"activity","Доступы приложения","Камера, контакты, геолокация, уведомления",this::showFirstAccess),6);
-        add(body,AccountSurface.setting(this,"grid","Связь и настройки","Устройства, площадки и диагностика",this::openMenu),3);
+        add(body,AccountSurface.setting(this,"grid","Настройки приложения","Темы, связь и диагностика",this::openMenu),3);
+        add(body,AccountSurface.setting(this,"grid","Мои площадки","Управление источниками",this::openPlatforms),3);
         return scroll;
     }
 
@@ -546,7 +541,7 @@ public final class MainActivity extends ThemedActivity {
                 showCatalogGuideState(next);
                 if(!clicked)return;
                 if(busy){Toast.makeText(this,"Дождитесь текущей операции.",Toast.LENGTH_SHORT).show();return;}
-                if(next.action==CatalogSetupGuide.Action.PAIR_QR)startScan();
+                if(next.action==CatalogSetupGuide.Action.PAIR_QR)startServerScan();
                 else if(next.action==CatalogSetupGuide.Action.OPEN_ROUTE)startActivity(new Intent(this,CatalogRouteActivity.class));
             });
         });
@@ -718,6 +713,8 @@ public final class MainActivity extends ThemedActivity {
     @Override protected void onDestroy(){
         if(cityPicker!=null){cityPicker.dismiss();cityPicker=null;}
         if(noticesModal!=null){noticesModal.dismiss();noticesModal=null;}
+        for(KaretaModal d:new KaretaModal[]{burgerModal,appSettingsModal,mapSettingsModal,rulesModal})if(d!=null)d.dismiss();
+        if(menuDialog!=null)menuDialog.dismiss();if(platformsDialog!=null)platformsDialog.dismiss();
         if(contactsPane!=null){contactsPane.close();contactsPane=null;}
         if(servicesTabPane!=null){servicesTabPane.close();servicesTabPane=null;}
         if(masterPane!=null){masterPane.close();masterPane=null;}
@@ -1135,16 +1132,61 @@ public final class MainActivity extends ThemedActivity {
     }
 
     private void openMenu() {
-        if (menuDialog != null && menuDialog.isShowing()) return;
-        ScrollView viewport = new ScrollView(this);
-        viewport.addView(menuContent);
-        menuDialog = new AlertDialog.Builder(this).setTitle("Меню Кареты")
-            .setView(viewport).setPositiveButton("Готово", null).create();
-        menuDialog.setOnDismissListener(dialog -> {
-            viewport.removeView(menuContent);
-            menuDialog = null;
-        });
-        menuDialog.show();
+        if(burgerModal==null)burgerModal=new KaretaModal(this);
+        burgerModal.show("menu","Настройки","",
+            new KaretaModal.Action("grid","Настройки приложения","Темы и доступы",this::openAppSettings),
+            new KaretaModal.Action("bell","Уведомления","",this::localNotices),
+            new KaretaModal.Action("car","Диагностика автомобиля ELM327","Выбор автомобиля",this::openGarageDiagnostics),
+            new KaretaModal.Action("orders","Правила","",this::openRules),
+            new KaretaModal.Action("qr","Подключить сервер по QR","Linux / MicroCore",this::startServerScan),
+            new KaretaModal.Action("pin","Карты","Просмотр и загрузка",this::openMapSettings),
+            new KaretaModal.Action("activity","Состояние сервера","Связь, справочники и технические параметры",this::openNodeSettings));
+    }
+    private void openAppSettings(){
+        if(appSettingsModal==null)appSettingsModal=new KaretaModal(this);
+        appSettingsModal.show("grid","Настройки приложения","",
+            new KaretaModal.Action("grid","Темы оформления",themeLabel(ThemeStore.current(this)),this::openThemeChooser),
+            new KaretaModal.Action("activity","Доступы приложения","Разрешения Android",this::showFirstAccess),
+            new KaretaModal.Action("chip","Хранилище справочников","",()->ReferenceStorageDialog.show(this)));
+    }
+    private void openGarageDiagnostics(){
+        showTab(HOME_TAB);
+        openWorld("garage",null);
+        if(worldPane!=null)worldPane.garageDiagnostics();
+    }
+    private void openRules(){
+        if(rulesModal==null)rulesModal=new KaretaModal(this);
+        rulesModal.show("orders","Правила","Официальные правила сервиса пока не опубликованы. Доступы и передача данных требуют отдельного согласия.",
+            new KaretaModal.Action("activity","Доступы приложения","",this::showFirstAccess));
+    }
+    private void openMapSettings(){
+        if(mapSettingsModal==null)mapSettingsModal=new KaretaModal(this);
+        mapSettingsModal.show("pin","Карты","",
+            new KaretaModal.Action("pin","Открыть карту","Внутри Кареты",()->openMap(false)),
+            new KaretaModal.Action("route","Загрузить географию и карту","Подписанный список и отдельное подтверждение",this::openCatalogSetup));
+    }
+    private void openNodeSettings(){
+        if(menuDialog!=null&&menuDialog.isShowing())return;
+        menuDialog=showPersistentPanel("Состояние сервера",menuContent,false);
+    }
+    private void openPlatforms(){
+        if(platformsDialog!=null&&platformsDialog.isShowing())return;
+        platformsDialog=showPersistentPanel("Мои площадки",platforms,true);
+    }
+    private android.app.Dialog showPersistentPanel(String title,LinearLayout content,boolean platformPanel){
+        if(content.getParent()!=null||isFinishing()||isDestroyed())return null;
+        android.app.Dialog dialog=new android.app.Dialog(this);dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setClipChildren(false);root.setClipToPadding(false);pad(root,12,10);
+        DashboardSurface.card(root,24,false);
+        TextView heading=label(this,title,20,INK,true);heading.setAccessibilityHeading(true);add(root,heading,2);
+        ScrollView viewport=new ScrollView(this);viewport.setClipChildren(true);viewport.setClipToPadding(true);viewport.addView(content);root.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));
+        TextView close=label(this,"Закрыть",15,ACCENT,true);close.setGravity(Gravity.CENTER);close.setMinHeight(dp(this,48));DashboardSurface.card(close,16,true);close.setOnClickListener(v->dialog.dismiss());add(root,close,6);
+        dialog.setContentView(root);dialog.setOnDismissListener(d->{viewport.removeView(content);if(platformPanel){if(platformsDialog==dialog)platformsDialog=null;}else if(menuDialog==dialog)menuDialog=null;});
+        dialog.show();android.view.Window window=dialog.getWindow();if(window!=null){
+            window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setDimAmount(ThemeStore.dialogDim(this));
+            int[] safe=CityDialogWindow.safe(this,480,650,10,16);window.setGravity(Gravity.CENTER);window.setLayout(safe[0],safe[1]);
+            window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        }return dialog;
     }
 
     private void chooseContact() {
@@ -1296,7 +1338,7 @@ public final class MainActivity extends ThemedActivity {
             + (nativeCatalog ? ", открыть каталог" : ", открыть данные площадки"));
         button.setFocusable(true);
         button.setOnClickListener(view -> {
-            if (menuDialog != null) menuDialog.dismiss();
+            if (platformsDialog != null) platformsDialog.dismiss();
             startActivity(nativeCatalog ? new Intent(this, CatalogActivity.class)
                 : new Intent(this, PlatformActivity.class).putExtra("domain", domain));
         });
@@ -1313,17 +1355,18 @@ public final class MainActivity extends ThemedActivity {
         add(platforms,button,8);
     }
 
-    private void startScan() {
-        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA);
-            return;
+    private void startScan(){startScan(false);}
+    private void startServerScan(){startScan(true);}
+    private void startScan(boolean server){
+        if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{Manifest.permission.CAMERA},server?CAMERA_SERVER:CAMERA);return;
         }
-        startActivityForResult(new Intent(this, ScanActivity.class), SCAN);
+        startActivityForResult(new Intent(this,ScanActivity.class),server?SCAN_SERVER:SCAN);
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(code, permissions, grants);
-        if (code == CAMERA && grants.length == 1 && grants[0] == PackageManager.PERMISSION_GRANTED) startScan();
+        if ((code == CAMERA||code==CAMERA_SERVER) && grants.length == 1 && grants[0] == PackageManager.PERMISSION_GRANTED) startScan(code==CAMERA_SERVER);
         if(code==ContactsPane.READ&&contactsPane!=null)contactsPane.permissionResult(code);
         if(code==FIRST_ACCESS)afterFirstAccess();
         if(code==CITY_ACCESS&&checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED){cityPrefs().edit().putBoolean("city_auto",true).apply();detectCity();}
@@ -1331,8 +1374,12 @@ public final class MainActivity extends ThemedActivity {
 
     @Override public void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
-        if (code != SCAN || result != RESULT_OK) return;
+        if ((code != SCAN&&code!=SCAN_SERVER) || result != RESULT_OK) return;
         QrInvite invite = QrInvite.parse(data == null ? null : data.getStringExtra("qr"));
+        if(invite!=null&&!invite.acceptsPurpose(code==SCAN_SERVER)){
+            new AlertDialog.Builder(this).setMessage(code==SCAN_SERVER?"Для подключения нужен QR Linux / MicroCore.":"Для QR сервера используйте Настройки → Подключить сервер по QR.")
+                .setPositiveButton("Понятно",null).show();return;
+        }
         if (invite == null) {
             new AlertDialog.Builder(this).setMessage("Этот QR не является площадкой HTTPS или приглашением MicroCore LAN.")
                 .setPositiveButton("Понятно", null).show();
