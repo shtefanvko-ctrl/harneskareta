@@ -95,6 +95,7 @@ final class CityPicker {
                 android.graphics.Rect frame=new android.graphics.Rect();outer.getWindowVisibleDisplayFrame(frame);
                 int height=ime&&frame.height()>0?Math.min(safe[1],CityDialogMetrics.extent(frame.height(),0,0,dp(host,8),dp(host,680))):safe[1];
                 current.setLayout(safe[0],height);
+                ThemeStore.dialogBars(current,host);
             }
             heading.setVisibility(visibility);modes.setVisibility(visibility);locate.setVisibility(visibility);
             manual.setVisibility(visibility);close.setVisibility(visibility);

@@ -245,6 +245,7 @@ ui_dump
 grep -Fq '1 из 90 городов' "$smoke/ui.xml"
 grep -Fq 'Усть-Каменогорск' "$smoke/ui.xml"
 "$adb" exec-out screencap -p > "$visual_dir/city-search-keyboard.png"
+nav_contrast city-ime
 # Select the visible result without dismissing the dialog. Back can close a
 # dialog when a hardware keyboard is configured; click path is the real goal.
 coords="$(python3 - "$smoke/ui.xml" <<'PYCITYSELECT'
@@ -378,6 +379,7 @@ PYMASTERFOCUS
 ui_dump
 grep -Fq 'text="CIQA"' "$smoke/ui.xml"
 "$adb" exec-out screencap -p > "$visual_dir/masters-keyboard.png"
+nav_contrast masters-ime
 "$adb" shell dumpsys input_method > "$smoke/master-ime.txt"
 if grep -Eq 'mInputShown=true|mIsInputViewShown=true|mShowRequested=true' "$smoke/master-ime.txt";then "$adb" shell input keyevent 4;fi
 sleep 1
