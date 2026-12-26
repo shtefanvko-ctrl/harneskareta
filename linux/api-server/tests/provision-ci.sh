@@ -16,8 +16,11 @@ trap report_failure ERR
 
 for t in "$dst" /etc/kareta-microcore/api-db.php /var/lib/kareta-api-install;do [[ ! -e "$t" && ! -L "$t" ]] || { echo 'preexisting host state; do not proceed' >&2; exit 1; };done
 ! getent passwd kareta-api >/dev/null
-sudo systemctl start mariadb.service
-admin(){ sudo mariadb --no-defaults --protocol=socket --socket=/run/mysqld/mysqld.sock --user=root --batch --skip-column-names "$@"; }
+db_variant=${KARETA_CI_DB_VARIANT:-mariadb}
+case "$db_variant" in mysql|mariadb) ;; *) exit 1;; esac
+sudo systemctl start "$db_variant.service"
+client=$(command -v mysql || command -v mariadb)
+admin(){ sudo "$client" --no-defaults --protocol=socket --socket=/run/mysqld/mysqld.sock --user=root --batch --skip-column-names "$@"; }
 [[ $(admin -e "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='kareta_microcore_api'; SELECT COUNT(*) FROM mysql.user WHERE User='kareta_api_reader' AND Host='localhost';") == $'0\n0' ]]
 # Synthetic unrelated DB marker must survive untouched.
 admin -e 'CREATE DATABASE kareta_ci_legacy_fixture; CREATE TABLE kareta_ci_legacy_fixture.marker(id INT PRIMARY KEY,value VARCHAR(20)); INSERT INTO kareta_ci_legacy_fixture.marker VALUES(1,"legacy-fixture");'

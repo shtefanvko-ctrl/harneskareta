@@ -11,7 +11,8 @@ for p in "$conf" "$state" "$conf/api-db.php";do [[ ! -L "$p" ]] || { echo 'KARET
 if [[ -e "$state" ]];then [[ -d "$state" && $(stat -c '%u:%a' "$state") == 0:700 ]] || { echo 'KARETA API: unexpected installer state ownership' >&2;exit 1;};else install -d -m 0700 -o root -g root "$state";fi
 exec 9>"$state/install.lock";flock -n 9 || { echo 'KARETA API: installer busy' >&2;exit 1;}
 # Database is accessed by local privileged Unix socket only, not a remote or hard-coded password.
-mysql(){ mariadb --no-defaults --protocol=socket --socket=/run/mysqld/mysqld.sock --user=root --batch --skip-column-names "$@"; }
+client=$(command -v mysql || command -v mariadb) || { echo "KARETA API: existing SQL client unavailable" >&2; exit 1; }
+mysql(){ "$client" --no-defaults --protocol=socket --socket=/run/mysqld/mysqld.sock --user=root --batch --skip-column-names "$@"; }
 mysql -e 'SELECT 1' >/dev/null
 check_exists(){ mysql -e "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='kareta_microcore_api'; SELECT COUNT(*) FROM mysql.user WHERE User='kareta_api_reader' AND Host='localhost';"; }
 fail(){ printf '%s\n' "KARETA API: $*" >&2;exit 1; }
@@ -54,7 +55,7 @@ fi
 # Prove the existing reader actually authenticates with the stored random secret. Never reset passwords.
 reader_cnf=$(mktemp "$state/reader.XXXXXX");trap 'rm -f -- "$reader_cnf"' EXIT
 printf '[client]\nuser=kareta_api_reader\npassword=%s\nprotocol=socket\nsocket=/run/mysqld/mysqld.sock\n' "$secret" > "$reader_cnf"
-reader(){ mariadb --defaults-file="$reader_cnf" --batch --skip-column-names "$@"; }
+reader(){ "$client" --defaults-file="$reader_cnf" --batch --skip-column-names "$@"; }
 [[ $(reader -e 'SELECT CURRENT_USER()' 2>/dev/null) == kareta_api_reader@localhost ]]||fail 'reader credential does not match owned installation'
 # Reject every unrelated grant before repairing a missing allowed grant after interruption.
 grants=$(mysql -e "SHOW GRANTS FOR 'kareta_api_reader'@'localhost'");

@@ -1,0 +1,12 @@
+Package: kareta-microcore
+Version: 0.138-1~api4
+Section: net
+Priority: optional
+Architecture: amd64
+Maintainer: KARETA project <maintainer@localhost>
+Installed-Size: 554836
+Depends: php-fpm (>= 2:8.1) | php8.3-fpm | php8.4-fpm | php8.2-fpm | php8.1-fpm, php-mysql, mysql-server | mysql-server-8.0 | mariadb-server, mysql-client | mysql-client-8.0 | mariadb-client, nginx, python3 (>= 3.8), adduser, iproute2, qrencode, sudo, systemd, init-system-helpers, util-linux
+Description: KARETA MicroCore full local server API candidate
+ One complete reference data archive with 19 SQLite databases and 9 companions.
+ Installs a private local node and bounded operator-controlled LAN pairing.
+ No public listener or production KARETA database is changed automatically.

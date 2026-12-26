@@ -16,6 +16,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y mariadb-server mariadb-client php-fpm php-cli php-mysql nginx
+      - name: Prove APT dependency plan preserves installed MariaDB
+        run: bash linux/api-server/tests/package-plan-ci.sh
       - name: Verify API PHP syntax and dispatch
         run: |
           cd linux/api-server
@@ -45,3 +47,19 @@ jobs:
             ${{ runner.temp }}/fixture-receipt.json
             ${{ runner.temp }}/actual-http-receipt.json
           if-no-files-found: error
+  mysql-preservation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ensure Ubuntu MySQL remains installed without removing packages
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get --no-remove install -y mysql-server mysql-client php-fpm php-cli php-mysql nginx
+          sudo systemctl start mysql.service
+          mysql --version
+          sudo mysql -e 'SELECT VERSION()'
+      - name: Prove APT dependency plan preserves installed MySQL
+        run: bash linux/api-server/tests/package-plan-ci.sh
+      - name: Provision while preserving existing MySQL database and account
+        run: KARETA_CI_DB_VARIANT=mysql bash linux/api-server/tests/provision-ci.sh
