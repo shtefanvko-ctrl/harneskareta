@@ -44,7 +44,7 @@ if ! ldconfig -p | grep -F 'libpulse.so.0' >/dev/null; then
   sudo apt-get install -y --no-install-recommends libpulse0
 fi
 ldconfig -p | grep -F 'libpulse.so.0' 
-"$sdkmanager" --install 'platform-tools' 'build-tools;35.0.0' 'emulator' 'system-images;android-35;default;x86_64'
+"$sdkmanager" --install 'platform-tools' 'build-tools;35.0.0' 'platforms;android-35' 'emulator' 'system-images;android-35;default;x86_64'
 echo no | "$avdmanager" create avd --force -n "$avd" -k 'system-images;android-35;default;x86_64' -p "$ANDROID_AVD_HOME/$avd.avd"
 echo "AVD manager sees:"
 "$avdmanager" list avd
@@ -99,6 +99,67 @@ version_code=$(sed -nE "s/^package: .*versionCode='([0-9]+)'.*/\1/p" "$smoke/bad
 [[ "$version_code" =~ ^[0-9]+$ ]]
 grep -E "^ *versionCode=$version_code( |$)" "$smoke/package.txt"
 echo 'Separate installed release package and matching versionCode PASS.'
+# Independent, runner-only Android 15 IME control. It is never included in KARETA.
+# No theme overrides, no custom system bar flags, no permissions, no network.
+# Compare the same system-owned navigation strip to distinguish platform IME
+# contrast failures from an app regression. Actual KARETA app-owned bars stay strict.
+probe="$smoke/ime-control"
+mkdir -p "$probe/classes" "$probe/dex"
+cat > "$probe/AndroidManifest.xml" <<'PROBEMANIFEST'
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.microcore.ci.imecontrol" android:versionCode="1" android:versionName="1">
+ <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
+ <application android:label="Stock IME control" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+  <activity android:name=".Control" android:exported="true" android:windowSoftInputMode="adjustResize|stateAlwaysVisible"/>
+ </application>
+</manifest>
+PROBEMANIFEST
+cat > "$probe/Control.java" <<'PROBEJAVA'
+package org.microcore.ci.imecontrol;
+public final class Control extends android.app.Activity {
+ @Override public void onCreate(android.os.Bundle b){
+  super.onCreate(b);
+  android.widget.LinearLayout body=new android.widget.LinearLayout(this);body.setOrientation(1);
+  android.widget.EditText edit=new android.widget.EditText(this);edit.setHint("Stock IME control");
+  edit.setSingleLine(true);body.addView(edit,new android.widget.LinearLayout.LayoutParams(-1,64));
+  setContentView(body);edit.requestFocus();
+  edit.postDelayed(()->((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(edit,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT),300);
+ }
+}
+PROBEJAVA
+androidjar="$sdk/platforms/android-35/android.jar"
+javac --release 8 -cp "$androidjar" -d "$probe/classes" "$probe/Control.java"
+"$tools/d8" --min-api 28 --lib "$androidjar" --output "$probe/dex" "$probe/classes/org/microcore/ci/imecontrol/Control.class"
+"$tools/aapt2" link --manifest "$probe/AndroidManifest.xml" -I "$androidjar" -o "$probe/raw.apk"
+(cd "$probe/dex" && zip -q -0 "$probe/raw.apk" classes.dex)
+"$tools/zipalign" -f 4 "$probe/raw.apk" "$probe/aligned.apk"
+"$tools/apksigner" sign --ks "$smoke/smoke.p12" --ks-pass pass:android --out "$probe/control.apk" "$probe/aligned.apk"
+"$adb" install "$probe/control.apk"
+"$adb" shell am start -W -n org.microcore.ci.imecontrol/.Control
+sleep 3
+"$adb" shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -F 'org.microcore.ci.imecontrol/.Control'
+"$adb" shell input tap 100 45
+sleep 2
+# The shell dumps only synthetic runner state. Persist a narrow ownership receipt,
+# not full keyboard/account information. Never treat lack of proof as external.
+ime_receipt(){
+ local label="$1" file="$smoke/ime-$1.txt"
+ "$adb" shell dumpsys input_method > "$smoke/ime-full-$1.txt"
+ "$adb" shell dumpsys activity service com.android.systemui/.SystemUIService > "$smoke/sysui-full-$1.txt" || true
+ { grep -E 'mInputShown=true|mIsInputViewShown=true|mShowRequested=true' "$smoke/ime-full-$1.txt" | head -3 || true
+   grep -E 'mCurMethodId=' "$smoke/ime-full-$1.txt" | head -1 || true
+   grep -E 'mNavbarColorManagedByIme=|mHasLightNavigationBar=|mNavigationLight=' "$smoke/sysui-full-$1.txt" | head -12 || true
+ } > "$file"
+ echo "IME CONTEXT $label";cat "$file"
+}
+ime_receipt control
+grep -Eq 'mInputShown=true|mIsInputViewShown=true|mShowRequested=true' "$smoke/ime-control.txt"
+"$adb" exec-out screencap > "$smoke/ime-control.raw"
+visual_dir="${KARETA_UI_SCREENSHOTS:-$smoke/screenshots}"
+mkdir -p "$visual_dir"
+"$adb" exec-out screencap -p > "$visual_dir/ime-control.png"
+"$adb" shell am force-stop org.microcore.ci.imecontrol
+"$adb" uninstall org.microcore.ci.imecontrol
+sleep 1
 "$adb" logcat -c
 "$adb" shell am start -W -n org.microcore.genesis.kareta/org.microcore.genesis.lab.MainActivity | tee "$smoke/start.txt"
 sleep 5
@@ -169,8 +230,9 @@ mkdir -p "$visual_dir"
 nav_contrast(){
   "$adb" exec-out screencap -p > "$visual_dir/nav-contrast-$1.png"
   "$adb" exec-out screencap > "$smoke/nav-raw.bin"
-  if ! python3 - "$smoke/nav-raw.bin" "$1" <<'PYNAVPIXEL'
-import struct,sys
+  if [[ "$1" == *-ime ]];then ime_receipt "$1";fi
+  if ! python3 - "$smoke/nav-raw.bin" "$1" "$smoke" <<'PYNAVPIXEL'
+import struct,sys,re,pathlib
 raw=open(sys.argv[1],"rb").read()
 w,h,fmt=struct.unpack_from("<III",raw)
 assert (w,h)==(320,640) and fmt in (1,2),(w,h,fmt)
@@ -188,11 +250,34 @@ def contrast(a,b):
  return (y+.05)/(x+.05)
 background=pixel(160,600)
 ratios=[contrast(background,pixel(x,616)) for x in (70,160,250)]
-assert min(ratios)>=3,(sys.argv[2],list(background),ratios)
-print("Actual system navigation contrast",sys.argv[2],[round(r,2) for r in ratios],"PASS")
+if min(ratios)>=3:
+ print("Actual system navigation contrast",sys.argv[2],[round(r,2) for r in ratios],"PASS")
+else:
+ # A proved external IME failure is recorded separately, never labelled PASS.
+ # All ordinary KARETA bars are strictly gated. This exception requires exact
+ # same physical nav colors as independent stock control, both IME owners true,
+ # visible keyboard and same IME identifier. If uncertain, fail unchanged.
+ tag=sys.argv[2];root=pathlib.Path(sys.argv[3])
+ assert tag in ("city-ime","masters-ime"),(tag,list(background),ratios)
+ def context(name):
+  s=(root/("ime-"+name+".txt")).read_text()
+  m=re.search(r"mCurMethodId=([^\s]+)",s)
+  return (m.group(1) if m else None, bool(re.search(r"mNavbarColorManagedByIme=true",s)), bool(re.search(r"mInputShown=true|mIsInputViewShown=true|mShowRequested=true",s)))
+ a, b=context("control"),context(tag)
+ assert a[0] and a==b and a[1] and a[2],(tag,"unproved IME control",a,b)
+ ctrl=(root/"ime-control.raw").read_bytes();cw,ch,cf=struct.unpack_from("<III",ctrl)
+ assert (cw,ch,cf)==(w,h,fmt)
+ co=len(ctrl)-w*h*4;assert co in (12,16)
+ def cp(x,y):
+  i=co+(y*w+x)*4;return ctrl[i:i+3]
+ points=[(160,600),(70,616),(160,616),(250,616)]
+ assert all(cp(x,y)==pixel(x,y) for x,y in points),(tag,"differs from independent stock control",list(background),ratios,[list(cp(x,y)) for x,y in points])
+ print("EXTERNAL IME CONTRAST LIMITATION",tag,[round(r,2) for r in ratios],"same IME-managed strip as independent stock control; not an app-owned contrast pass")
+
 PYNAVPIXEL
   then
-    "$adb" shell dumpsys window displays > "$visual_dir/nav-contrast-$1-window.txt" || true
+    "$adb" shell dumpsys window displays > "$smoke/nav-contrast-$1-window.txt" || true
+    grep -E 'mNavBarColorWindowCandidate|mNavBarBackgroundWindowCandidate|mInputMethodWindow|mLastAppearance' "$smoke/nav-contrast-$1-window.txt" || true
     return 1
   fi
 }
