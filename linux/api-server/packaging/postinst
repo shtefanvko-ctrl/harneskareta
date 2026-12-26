@@ -1,0 +1,43 @@
+#!/bin/sh
+set -eu
+case "$1" in configure)
+ if ! getent passwd kareta-microcore >/dev/null; then
+  adduser --system --group --home /var/lib/kareta-microcore --no-create-home kareta-microcore
+ fi
+ [ "$(getent passwd kareta-microcore | cut -d: -f6)" = /var/lib/kareta-microcore ] || { echo 'Unexpected preexisting account; refusing installation' >&2; exit 1; }
+ [ "$(id -u kareta-microcore)" -ne 0 ] && [ "$(id -u kareta-microcore)" -lt 1000 ] || exit 1
+ # systemd creates the service state directory. Never chown recursively or reset existing state.
+ if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload
+  deb-systemd-helper enable kareta-microcore.service >/dev/null
+  deb-systemd-invoke restart kareta-microcore.service
+ else
+  deb-systemd-helper enable kareta-microcore.service >/dev/null
+  echo 'KARETA: systemd не запущен, подготовка произойдёт после загрузки.'
+ fi
+ # Dedicated API. Never silently report a usable server if the database or local origin failed.
+ if [ -d /run/systemd/system ]; then
+  if [ -d /var/lib/mysql-8.0 ]; then
+   echo "KARETA API: previous MySQL data directory detected; confirm recovery before provisioning." >&2; exit 1
+  fi
+  # Use the already installed, active database server. Never replace or migrate it.
+  if systemctl is-active --quiet mysql.service; then :
+  elif systemctl is-active --quiet mariadb.service; then :
+  else
+   echo "KARETA API: existing MySQL/MariaDB service is not active; refusing to start or replace a database blindly." >&2; exit 1
+  fi
+  /usr/lib/kareta-microcore/api-server/install/provision-api.sh
+  systemctl daemon-reload
+  deb-systemd-helper enable kareta-api-fpm.service kareta-api-http.service >/dev/null
+  deb-systemd-invoke restart kareta-api-fpm.service
+  deb-systemd-invoke restart kareta-api-http.service
+  /usr/lib/kareta-microcore/api-server/install/verify-origin.py
+ else
+  echo 'KARETA API: systemd недоступен; полная конфигурация не подтверждена.' >&2
+  exit 1
+ fi
+ # Only the explicitly invoking non-root desktop user; no guessing other home directories.
+ if [ -n "${SUDO_USER:-}" ] && id "$SUDO_USER" >/dev/null 2>&1 && [ "$(id -u "$SUDO_USER")" -ge 1000 ]; then
+  runuser -u "$SUDO_USER" -- /usr/bin/kareta-microcore-desktop || echo 'Ярлык можно создать командой kareta-microcore-desktop.'
+ fi;;
+esac
