@@ -166,6 +166,37 @@ if tap_label 'Не сейчас';then ui_dump;fi
 # Visual regression evidence for synthetic-only UI (no private owner assets).
 visual_dir="${KARETA_UI_SCREENSHOTS:-$smoke/screenshots}"
 mkdir -p "$visual_dir"
+nav_contrast(){
+  "$adb" exec-out screencap -p > "$visual_dir/nav-contrast-$1.png"
+  "$adb" exec-out screencap > "$smoke/nav-raw.bin"
+  if ! python3 - "$smoke/nav-raw.bin" "$1" <<'PYNAVPIXEL'
+import struct,sys
+raw=open(sys.argv[1],"rb").read()
+w,h,fmt=struct.unpack_from("<III",raw)
+assert (w,h)==(320,640) and fmt in (1,2),(w,h,fmt)
+offset=len(raw)-w*h*4
+assert offset in (12,16),offset
+def pixel(x,y):
+ i=offset+(y*w+x)*4
+ return raw[i:i+3]
+def lum(rgb):
+ a=[v/255 for v in rgb]
+ a=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in a]
+ return sum(x*y for x,y in zip(a,(.2126,.7152,.0722)))
+def contrast(a,b):
+ x,y=sorted((lum(a),lum(b)))
+ return (y+.05)/(x+.05)
+background=pixel(160,600)
+ratios=[contrast(background,pixel(x,616)) for x in (70,160,250)]
+assert min(ratios)>=3,(sys.argv[2],list(background),ratios)
+print("Actual system navigation contrast",sys.argv[2],[round(r,2) for r in ratios],"PASS")
+PYNAVPIXEL
+  then
+    "$adb" shell dumpsys window displays > "$visual_dir/nav-contrast-$1-window.txt" || true
+    return 1
+  fi
+}
+nav_contrast pre-city
 # App-owned modal: exact header interaction, repeated open/back/close, no location
 # permission request or city mutation merely from viewing the choices.
 city_modal_open(){
@@ -233,6 +264,7 @@ city_modal_open
 sleep 1
 ui_dump
 echo 'Official 90-city offline list, search, actual local selection and restoration PASS.'
+nav_contrast after-city
 
 # Distinguish the bottom bar from identical captions in body cards.
 nav_action(){
@@ -378,31 +410,7 @@ echo 'Master search edit and tab continuity, map directory entry PASS.'
 # confirmation. The same route must survive the cosmetic Activity recreation.
 # Actual system three-button bar on the pinned 320x640 x86 fixture.
 # Verify pixels rather than treating palette unit tests as system-bar evidence.
-nav_contrast(){
-  "$adb" exec-out screencap > "$smoke/nav-raw.bin"
-  python3 - "$smoke/nav-raw.bin" "$1" <<'PYNAVPIXEL'
-import struct,sys
-raw=open(sys.argv[1],"rb").read()
-w,h,fmt=struct.unpack_from("<III",raw)
-assert (w,h)==(320,640) and fmt in (1,2),(w,h,fmt)
-offset=len(raw)-w*h*4
-assert offset in (12,16),offset
-def pixel(x,y):
- i=offset+(y*w+x)*4
- return raw[i:i+3]
-def lum(rgb):
- a=[v/255 for v in rgb]
- a=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in a]
- return sum(x*y for x,y in zip(a,(.2126,.7152,.0722)))
-def contrast(a,b):
- x,y=sorted((lum(a),lum(b)))
- return (y+.05)/(x+.05)
-background=pixel(160,600)
-ratios=[contrast(background,pixel(x,616)) for x in (70,160,250)]
-assert min(ratios)>=3,(sys.argv[2],list(background),ratios)
-print("Actual system navigation contrast",sys.argv[2],[round(r,2) for r in ratios],"PASS")
-PYNAVPIXEL
-}
+
 theme_dialog(){
   ui_dump
   tap_label 'Меню: площадки и связь'

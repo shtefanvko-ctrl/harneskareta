@@ -75,6 +75,23 @@ final class ThemeStore {
         int nav=android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
         controller.setSystemBarsAppearance((p.dark?0:status)|(!p.dark||protectedBar?nav:0),status|nav);
     }
+    // Floating app-owned dialogs must request the same system glyph appearance as
+    // their Activity. Otherwise the IME/dialog transition can leave SystemUI using
+    // white glyphs on a light host, even after its own window regains focus.
+    static void dialogBars(android.view.Window window,Activity host){
+        if(window==null||host.isDestroyed())return;
+        ThemePalette p=palette(host);View decor=window.getDecorView();
+        boolean protectedBar=threeButtonProtection(p,host.getWindow().getDecorView().getRootWindowInsets());
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            android.view.WindowInsetsController c=decor.getWindowInsetsController();
+            if(c==null)c=window.getInsetsController();
+            if(c!=null)applyAppearance(c,p,protectedBar);
+        }else{
+            int status=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR,nav=View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            int flags=decor.getSystemUiVisibility()&~(status|nav);
+            decor.setSystemUiVisibility(flags|(p.dark?0:status|nav));
+        }
+    }
     static void bars(Activity activity){
         ThemePalette p=palette(activity);
         View decor=activity.getWindow().getDecorView();

@@ -99,7 +99,11 @@ final class CityPicker {
             heading.setVisibility(visibility);modes.setVisibility(visibility);locate.setVisibility(visibility);
             manual.setVisibility(visibility);close.setVisibility(visibility);
         });
-        dialog.setOnDismissListener(d->{epoch.advance();if(pending!=null)ui.removeCallbacks(pending);});
+        dialog.setOnDismissListener(d->{epoch.advance();if(pending!=null)ui.removeCallbacks(pending);
+            if(!host.isFinishing()&&!host.isDestroyed())host.getWindow().getDecorView().post(()->{
+                if(host.hasWindowFocus()&&!host.isFinishing()&&!host.isDestroyed())ThemeStore.bars(host);
+            });
+        });
         input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){epoch.advance();if(pending!=null)ui.removeCallbacks(pending);if(allPlaces){results.removeAllViews();state.setText("Ищу в справочнике…");pending=()->load();ui.postDelayed(pending,250);}else renderKato();}public void afterTextChanged(Editable e){}});
         content.setFocusableInTouchMode(true);content.requestFocus();
         Window window=dialog.getWindow();
@@ -107,9 +111,12 @@ final class CityPicker {
             window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
             window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setDimAmount(.36f);window.setGravity(Gravity.CENTER);
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            ThemeStore.dialogBars(window,host);
         }
         dialog.show();
-        if(window!=null){int[] safe=safeDialogSize();window.setLayout(safe[0],safe[1]);}
+        if(window!=null){int[] safe=safeDialogSize();window.setLayout(safe[0],safe[1]);ThemeStore.dialogBars(window,host);
+            outer.post(()->{if(isShowing()&&dialog.getWindow()==window)ThemeStore.dialogBars(window,host);});
+        }
         renderKato();
     }
     private int[] safeDialogSize(){
