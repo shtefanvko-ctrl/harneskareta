@@ -73,7 +73,7 @@ public final class MainActivity extends ThemedActivity {
     private LinearLayout platforms;
     private static final int SCAN = 40;
     private static final int CAMERA = 41;
-    private static final int FIRST_ACCESS=42, CITY_ACCESS=43, SCAN_SERVER=44, CAMERA_SERVER=45;
+    private static final int FIRST_ACCESS=42, CITY_ACCESS=43, SCAN_SERVER=44, CAMERA_SERVER=45, CHAT_SCREEN=46;
     private CityLocation cityLocation;
     private View cityControl;
     private LinearLayout hermesBar;
@@ -353,7 +353,7 @@ public final class MainActivity extends ThemedActivity {
         shortcuts.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams chatSize=new LinearLayout.LayoutParams(dp(this,48),dp(this,48));
         chatSize.leftMargin=dp(this,metrics.heroGap);
-        shortcuts.addView(heroShortcut("chat","Чаты",()->new AlertDialog.Builder(this).setTitle("Чаты Гермеса").setMessage("Живой диалог пока не подключён. Поиск по каталогу доступен в общей строке Гермеса.").setNeutralButton("Поиск",(d,w)->openUnifiedSearch()).setNegativeButton("Активировать аккаунт",(d,w)->openAccountActivation()).setPositiveButton("Закрыть",null).show()),chatSize);
+        shortcuts.addView(heroShortcut("chat","Чаты Гермеса",()->openChat(false)),chatSize);
         LinearLayout.LayoutParams qrSize=new LinearLayout.LayoutParams(dp(this,48),dp(this,48));
         qrSize.leftMargin=dp(this,metrics.heroGap);
         shortcuts.addView(heroShortcut("qr","QR площадки",this::startScan),qrSize);
@@ -831,12 +831,17 @@ public final class MainActivity extends ThemedActivity {
         return cell;
     }
 
+    private void openChat(boolean community){
+        startActivityForResult(new Intent(this,KaretaChatActivity.class).putExtra("chat_scope",community?"community":"hermes"),CHAT_SCREEN);
+    }
+
     private void renderCommunityCards() {
         communityCards.removeAllViews();
         String[] names={"Ремонты и советы","Ремонты","Вопросы","Советы"};
         TextView title=label(this,names[communityFilter],19,INK,true);
         title.setAccessibilityHeading(true);
         add(communityCards,title,0);
+        add(communityCards,homeLink("chat","Чаты сообщества","Внутри Кареты",()->openChat(true)),8);
         TextView empty=label(this,"Публикации пока не загружены. Лента появится здесь, когда будет доступен источник данных.",14,MUTED,false);
         LinearLayout noPosts=new LinearLayout(this);
         noPosts.setOrientation(LinearLayout.HORIZONTAL);noPosts.setGravity(Gravity.CENTER_VERTICAL);pad(noPosts,14,10);
@@ -1374,6 +1379,13 @@ public final class MainActivity extends ThemedActivity {
 
     @Override public void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if(code==CHAT_SCREEN){
+            if(result==RESULT_OK&&data!=null){
+                String action=data.getStringExtra("chat_action");
+                if("activate".equals(action))openAccountActivation();else if("search".equals(action))openUnifiedSearch();
+            }
+            return;
+        }
         if ((code != SCAN&&code!=SCAN_SERVER) || result != RESULT_OK) return;
         QrInvite invite = QrInvite.parse(data == null ? null : data.getStringExtra("qr"));
         if(invite!=null&&!invite.acceptsPurpose(code==SCAN_SERVER)){

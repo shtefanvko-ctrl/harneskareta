@@ -468,14 +468,35 @@ tap_label 'Закрыть'
 ui_dump
 echo 'Settings-only burger has seven entries and one server-QR action; no scanner opened.'
 burger_capture(){
- local tag="$1"
+ local tag="$1" attempt found name closed=0
  burger_open
  grep -Fq 'Настройки приложения' "$smoke/ui.xml"
  "$adb" exec-out screencap -p > "$visual_dir/burger-$tag.png"
  modal_nav_contrast "burger-$tag"
- "$adb" shell input keyevent 4
- sleep 1
- ui_dump
+ if [[ "$tag" == 480 || "$tag" == large-font ]];then
+   found="$smoke/burger-rows-$tag.txt";: > "$found"
+   for attempt in $(seq 1 7);do
+     burger_visible_rows "$attempt" >> "$found"
+     if [[ "$(sort -u "$found" | wc -l)" -eq 7 ]] && grep -Fq 'text="Закрыть"' "$smoke/ui.xml";then
+       "$adb" exec-out screencap -p > "$visual_dir/burger-bottom-$tag.png"
+       modal_nav_contrast "burger-bottom-$tag"
+       tap_label 'Закрыть'
+       ui_dump
+       if ! grep -Eq 'text="Закрыть"|content-desc="Состояние сервера|Подключить сервер по QR' "$smoke/ui.xml";then closed=1;break;fi
+     fi
+     ui_swipe up
+     ui_dump
+   done
+   [[ "$closed" == 1 ]]
+   for name in 'Настройки приложения' 'Уведомления' 'Диагностика автомобиля ELM327' 'Правила' 'Подключить сервер по QR' 'Карты' 'Состояние сервера';do
+     grep -Fxq "$name" "$found"
+   done
+   echo "Actual burger $tag: seven routes, bottom contrast, explicit close PASS."
+ else
+   "$adb" shell input keyevent 4
+   sleep 1
+   ui_dump
+ fi
  if grep -Fq 'Подключить сервер по QR' "$smoke/ui.xml";then
    echo "Burger remained open: $tag" >&2;return 1
  fi
@@ -589,6 +610,83 @@ done
 nav_action tap 'Главная'
 ui_dump
 echo 'Community filters: four complete targets, selection and content headings PASS.'
+# Insert after nav_action and initial route tests; use exact current synthetic package.
+# Open internal activities by visible tap, prove unavailable rather than fake chat.
+chat_assert(){
+ ui_dump
+ python3 - "$smoke/ui.xml" "$1" <<'PYCHAT'
+import sys,xml.etree.ElementTree as E
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+assert a and all(n.get('package')=='org.microcore.genesis.kareta' for n in a if n.get('package')),a
+assert any(n.get('text')==sys.argv[2] for n in a)
+assert any(n.get('text')=='Чаты пока не подключены' for n in a)
+assert not any(n.get('class')=='android.widget.EditText' or n.get('text')=='Отправить' for n in a)
+assert sum(n.get('clickable')=='true' and n.get('content-desc')=='Активировать аккаунт' for n in a)==1
+PYCHAT
+}
+ui_dump
+tap_label 'Чаты Гермеса'
+chat_assert 'Чаты Гермеса'
+"$adb" exec-out screencap -p > "$visual_dir/chat-hermes.png"
+"$adb" shell input keyevent 4
+sleep 1
+ui_dump
+nav_action assert 'Главная'
+nav_action tap 'Сообщество'
+ui_dump
+tap_label 'Советы'
+ui_dump
+for attempt in $(seq 1 4);do
+ if tap_label 'Чаты сообщества';then break;fi
+ ui_swipe up
+ ui_dump
+done
+chat_assert 'Чаты сообщества'
+"$adb" exec-out screencap -p > "$visual_dir/chat-community.png"
+for attempt in $(seq 1 5);do
+ if tap_label 'Вернуться в сообщество';then break;fi
+ ui_swipe up
+ ui_dump
+done
+ui_dump
+nav_action assert 'Сообщество'
+# Filter can be above the restored viewport; reach it without changing selection.
+for attempt in $(seq 1 5);do
+ if python3 - "$smoke/ui.xml" <<'PYPRESERVE'
+import sys,xml.etree.ElementTree as E
+nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+assert any(n.get('text')=='Советы' and n.get('clickable')=='true' and n.get('selected')=='true' for n in nodes)
+PYPRESERVE
+ then break;fi
+ ui_swipe down
+ ui_dump
+done
+python3 - "$smoke/ui.xml" <<'PYPRESERVEEND'
+import sys,xml.etree.ElementTree as E
+nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+assert any(n.get('text')=='Советы' and n.get('clickable')=='true' and n.get('selected')=='true' for n in nodes)
+PYPRESERVEEND
+tap_label 'Все'
+ui_dump
+nav_action tap 'Главная'
+ui_dump
+nav_action assert 'Главная'
+echo 'Both chat routes stay inside KARETA, truthful offline state, no send control.'
+
+chat_capture(){
+ local tag="$1"
+ tap_label 'Чаты Гермеса'
+ ui_dump
+ "$adb" shell dumpsys activity activities > "$smoke/chat-activity.txt"
+ grep -E 'topResumedActivity|mResumedActivity' "$smoke/chat-activity.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.KaretaChatActivity'
+ grep -Fq 'Чаты пока не подключены' "$smoke/ui.xml"
+ "$adb" exec-out screencap -p > "$visual_dir/chat-hermes-$tag.png"
+ if grep -Fq 'class="android.widget.EditText"' "$smoke/ui.xml" || grep -Fq 'text="Отправить"' "$smoke/ui.xml";then return 1;fi
+ "$adb" shell input keyevent 4
+ sleep 1
+ ui_dump
+ nav_action assert 'Мой аккаунт'
+}
 
 # Native master search stays editable and preserves the current query across tabs.
 # Only synthetic input is used, and emulator networking is disabled above.
@@ -691,6 +789,7 @@ theme_assert 'Фирменная Карета'
 theme_select 'Тёмный графит'
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-graphite.png"
+chat_capture graphite
 nav_contrast 'graphite'
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-graphite.png"
@@ -722,6 +821,7 @@ nav_action tap 'Мой аккаунт'
 ui_dump
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-ceramic.png"
+chat_capture ceramic
 nav_contrast 'ceramic'
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-ceramic.png"
@@ -736,6 +836,7 @@ theme_assert 'Светлая керамика'
 theme_select 'Гармония · малахит'
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-malachite.png"
+chat_capture malachite
 nav_contrast 'malachite'
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-malachite.png"
@@ -750,6 +851,7 @@ theme_assert 'Гармония · малахит'
 theme_select 'Гармония · фиалка'
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-violet.png"
+chat_capture violet
 nav_contrast 'violet'
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-violet.png"
@@ -1067,6 +1169,7 @@ nav_action tap 'Мой аккаунт'
 ui_dump
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-480.png"
+chat_capture 480
 activation_viewport 480
 nav_action tap 'Сообщество'
 ui_dump
@@ -1093,6 +1196,7 @@ nav_action tap 'Мой аккаунт'
 ui_dump
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-large-font.png"
+chat_capture large-font
 activation_viewport large-font
 # Visual regression: actual Android TextView Layout must not split a whole word
 # or ellipsize a caption. Accessibility names and touch targets are checked above.
