@@ -8,6 +8,7 @@ report_failure(){
   local status=$?;trap - ERR
   sudo systemctl status --no-pager kareta-api-fpm.service kareta-api-http.service || true
   sudo journalctl --no-pager -n 60 -u kareta-api-fpm.service -u kareta-api-http.service || true
+  sudo tail -n 30 /run/kareta-api/fpm-error.log 2>/dev/null || true
   sudo stat -c '%n %U:%G %a %F' /run/kareta-api /run/kareta-api/php-fpm.sock /etc/kareta-microcore /etc/kareta-microcore/api-db.php || true
   exit "$status"
 }
