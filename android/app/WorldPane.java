@@ -20,6 +20,7 @@ final class WorldPane {
     private LinearLayout content;
     private ScrollView scroll;
     private boolean invalid;
+    private KaretaModal vehicleChoice;
     WorldPane(Activity a,String category,String object,Runnable exit,java.util.function.Consumer<WorldRegistry.Item> reference){
         this.host=a;this.category=WorldRegistry.validCategory(category)?category:"garage";this.selected=object;this.exit=exit;this.reference=reference;
         prefs=a.getSharedPreferences("private_world_v1",Activity.MODE_PRIVATE);
@@ -37,6 +38,7 @@ final class WorldPane {
         render();return scroll;
     }
     View view(){return scroll;}
+    void dismissVehicleChoice(){if(vehicleChoice!=null)vehicleChoice.dismiss();}
     boolean back(){if(selected==null)return false;selected=null;render();return true;}
     private TextView action(String caption,Runnable run){
         TextView t=label(host,caption,15,ACCENT,true);pad(t,14,12);t.setMinHeight(dp(host,48));DashboardSurface.badge(t,16,true);
@@ -141,10 +143,16 @@ final class WorldPane {
         if(invalid){android.widget.Toast.makeText(host,"Гараж недоступен. Данные не изменены.",android.widget.Toast.LENGTH_SHORT).show();return;}
         java.util.ArrayList<WorldRegistry.Item> cars=new java.util.ArrayList<>();
         for(WorldRegistry.Item item:registry.items)if("garage".equals(item.category))cars.add(item);
-        if(cars.isEmpty()){new AlertDialog.Builder(host).setTitle("Для диагностики нужен автомобиль").setMessage("Добавьте машину в гараж, чтобы отчёт хранился в её истории.").setNegativeButton("Отмена",null).setPositiveButton("Добавить",(d,w)->edit(false)).show();return;}
+        if(vehicleChoice==null)vehicleChoice=new KaretaModal(host);
+        if(cars.isEmpty()){
+            vehicleChoice.show("car","Для диагностики нужен автомобиль","Добавьте машину в гараж, чтобы отчёт хранился в её истории.",
+                new KaretaModal.Action("car","Добавить","Новый автомобиль",()->edit(false)));return;
+        }
         if(cars.size()==1){openDiagnostics(cars.get(0));return;}
-        String[] names=new String[cars.size()];for(int i=0;i<names.length;i++){WorldRegistry.Item car=cars.get(i);names[i]=car.title+(car.detail.isEmpty()?"":" · "+car.detail);}
-        new AlertDialog.Builder(host).setTitle("Выберите автомобиль").setItems(names,(d,w)->openDiagnostics(cars.get(w))).setNegativeButton("Отмена",null).show();
+        KaretaModal.Action[] options=new KaretaModal.Action[cars.size()];
+        for(int i=0;i<cars.size();i++){WorldRegistry.Item car=cars.get(i);
+            options[i]=new KaretaModal.Action("car",car.title,car.detail,()->openDiagnostics(car));}
+        vehicleChoice.show("car","Выберите автомобиль","",options);
     }
     private void openDiagnostics(WorldRegistry.Item car){
         android.content.Intent i=new android.content.Intent(host,ObdActivity.class);i.putExtra("car_id",car.id);host.startActivity(i);
