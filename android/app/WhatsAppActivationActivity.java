@@ -1,6 +1,9 @@
 package org.microcore.genesis.lab;
 
 import android.app.Activity;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.Drawable;
+import android.view.Gravity;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -35,29 +38,58 @@ public final class WhatsAppActivationActivity extends ThemedActivity {
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        ScrollView scroll=new ScrollView(this);LinearLayout body=new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);body.setBackgroundColor(ThemeStore.background(body.getContext(),BACK));pad(body,16,12);scroll.addView(body);
-        TextView title=label(this,"Активация аккаунта",23,INK,true);title.setAccessibilityHeading(true);add(body,title,8);
-        add(body,label(this,"Код поступит в WhatsApp только после вашего запроса. Переписку приложение не читает. Гермес использует тот же аккаунт после подтверждения сервера.",14,MUTED,false),8);
-        status=label(this,"Сначала проверьте доступность сервера KARETA.",14,INK,false);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);add(body,status,8);
-        check=button(body,"Проверить доступность сервера",this::checkCapabilities);
-        add(body,label(this,"Телефон с кодом страны",14,INK,true),12);
-        phone=new EditText(this);phone.setHint("+7");phone.setInputType(InputType.TYPE_CLASS_PHONE);phone.setSaveEnabled(false);phone.setId(View.generateViewId());phone.setFilters(new InputFilter[]{new InputFilter.LengthFilter(25)});add(body,phone,3);
-        request=button(body,"Получить код через WhatsApp",this::request);
-        add(body,label(this,"Код подтверждения",14,INK,true),12);
-        code=new EditText(this);code.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD);code.setSaveEnabled(false);code.setId(View.generateViewId());code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(8)});code.setHint("Введите код");add(body,code,3);
-        timer=label(this,"",13,MUTED,false);add(body,timer,4);
-        verify=button(body,"Подтвердить код",this::verify);
-        cancel=button(body,"Отменить текущий запрос",this::cancelRequest);
-        button(body,"Назад",this::finish);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);LinearLayout body=new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);body.setBackgroundColor(ThemeStore.background(body.getContext(),BACK));body.setClipChildren(false);body.setClipToPadding(false);pad(body,14,12);scroll.addView(body);
+        add(body,HomeStyle.sectionHeader(this,"Активация аккаунта","WhatsApp",this::finish),0);
+        LinearLayout hero=new LinearLayout(this);hero.setGravity(Gravity.CENTER_VERTICAL);pad(hero,12,12);DashboardSurface.card(hero,22,false);
+        FrameLayout badge=new FrameLayout(this);DashboardSurface.badge(badge,18,false);
+        badge.addView(new HomeStyle.Icon(this,"contact",ACCENT),new FrameLayout.LayoutParams(dp(this,30),dp(this,30),Gravity.CENTER));
+        hero.addView(badge,new LinearLayout.LayoutParams(dp(this,50),dp(this,50)));
+        LinearLayout intro=new LinearLayout(this);intro.setOrientation(LinearLayout.VERTICAL);pad(intro,10,0);
+        add(intro,label(this,"Подтвердите номер",17,INK,true),0);
+        add(intro,label(this,"Код по вашему запросу. Переписку не читаем.",13,MUTED,false),3);
+        hero.addView(intro,new LinearLayout.LayoutParams(0,-2,1));add(body,hero,12);
+        LinearLayout server=card(body,"activity","Связь с сервером");
+        status=label(this,"Сначала проверьте доступность сервера KARETA.",14,INK,false);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);add(server,status,6);
+        check=button(server,"activity","Проверить доступность сервера",this::checkCapabilities,true);
+        LinearLayout form=card(body,"contact","Ваш телефон");
+        phone=new EditText(this);phone.setHint("+7");phone.setContentDescription("Телефон с кодом страны");phone.setInputType(InputType.TYPE_CLASS_PHONE);phone.setSaveEnabled(false);phone.setId(View.generateViewId());phone.setFilters(new InputFilter[]{new InputFilter.LengthFilter(25)});field(phone);add(form,phone,8);
+        request=button(form,"chat","Получить код через WhatsApp",this::request,true);
+        LinearLayout confirm=card(body,"qr","Код подтверждения");
+        code=new EditText(this);code.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD);code.setSaveEnabled(false);code.setId(View.generateViewId());code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(8)});code.setHint("Введите код");field(code);add(confirm,code,8);
+        timer=label(this,"",13,MUTED,false);add(confirm,timer,4);
+        verify=button(confirm,"contact","Подтвердить код",this::verify,true);
+        cancel=button(confirm,"activity","Отменить текущий запрос",this::cancelRequest,false);
+        add(body,label(this,"Гермес использует тот же подтверждённый аккаунт.",12,MUTED,false),10);
         setContentView(scroll);sessions=new WhatsAppSessionStore(this);
         io.execute(()->{try{
             WhatsAppActivationContract.Session last=sessions.readLastVerified(System.currentTimeMillis());
             if(last!=null)runOnUiThread(()->{if(!dead&&sequence==0)status.setText("Последний подтверждённый аккаунт: "+last.masked+". Текущий доступ проверяет сервер.");});
         }catch(Exception ignored){}});
-        handler.post(tick);
+        refresh();handler.post(tick);
     }
-    private Button button(LinearLayout body,String text,Runnable action){Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setMinHeight(dp(this,48));b.setOnClickListener(v->action.run());add(body,b,5);return b;}
+    private LinearLayout card(LinearLayout body,String icon,String title){
+        LinearLayout block=new LinearLayout(this);block.setOrientation(LinearLayout.VERTICAL);block.setClipChildren(false);block.setClipToPadding(false);
+        pad(block,12,12);DashboardSurface.card(block,20,false);
+        LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(new HomeStyle.Icon(this,icon,ACCENT),new LinearLayout.LayoutParams(dp(this,28),dp(this,28)));
+        TextView heading=label(this,title,16,INK,true);heading.setAccessibilityHeading(true);pad(heading,8,0);head.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        add(block,head,0);add(body,block,12);return block;
+    }
+    private void field(EditText e){
+        e.setTextSize(16);e.setTextColor(ThemeStore.foreground(this,INK));e.setHintTextColor(ThemeStore.foreground(this,MUTED));e.setMinHeight(dp(this,52));
+        DashboardSurface.card(e,16,false);pad(e,12,10);e.setSingleLine(true);
+    }
+    private Button button(LinearLayout body,String icon,String text,Runnable action,boolean primary){
+        Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextSize(14);b.setMinHeight(dp(this,52));b.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+        int normal=ThemeStore.foreground(this,primary?ACCENT:INK),muted=ThemeStore.foreground(this,MUTED);
+        ColorStateList colors=new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{muted,normal});
+        b.setTextColor(colors);b.setCompoundDrawableTintList(colors);b.setCompoundDrawablePadding(dp(this,9));
+        int id=getResources().getIdentifier("ms_"+icon,"drawable",getPackageName());
+        if(id!=0){Drawable d=getDrawable(id).mutate();d.setBounds(0,0,dp(this,24),dp(this,24));b.setCompoundDrawablesRelative(d,null,null,null);}
+        if(primary)DashboardSurface.badge(b,16,true);else DashboardSurface.card(b,16,true);
+        pad(b,12,10);b.setOnClickListener(v->action.run());add(body,b,8);return b;
+    }
     private boolean current(int stamp){return !dead&&!isFinishing()&&sequence==stamp;}
     private void refresh(){
         WhatsAppActivationState.Phase p=flow.phase(now());

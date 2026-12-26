@@ -620,17 +620,38 @@ sleep 3
 "$adb" shell dumpsys activity activities > "$smoke/auth-activity.txt"
 grep -E 'topResumedActivity|mResumedActivity' "$smoke/auth-activity.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.WhatsAppActivationActivity'
 ui_dump
-python3 - "$smoke/ui.xml" <<'PY'
-import sys,xml.etree.ElementTree as E
-nodes=list(E.parse(sys.argv[1]).getroot().iter('node'))
-def get(label):
- for n in nodes:
-  if n.attrib.get('text','').casefold()==label.casefold():return n.attrib
- raise AssertionError(label)
-assert get('Получить код через WhatsApp').get('enabled')=='false'
-assert get('Подтвердить код').get('enabled')=='false'
-assert get('Проверить доступность сервера').get('enabled')=='true'
-PY
+# Replace only the existing single-dump assertion block after entering actual
+# WhatsAppActivationActivity. Keep all surrounding real smoke tests.
+# FLAG_SECURE remains enabled; inspect real hierarchy, not screenshot pixels.
+activation_assert_button(){
+  local label="$1" enabled="$2" direction="$3" attempt
+  for attempt in $(seq 1 5);do
+    ui_dump
+    if python3 - "$smoke/ui.xml" "$label" "$enabled" <<'PYACT'
+import sys,re,xml.etree.ElementTree as E
+found=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')
+       if n.attrib.get('text')==sys.argv[2] and n.attrib.get('class')=='android.widget.Button']
+if not found:sys.exit(1)
+if len(found)!=1:print(found);sys.exit(2)
+node=found[0]
+if node.get('enabled')!=sys.argv[3]:print(node);sys.exit(2)
+m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',node.get('bounds',''))
+if not m:print(node);sys.exit(2)
+x,y,r,b=map(int,m.groups())
+if r<=x or b<=y:print(node);sys.exit(2)
+PYACT
+    then return 0;else local rc=$?;if [ "$rc" -ne 1 ];then return "$rc";fi;fi
+    ui_swipe "$direction"
+  done
+  echo "Activation control missing or has wrong enabled state: $label ($enabled)" >&2
+  cat "$smoke/ui.xml";return 1
+}
+activation_assert_button 'Проверить доступность сервера' true down
+activation_assert_button 'Получить код через WhatsApp' false up
+activation_assert_button 'Подтвердить код' false up
+# Scroll back without pressing any disabled request/verify action.
+activation_assert_button 'Проверить доступность сервера' true down
+echo 'Actual secure activation hierarchy, offline request and verify disabled PASS.'
 # No network and no OTP send; only a user-initiated public capability check.
 tap_label 'Проверить доступность сервера'
 for attempt in $(seq 1 10);do
