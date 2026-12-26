@@ -38,12 +38,20 @@ final class KaretaModal {
         pad(surround,8,8);
         LinearLayout panel=new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setClipChildren(false);panel.setClipToPadding(false);
+        panel.setClipChildren(true);panel.setClipToPadding(true);
         DashboardSurface.card(panel,26,false);pad(panel,16,15);
-        ScrollView scroll=new ScrollView(activity);
-        scroll.setFillViewport(false);scroll.setClipToPadding(false);scroll.setClipChildren(false);
+        int[] safe=CityDialogWindow.safe(activity,480,680,10,16);
+        final int scrollCap=Math.max(1,safe[1]-dp(activity,46));
+        ScrollView scroll=new ScrollView(activity){
+            @Override protected void onMeasure(int widthSpec,int heightSpec){
+                int mode=View.MeasureSpec.getMode(heightSpec);
+                int size=mode==View.MeasureSpec.UNSPECIFIED?scrollCap:Math.min(scrollCap,View.MeasureSpec.getSize(heightSpec));
+                super.onMeasure(widthSpec,View.MeasureSpec.makeMeasureSpec(size,View.MeasureSpec.AT_MOST));
+            }
+        };
+        scroll.setFillViewport(false);scroll.setClipToPadding(true);scroll.setClipChildren(true);
         LinearLayout content=new LinearLayout(activity);
-        content.setOrientation(LinearLayout.VERTICAL);content.setClipChildren(false);content.setClipToPadding(false);
+        content.setOrientation(LinearLayout.VERTICAL);content.setClipChildren(true);content.setClipToPadding(true);pad(content,3,3);
         LinearLayout header=new LinearLayout(activity);header.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout badge=new FrameLayout(activity);DashboardSurface.badge(badge,17,false);
         badge.addView(new HomeStyle.Icon(activity,icon,ACCENT),new FrameLayout.LayoutParams(dp(activity,28),dp(activity,28),Gravity.CENTER));
@@ -75,7 +83,15 @@ final class KaretaModal {
         DashboardSurface.card(close,16,true);close.setFocusable(true);
         close.setOnClickListener(v->opened.dismiss());add(content,close,14);
         scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
-        panel.addView(scroll,new LinearLayout.LayoutParams(-1,-2));surround.addView(panel,new FrameLayout.LayoutParams(-1,-2));
+        FrameLayout viewport=new FrameLayout(activity){
+            @Override protected void dispatchDraw(android.graphics.Canvas canvas){
+                int mark=canvas.save();canvas.clipRect(0,0,getWidth(),getHeight());
+                super.dispatchDraw(canvas);canvas.restoreToCount(mark);
+            }
+        };
+        viewport.setClipChildren(true);viewport.setClipToPadding(true);
+        viewport.addView(scroll,new FrameLayout.LayoutParams(-1,-2));
+        panel.addView(viewport,new LinearLayout.LayoutParams(-1,-2));surround.addView(panel,new FrameLayout.LayoutParams(-1,-2));
         opened.setContentView(surround);opened.setCancelable(true);opened.setCanceledOnTouchOutside(true);
         opened.setOnDismissListener(d->{consumed[0]=true;if(dialog==opened)dialog=null;});
         dialog=opened;
@@ -85,10 +101,10 @@ final class KaretaModal {
             if(window!=null){
                 window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
                 window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                window.setDimAmount(.36f);
-                int width=Math.min(dp(activity,480),Math.max(dp(activity,200),
-                    activity.getResources().getDisplayMetrics().widthPixels-dp(activity,24)));
-                window.setLayout(width,WindowManager.LayoutParams.WRAP_CONTENT);
+                window.setDimAmount(.36f);window.setGravity(Gravity.CENTER);
+                window.setLayout(safe[0],WindowManager.LayoutParams.WRAP_CONTENT);
+                ThemeStore.dialogBars(window,activity);
+                surround.post(()->{if(dialog==opened&&opened.isShowing())ThemeStore.dialogBars(window,activity);});
             }
         }catch(WindowManager.BadTokenException ex){dialog=null;}
     }

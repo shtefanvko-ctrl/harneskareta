@@ -86,6 +86,7 @@ public final class MainActivity extends ThemedActivity {
     private boolean themeRebuild;
     private AlertDialog menuDialog;
     private CityPicker cityPicker;
+    private KaretaModal noticesModal;
     private static final String[] OPEN_SITES = {"kareta.kz", "vseuslugi.kz", "electric.kz"};
     private Button trust;
     private Button forget;
@@ -490,10 +491,14 @@ public final class MainActivity extends ThemedActivity {
     }
 
     private void localNotices() {
-        new AlertDialog.Builder(this).setTitle("Уведомления")
-            .setMessage("Уведомления площадки пока не подключены. Состояние локальных заявок можно посмотреть в «Мои заявки».")
-            .setPositiveButton("Мои заявки",(d,w) -> startActivity(new Intent(this,ServiceDraftActivity.class)))
-            .setNegativeButton("Закрыть",null).show();
+        if(noticesModal==null)noticesModal=new KaretaModal(this);
+        noticesModal.show("bell","Уведомления","Уведомления сервера пока не подключены.",
+            new KaretaModal.Action("orders","Мои заявки","Локальные черновики и статусы",()->startActivity(new Intent(this,ServiceDraftActivity.class))),
+            new KaretaModal.Action("activity","Настройки уведомлений","Разрешения Android",()->{
+                Intent settings=new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                settings.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName());
+                try{startActivity(settings);}catch(android.content.ActivityNotFoundException e){showFirstAccess();}
+            }));
     }
 
     private void addCatalogSetupGuide(LinearLayout column){
@@ -712,6 +717,7 @@ public final class MainActivity extends ThemedActivity {
 
     @Override protected void onDestroy(){
         if(cityPicker!=null){cityPicker.dismiss();cityPicker=null;}
+        if(noticesModal!=null){noticesModal.dismiss();noticesModal=null;}
         if(contactsPane!=null){contactsPane.close();contactsPane=null;}
         if(servicesTabPane!=null){servicesTabPane.close();servicesTabPane=null;}
         if(masterPane!=null){masterPane.close();masterPane=null;}
