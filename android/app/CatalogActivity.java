@@ -53,6 +53,7 @@ public final class CatalogActivity extends ThemedActivity {
             | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
+        body.setClipChildren(false);body.setClipToPadding(false);
         body.setBackgroundColor(ThemeStore.background(body.getContext(),BACK));
         body.setFocusableInTouchMode(true);
         pad(body, 16, 12);
@@ -64,7 +65,7 @@ public final class CatalogActivity extends ThemedActivity {
         LinearLayout search = new LinearLayout(this);
         search.setGravity(Gravity.CENTER_VERTICAL);
         pad(search, 12, 0);
-        surface(search, PAPER, 24, BORDER, false);
+        DashboardSurface.card(search,24,false);
         search.addView(new HomeStyle.Icon(this, "search", MUTED), new LinearLayout.LayoutParams(dp(this,24),dp(this,24)));
         filter = new EditText(this);
         filter.setHint("Услуга, мастер, город");
@@ -127,6 +128,7 @@ public final class CatalogActivity extends ThemedActivity {
         scroll = new ScrollView(this);
         cards = new LinearLayout(this);
         cards.setOrientation(LinearLayout.VERTICAL);
+        cards.setClipChildren(false);cards.setClipToPadding(false);pad(cards,4,4);
         scroll.addView(cards);
         body.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         body.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -181,7 +183,7 @@ public final class CatalogActivity extends ThemedActivity {
         view.setGravity(android.view.Gravity.CENTER_VERTICAL);
         view.setFocusable(true);
         view.setOnClickListener(v -> callback.run());
-        surface(view, PAPER, 24, 0, true);
+        DashboardSurface.card(view,24,true);
         return view;
     }
 
@@ -230,14 +232,14 @@ public final class CatalogActivity extends ThemedActivity {
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
             pad(row, 12, 16);
-            surface(row, PAPER, 20, 0, true);
+            DashboardSurface.card(row,20,true);
             row.setFocusable(true);
             String kind = catalogKind(item.section);
             row.setContentDescription("Открыть карточку: " + item.title + ", " + kind);
             row.setOnClickListener(view -> startActivity(new Intent(this, CatalogDetailActivity.class)
                 .putExtra("section", item.section).putExtra("card_id", item.id)));
             HomeStyle.Icon icon = new HomeStyle.Icon(this, catalogIcon(item.section), GRAPHITE);
-            surface(icon, SOFT, 16, 0, false);
+            DashboardSurface.badge(icon,16,false);
             row.addView(icon, new LinearLayout.LayoutParams(dp(this,56), dp(this,56)));
             LinearLayout copy = new LinearLayout(this);
             copy.setOrientation(LinearLayout.VERTICAL);
@@ -277,6 +279,6 @@ public final class CatalogActivity extends ThemedActivity {
     private void styleTab(TextView tab, boolean active) {
         tab.setSelected(active);
         tab.setTextColor(active ? android.graphics.Color.WHITE : ThemeStore.foreground(tab.getContext(),GRAPHITE));
-        surface(tab, active ? GRAPHITE : PAPER, 24, 0, true);
+        if(active){surface(tab,GRAPHITE,24,0,true);tab.setElevation(dp(tab.getContext(),2));}else DashboardSurface.card(tab,24,true);
     }
 }

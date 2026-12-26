@@ -28,7 +28,7 @@ final class WhatsAppActivationHttpTest {
         Fake[] last=new Fake[1];
         WhatsAppActivationHttp http=new WhatsAppActivationHttp(url->last[0]=new Fake(url,"{\"version\":1,\"enabled\":true,\"code_length\":6,\"modes\":[\"copy_code\"]}"));
         check(http.capabilities().enabled);
-        check(last[0].getURL().toString().equals("https://kareta.kz/api/db.php?action=auth.whatsapp.capabilities"));
+        check(last[0].getURL().toString().equals("https://s.kareta.kz/api/db.php?action=auth.whatsapp.capabilities"));
         check(last[0].getRequestMethod().equals("GET")&&!last[0].getInstanceFollowRedirects()&&last[0].closed);
         WhatsAppActivationState state=new WhatsAppActivationState();state.capabilities(1,true,true,6);
         WhatsAppActivationState.Ticket ticket=state.request("+77000000000",1);

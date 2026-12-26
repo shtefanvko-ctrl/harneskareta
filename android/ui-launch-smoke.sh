@@ -1093,6 +1093,22 @@ then
     if grep -Fq 'Начальный архив недоступен; результат неизвестен.' "$smoke/ui.xml";then break;fi
   done
   grep -Fq 'Начальный архив недоступен; результат неизвестен.' "$smoke/ui.xml"
+  "$adb" exec-out screencap -p > "$visual_dir/catalog-unavailable-top.png"
+  # Require the actual disabled category control, never trigger it or download.
+  for attempt in $(seq 1 4);do
+    if grep -Fq 'Категория: Все категории' "$smoke/ui.xml";then break;fi
+    ui_swipe up
+    ui_dump
+  done
+  python3 - "$smoke/ui.xml" <<'PYCATDISABLED'
+import sys,re,xml.etree.ElementTree as E
+nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+hits=[n for n in nodes if n.get('text','').startswith('Категория: Все категории')]
+assert len(hits)==1 and hits[0].get('enabled')=='false',hits
+x,y,r,b=map(int,re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',hits[0]['bounds']).groups())
+assert r>x and b>y,hits
+PYCATDISABLED
+  "$adb" exec-out screencap -p > "$visual_dir/catalog-category-disabled.png"
   # Small viewport can hide the CTA below shared Hermes/header; reveal it
   # with a bounded vertical scroll, never activate the pairing/transfer button.
   for attempt in 1 2 3;do
@@ -1101,6 +1117,7 @@ then
     ui_dump
   done
   grep -Fq 'Подключить справочники к Linux' "$smoke/ui.xml"
+  "$adb" exec-out screencap -p > "$visual_dir/catalog-unavailable-connect.png"
   "$adb" shell dumpsys activity activities > "$smoke/catalog-missing-activity.txt"
   grep -E 'topResumedActivity|mResumedActivity' "$smoke/catalog-missing-activity.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.MainActivity'
   "$adb" logcat -d -s AndroidRuntime:E > "$smoke/runtime.txt"
