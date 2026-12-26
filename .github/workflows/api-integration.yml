@@ -47,6 +47,10 @@ jobs:
         run: bash linux/api-server/tests/meta-otp-attempt-ci.sh
       - name: Exercise actual MariaDB bounded OTP expiry and late receipt race
         run: bash linux/api-server/tests/otp-expiry-ci.sh
+      - name: Verify strict OTP ingress and consent correlation without network
+        run: |
+          set -euo pipefail
+          for test in WhatsAppIngressContractTest OtpBoundedBodyTest OtpPeerScopeTest OtpConsentBindingTest; do php "linux/api-server/tests/$test.php"; done
       - name: Keep isolated request and response receipts
         uses: actions/upload-artifact@v4
         with:
@@ -83,3 +87,7 @@ jobs:
         run: KARETA_CI_DB_VARIANT=mysql bash linux/api-server/tests/meta-otp-attempt-ci.sh
       - name: Exercise actual MySQL bounded OTP expiry and late receipt race
         run: KARETA_CI_DB_VARIANT=mysql bash linux/api-server/tests/otp-expiry-ci.sh
+      - name: Verify strict OTP ingress and consent correlation without network
+        run: |
+          set -euo pipefail
+          for test in WhatsAppIngressContractTest OtpBoundedBodyTest OtpPeerScopeTest OtpConsentBindingTest; do php "linux/api-server/tests/$test.php"; done
