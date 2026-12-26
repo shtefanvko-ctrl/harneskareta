@@ -166,6 +166,43 @@ if tap_label 'Не сейчас';then ui_dump;fi
 # Visual regression evidence for synthetic-only UI (no private owner assets).
 visual_dir="${KARETA_UI_SCREENSHOTS:-$smoke/screenshots}"
 mkdir -p "$visual_dir"
+# App-owned modal: exact header interaction, repeated open/back/close, no location
+# permission request or city mutation merely from viewing the choices.
+city_modal_open(){
+  local coords
+  coords="$(python3 - "$smoke/ui.xml" <<'PYCITY'
+import sys,re,xml.etree.ElementTree as E
+for n in E.parse(sys.argv[1]).getroot().iter('node'):
+ a=n.attrib
+ if a.get('clickable')!='true' or 'выбрать город' not in a.get('content-desc','').casefold(): continue
+ m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',a.get('bounds',''))
+ if m:
+  x,y,r,b=map(int,m.groups());print((x+r)//2,(y+b)//2);break
+else:sys.exit('City header not found')
+PYCITY
+  )"
+  read -r x y <<< "$coords"
+  "$adb" shell input tap "$x" "$y"
+  sleep 1
+  ui_dump
+  python3 - "$smoke/ui.xml" <<'PYMODAL'
+import sys,xml.etree.ElementTree as E
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+for s in ('Определить автоматически','Выбрать вручную','Закрыть'):
+ hits=[n for n in a if n.get('clickable')=='true' and (n.get('text')==s or n.get('content-desc','').startswith(s))]
+ assert len(hits)==1,(s,hits)
+assert not any('Разрешить'==n.get('text') for n in a)
+PYMODAL
+}
+city_modal_open
+"$adb" exec-out screencap -p > "$visual_dir/city-modal-brand.png"
+tap_label 'Закрыть'
+ui_dump
+city_modal_open
+"$adb" shell input keyevent 4
+sleep 1
+ui_dump
+echo 'City modal open/close/reopen/back, one action each and no permission prompt PASS.'
 # Distinguish the bottom bar from identical captions in body cards.
 nav_action(){
   local result density
@@ -373,6 +410,11 @@ theme_select 'Тёмный графит'
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-graphite.png"
 nav_contrast 'graphite'
+city_modal_open
+"$adb" exec-out screencap -p > "$visual_dir/city-modal-graphite.png"
+"$adb" shell input keyevent 4
+sleep 1
+ui_dump
 for pair in 'Главная|home' 'Мастера|masters' 'Услуги|services' 'Сообщество|community';do
  label=${pair%|*};file=${pair#*|}
  nav_action tap "$label"
@@ -396,18 +438,33 @@ ui_dump
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-ceramic.png"
 nav_contrast 'ceramic'
+city_modal_open
+"$adb" exec-out screencap -p > "$visual_dir/city-modal-ceramic.png"
+"$adb" shell input keyevent 4
+sleep 1
+ui_dump
 theme_dialog
 theme_assert 'Светлая керамика'
 theme_select 'Гармония · малахит'
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-malachite.png"
 nav_contrast 'malachite'
+city_modal_open
+"$adb" exec-out screencap -p > "$visual_dir/city-modal-malachite.png"
+"$adb" shell input keyevent 4
+sleep 1
+ui_dump
 theme_dialog
 theme_assert 'Гармония · малахит'
 theme_select 'Гармония · фиалка'
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-violet.png"
 nav_contrast 'violet'
+city_modal_open
+"$adb" exec-out screencap -p > "$visual_dir/city-modal-violet.png"
+"$adb" shell input keyevent 4
+sleep 1
+ui_dump
 theme_dialog
 theme_assert 'Гармония · фиалка'
 theme_select 'Фирменная Карета'
@@ -665,6 +722,11 @@ sleep 3
 ui_dump
 nav_action assert 'Главная'
 "$adb" exec-out screencap -p > "$visual_dir/home-480.png"
+city_modal_open
+"$adb" exec-out screencap -p > "$visual_dir/city-modal-480.png"
+"$adb" shell input keyevent 4
+sleep 1
+ui_dump
 nav_action tap 'Мой аккаунт'
 ui_dump
 nav_action assert 'Мой аккаунт'
@@ -682,6 +744,11 @@ sleep 3
 ui_dump
 nav_action assert 'Главная'
 "$adb" exec-out screencap -p > "$visual_dir/home-large-font.png"
+city_modal_open
+"$adb" exec-out screencap -p > "$visual_dir/city-modal-large-font.png"
+"$adb" shell input keyevent 4
+sleep 1
+ui_dump
 nav_action tap 'Мой аккаунт'
 ui_dump
 nav_action assert 'Мой аккаунт'

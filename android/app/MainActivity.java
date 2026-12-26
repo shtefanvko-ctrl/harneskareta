@@ -85,6 +85,7 @@ public final class MainActivity extends ThemedActivity {
     private int accountScroll;
     private boolean themeRebuild;
     private AlertDialog menuDialog;
+    private KaretaModal cityModal;
     private static final String[] OPEN_SITES = {"kareta.kz", "vseuslugi.kz", "electric.kz"};
     private Button trust;
     private Button forget;
@@ -429,13 +430,15 @@ public final class MainActivity extends ThemedActivity {
         cityControl.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
     }
     private void showCityChoice(){
-        new AlertDialog.Builder(this).setTitle(cityCaption()).setItems(new String[]{"Определить автоматически","Выбрать вручную"},(dialog,which)->{
-            if(which==0){
+        if(cityModal==null)cityModal=new KaretaModal(this);
+        String current=cityPrefs().getString("city_choice","");
+        cityModal.show("pin","Город",current.isEmpty()?"Город ещё не выбран":cityCaption(),
+            new KaretaModal.Action("route","Определить автоматически","По геолокации",()->{
                 if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED){
                     requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION},CITY_ACCESS);
                 }else{cityPrefs().edit().putBoolean("city_auto",true).apply();detectCity();}
-            }else manualCity();
-        }).setNegativeButton("Закрыть",null).show();
+            }),
+            new KaretaModal.Action("search","Выбрать вручную","Поиск города",this::manualCity));
     }
     private void manualCity(){
         new CityPicker(this,value->{
@@ -711,6 +714,7 @@ public final class MainActivity extends ThemedActivity {
     }
 
     @Override protected void onDestroy(){
+        if(cityModal!=null){cityModal.dismiss();cityModal=null;}
         if(contactsPane!=null){contactsPane.close();contactsPane=null;}
         if(servicesTabPane!=null){servicesTabPane.close();servicesTabPane=null;}
         if(masterPane!=null){masterPane.close();masterPane=null;}
