@@ -38,7 +38,7 @@ final class CityPicker {
         dialog=new Dialog(host);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         FrameLayout outer=new FrameLayout(host);outer.setClipChildren(false);pad(outer,6,6);
         LinearLayout content=new LinearLayout(host);content.setOrientation(LinearLayout.VERTICAL);
-        content.setClipChildren(false);content.setClipToPadding(false);DashboardSurface.card(content,24,false);pad(content,12,10);
+        content.setClipChildren(true);content.setClipToPadding(true);DashboardSurface.card(content,24,false);pad(content,12,10);
         LinearLayout heading=new LinearLayout(host);heading.setGravity(Gravity.CENTER_VERTICAL);
         heading.addView(new HomeStyle.Icon(host,"pin",ACCENT),new LinearLayout.LayoutParams(dp(host,36),dp(host,36)));
         TextView title=label(host,"Выбрать город",20,INK,true);title.setAccessibilityHeading(true);pad(title,6,0);
@@ -55,9 +55,20 @@ final class CityPicker {
         modes.addView(citiesMode,left);modes.addView(placesMode,right);add(content,modes,8);paintModes();
         state=label(host,"",12,MUTED,false);add(content,state,6);
         state.setOnClickListener(v->{if(allPlaces||kato==null)return;showSource=!showSource;updateSource(kato.search(input.getText().toString()).size());});
+        // A hard clipping viewport prevents elevated tactile rows from painting across the fixed footer.
+        FrameLayout viewport=new FrameLayout(host){
+            @Override protected void dispatchDraw(android.graphics.Canvas canvas){
+                int saved=canvas.save();
+                canvas.clipRect(0,0,getWidth(),getHeight());
+                super.dispatchDraw(canvas);
+                canvas.restoreToCount(saved);
+            }
+        };
+        viewport.setClipChildren(true);viewport.setClipToPadding(true);
         ScrollView scroll=new ScrollView(host);scroll.setClipToPadding(true);scroll.setClipChildren(true);
-        results=new LinearLayout(host);results.setOrientation(LinearLayout.VERTICAL);results.setClipChildren(false);results.setClipToPadding(false);pad(results,2,3);
-        scroll.addView(results);content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        results=new LinearLayout(host);results.setOrientation(LinearLayout.VERTICAL);results.setClipChildren(true);results.setClipToPadding(true);pad(results,4,4);
+        scroll.addView(results);viewport.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
+        content.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));
         View locate=choiceRow("route","Определить автоматически","",()->{
             if(consumed)return;consumed=true;dialog.dismiss();if(automatic!=null)automatic.run();
         });add(content,locate,4);
