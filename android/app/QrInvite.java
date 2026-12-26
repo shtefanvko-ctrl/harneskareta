@@ -22,6 +22,9 @@ final class QrInvite {
         this.token = token;
     }
 
+    /** A site QR never initiates server pairing and a server QR never adds a domain. */
+    boolean acceptsPurpose(boolean server){return server?domain==null&&peer!=null&&route!=null:domain!=null&&peer==null&&route==null&&token==null;}
+
     static QrInvite parse(String raw) {
         if (raw == null || raw.length() > 263) return null;
         Matcher pair = PAIR.matcher(raw);

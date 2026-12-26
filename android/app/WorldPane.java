@@ -137,7 +137,8 @@ final class WorldPane {
             if(!prefs.edit().putString("registry",next.encode()).commit())throw new IllegalStateException();registry=next;dialog.dismiss();render();
         }catch(Exception error){value.setError("Не сохранено. Проверьте показание и обновите карточку.");}
     }
-    private void garageDiagnostics(){
+    void garageDiagnostics(){
+        if(invalid){android.widget.Toast.makeText(host,"Гараж недоступен. Данные не изменены.",android.widget.Toast.LENGTH_SHORT).show();return;}
         java.util.ArrayList<WorldRegistry.Item> cars=new java.util.ArrayList<>();
         for(WorldRegistry.Item item:registry.items)if("garage".equals(item.category))cars.add(item);
         if(cars.isEmpty()){new AlertDialog.Builder(host).setTitle("Для диагностики нужен автомобиль").setMessage("Добавьте машину в гараж, чтобы отчёт хранился в её истории.").setNegativeButton("Отмена",null).setPositiveButton("Добавить",(d,w)->edit(false)).show();return;}

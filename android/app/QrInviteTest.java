@@ -37,6 +37,8 @@ final class QrInviteTest {
         }
         QrInvite site = scan("https://Beauty.KZ/");
         if (!"beauty.kz".equals(site.domain) || site.peer != null) throw new AssertionError("site");
+        if(!linux.acceptsPurpose(true)||linux.acceptsPurpose(false)||!linked.acceptsPurpose(true)||linked.acceptsPurpose(false)
+            ||!site.acceptsPurpose(false)||site.acceptsPurpose(true))throw new AssertionError("separate server and site QR purposes");
         for (String invalid : new String[]{prefix + "8.8.8.8:53", prefix + "192.168.1.10:9933&unsafe=1",
                 "https://kareta.kz@attacker.test/", "https://192.168.0.1/", "https://evil.kz/path",
                 "http://beauty.kz", "javascript:alert(1)", "https://kareta.kz/?extra=1", "https://xn--e1afmkfd.kz"}) {

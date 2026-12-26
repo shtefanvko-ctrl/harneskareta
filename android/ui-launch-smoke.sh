@@ -417,6 +417,70 @@ grep -Fq 'Пока нет черновика' "$smoke/ui.xml"
 sleep 1
 ui_dump
 echo 'Notifications actual modal close/back/reopen and local order entry PASS; no push sent.'
+# Insert after notifications test. In theme chooser replace the old tap_label
+# 'Меню: площадки и связь' with tap_label 'Меню настроек'; then enter
+# 'Настройки приложения' before 'Темы оформления'. Do not replace full old smoke.
+burger_open(){
+ ui_dump
+ tap_label 'Меню настроек'
+ ui_dump
+}
+burger_visible_rows(){
+ python3 - "$smoke/ui.xml" "$1" <<'PYBURGER'
+import sys,re,xml.etree.ElementTree as E
+names=['Настройки приложения','Уведомления','Диагностика автомобиля ELM327','Правила','Подключить сервер по QR','Карты','Состояние сервера']
+nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node') if n.attrib.get('clickable')=='true']
+for n in nodes:
+ t=n.get('text','') or n.get('content-desc','')
+ if not t or t=='Закрыть':continue
+ assert any(t==v or t.startswith(v+'.') for v in names),(t,n)
+for v in names:
+ hits=[n for n in nodes if n.get('text')==v or n.get('content-desc','')==v or n.get('content-desc','').startswith(v+'.')]
+ assert len(hits)<=1,(v,hits)
+ if hits:
+  x,y,r,b=map(int,re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',hits[0]['bounds']).groups())
+  if r>x and b>y:print(v)
+PYBURGER
+}
+burger_open
+"$adb" exec-out screencap -p > "$visual_dir/burger-top.png"
+modal_nav_contrast burger-top
+burger_rows="$smoke/burger-rows.txt";: > "$burger_rows"
+for attempt in $(seq 1 4);do
+ burger_visible_rows "$attempt" >> "$burger_rows"
+ if grep -Fxq 'Состояние сервера' "$burger_rows" && grep -Fxq 'Настройки приложения' "$burger_rows";then break;fi
+ ui_swipe up
+ ui_dump
+done
+"$adb" exec-out screencap -p > "$visual_dir/burger-bottom.png"
+modal_nav_contrast burger-bottom
+for name in 'Настройки приложения' 'Уведомления' 'Диагностика автомобиля ELM327' 'Правила' 'Подключить сервер по QR' 'Карты' 'Состояние сервера';do
+ grep -Fxq "$name" "$burger_rows"
+done
+"$adb" shell input keyevent 4
+sleep 1
+ui_dump
+burger_open
+tap_label 'Настройки приложения'
+ui_dump
+grep -Fq 'Темы оформления' "$smoke/ui.xml"
+tap_label 'Закрыть'
+ui_dump
+echo 'Settings-only burger has seven entries and one server-QR action; no scanner opened.'
+burger_capture(){
+ local tag="$1"
+ burger_open
+ grep -Fq 'Настройки приложения' "$smoke/ui.xml"
+ "$adb" exec-out screencap -p > "$visual_dir/burger-$tag.png"
+ modal_nav_contrast "burger-$tag"
+ "$adb" shell input keyevent 4
+ sleep 1
+ ui_dump
+ if grep -Fq 'Подключить сервер по QR' "$smoke/ui.xml";then
+   echo "Burger remained open: $tag" >&2;return 1
+ fi
+}
+
 # At every palette/size, capture the actual modal and confirm its visible title,
 # then reach its close action within bounded scrolling rather than assume fit.
 notices_capture(){
@@ -590,7 +654,9 @@ echo 'Master search edit and tab continuity, map directory entry PASS.'
 
 theme_dialog(){
   ui_dump
-  tap_label 'Меню: площадки и связь'
+  tap_label 'Меню настроек'
+  ui_dump
+  tap_label 'Настройки приложения'
   ui_dump
   tap_label 'Темы оформления'
   ui_dump
@@ -633,6 +699,7 @@ modal_nav_contrast city-graphite
 sleep 1
 ui_dump
 notices_capture graphite
+burger_capture graphite
 for pair in 'Главная|home' 'Мастера|masters' 'Услуги|services' 'Сообщество|community';do
  label=${pair%|*};file=${pair#*|}
  nav_action tap "$label"
@@ -663,6 +730,7 @@ modal_nav_contrast city-ceramic
 sleep 1
 ui_dump
 notices_capture ceramic
+burger_capture ceramic
 theme_dialog
 theme_assert 'Светлая керамика'
 theme_select 'Гармония · малахит'
@@ -676,6 +744,7 @@ modal_nav_contrast city-malachite
 sleep 1
 ui_dump
 notices_capture malachite
+burger_capture malachite
 theme_dialog
 theme_assert 'Гармония · малахит'
 theme_select 'Гармония · фиалка'
@@ -689,6 +758,7 @@ modal_nav_contrast city-violet
 sleep 1
 ui_dump
 notices_capture violet
+burger_capture violet
 theme_dialog
 theme_assert 'Гармония · фиалка'
 theme_select 'Фирменная Карета'
@@ -992,6 +1062,7 @@ modal_nav_contrast city-480
 sleep 1
 ui_dump
 notices_capture 480
+burger_capture 480
 nav_action tap 'Мой аккаунт'
 ui_dump
 nav_action assert 'Мой аккаунт'
@@ -1017,6 +1088,7 @@ modal_nav_contrast city-large-font
 sleep 1
 ui_dump
 notices_capture large-font
+burger_capture large-font
 nav_action tap 'Мой аккаунт'
 ui_dump
 nav_action assert 'Мой аккаунт'
