@@ -47,12 +47,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Restore pinned Android dependencies for API receipt gate
+        uses: actions/cache/restore@v4
+        with:
+          path: target/pinned-android-jars
+          key: android-pinned-jars-${{ hashFiles('android/fetch-pinned-jars.sh') }}
       - name: Parse actual HTTP receipts with exact Android contract
         run: |
-          bash android/fetch-pinned-jars.sh "$RUNNER_TEMP/kareta-jars"
+          bash android/fetch-pinned-jars.sh "target/pinned-android-jars"
           mkdir -p "$RUNNER_TEMP/kareta-api-classes"
-          javac -encoding UTF-8 -cp "$RUNNER_TEMP/kareta-jars/json-20250517.jar" -d "$RUNNER_TEMP/kareta-api-classes" android/app/{KaretaApiOrigin,CatalogSnapshot,WhatsAppActivationContract,WhatsAppActivationState}.java linux/api-server/tests/ApiReceiptGate.java
-          java -cp "$RUNNER_TEMP/kareta-api-classes:$RUNNER_TEMP/kareta-jars/json-20250517.jar" org.microcore.genesis.lab.ApiReceiptGate "$RUNNER_TEMP/actual-http-receipt.json"
+          javac -encoding UTF-8 -cp "target/pinned-android-jars/json-20250517.jar" -d "$RUNNER_TEMP/kareta-api-classes" android/app/{KaretaApiOrigin,CatalogSnapshot,WhatsAppActivationContract,WhatsAppActivationState}.java linux/api-server/tests/ApiReceiptGate.java
+          java -cp "$RUNNER_TEMP/kareta-api-classes:target/pinned-android-jars/json-20250517.jar" org.microcore.genesis.lab.ApiReceiptGate "$RUNNER_TEMP/actual-http-receipt.json"
       - name: Verify actual fresh and repeat provisioning on disposable runner
         run: bash linux/api-server/tests/provision-ci.sh
       - name: Exercise actual MariaDB Hermes encrypted inbox and concurrent dedup
