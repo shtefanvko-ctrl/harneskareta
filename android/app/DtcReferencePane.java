@@ -23,19 +23,44 @@ final class DtcReferencePane{
  Bundle save(){Bundle b=new Bundle();b.putString("query",query);b.putInt("page",page);b.putBoolean("pid_mode",pidMode);return b;}
  void close(){closed=true;epoch.advance();}
  View create(){
-  LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,10);root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));root.setFocusableInTouchMode(true);
-  add(root,sectionHeader(host,"Коды неисправностей OBD-II","OBD-II · справочный источник",exit),0);
+  ScrollView scroll=new ScrollView(host);scroll.setFillViewport(true);scroll.setClipToPadding(true);scroll.setBackgroundColor(ThemeStore.background(host,BACK));
+  LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,10);root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));root.setFocusableInTouchMode(true);root.setClipChildren(false);root.setClipToPadding(false);
+  LinearLayout heading=sectionHeader(host,"Коды неисправностей OBD-II","OBD-II · справочный источник",exit);DashboardSurface.card(heading,20,false);add(root,heading,0);
   add(root,label(host,"Описания издателя на EN/DE, а не диагноз или цена Кареты. Марочные расшифровки уточняются по документации автомобиля.",13,MUTED,false),6);
-  Button mode=new Button(host);mode.setText(pidMode?"Параметры PID · перейти к ошибкам":"Коды ошибок · перейти к PID");mode.setOnClickListener(v->{pidMode=!pidMode;query="";page=0;input.setText("");input.setHint(pidMode?"Например 01 0D или speed":"Введите код (например P0300) или текст");mode.setText(pidMode?"Параметры PID · перейти к ошибкам":"Коды ошибок · перейти к PID");load();});add(root,mode,4);
-  input=new EditText(host);input.setText(query);input.setHint(pidMode?"Например 01 0D или speed":"Введите код (например P0300) или текст");input.setSingleLine(true);input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(60)});input.setMinHeight(dp(host,48));add(root,input,6);
-  Button find=new Button(host);find.setText("Найти код");find.setOnClickListener(v->{query=DtcReferenceQuery.normalize(input.getText().toString());page=0;load();});add(root,find,3);
-  provenance=label(host,"Источник проверяется…",13,MUTED,true);add(root,provenance,6);
-  Button info=new Button(host);info.setText("Источник и лицензия");add(root,info,3);
-  licence=label(host,"",12,MUTED,false);licence.setTextIsSelectable(true);licence.setVisibility(View.GONE);add(root,licence,3);
+  Button mode=referenceButton(pidMode?"Параметры PID · перейти к ошибкам":"Коды ошибок · перейти к PID","activity",true);mode.setOnClickListener(v->{pidMode=!pidMode;query="";page=0;input.setText("");input.setHint(pidMode?"01 0D или текст":"P0300 или текст");mode.setText(pidMode?"Параметры PID · перейти к ошибкам":"Коды ошибок · перейти к PID");load();});add(root,mode,4);
+  input=new EditText(host);input.setText(query);input.setHint(pidMode?"01 0D или текст":"P0300 или текст");input.setSingleLine(true);input.setTextSize(15);input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(60)});input.setMinHeight(dp(host,48));input.setTextColor(ThemeStore.foreground(host,INK));input.setHintTextColor(ThemeStore.foreground(host,MUTED));DashboardSurface.card(input,16,false);pad(input,12,9);icon(input,"search",ThemeStore.foreground(host,MUTED));add(root,input,6);
+  Button find=referenceButton("Найти код","search",true);find.setOnClickListener(v->{query=DtcReferenceQuery.normalize(input.getText().toString());page=0;load();});add(root,find,3);
+  provenance=label(host,"Источник проверяется…",13,MUTED,true);DashboardSurface.card(provenance,16,false);pad(provenance,12,9);add(root,provenance,6);
+  Button info=referenceButton("Источник и лицензия","orders",false);add(root,info,3);
+  licence=label(host,"Проверка источника ещё не завершена.",12,MUTED,false);licence.setTextIsSelectable(true);DashboardSurface.card(licence,16,false);pad(licence,12,9);licence.setVisibility(View.GONE);add(root,licence,3);
   info.setOnClickListener(v->licence.setVisibility(licence.getVisibility()==View.GONE?View.VISIBLE:View.GONE));
-  status=label(host,"",13,MUTED,true);add(root,status,6);
-  LinearLayout nav=new LinearLayout(host);nav.setOrientation(LinearLayout.HORIZONTAL);prev=new Button(host);next=new Button(host);prev.setText("Назад");next.setText("Далее");prev.setOnClickListener(v->{if(page>0){page--;load();}});next.setOnClickListener(v->{if((page+1)*40<total){page++;load();}});nav.addView(prev,new LinearLayout.LayoutParams(0,-2,1));nav.addView(next,new LinearLayout.LayoutParams(0,-2,1));add(root,nav,3);
-  ScrollView scroll=new ScrollView(host);rows=new LinearLayout(host);rows.setOrientation(LinearLayout.VERTICAL);scroll.addView(rows);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));load();return root;
+  status=label(host,"",13,MUTED,true);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);DashboardSurface.card(status,16,false);pad(status,12,9);add(root,status,6);
+  LinearLayout nav=new LinearLayout(host);nav.setOrientation(LinearLayout.HORIZONTAL);prev=referenceButton("Назад","",false);next=referenceButton("Далее","chevron",false);prev.setOnClickListener(v->{if(page>0){page--;load();}});next.setOnClickListener(v->{if((page+1)*40<total){page++;load();}});LinearLayout.LayoutParams previousButtonLayout=new LinearLayout.LayoutParams(0,-2,1);previousButtonLayout.rightMargin=dp(host,6);nav.addView(prev,previousButtonLayout);nav.addView(next,new LinearLayout.LayoutParams(0,-2,1));add(root,nav,3);
+  rows=new LinearLayout(host);rows.setOrientation(LinearLayout.VERTICAL);rows.setClipChildren(false);rows.setClipToPadding(false);add(root,rows,6);scroll.addView(root,new ScrollView.LayoutParams(-1,-2));
+  // Clip to the actual system/IME viewport, consistently with ELM and catalog.
+  // Embedded ArchivePane already receives its safe viewport from MainActivity.
+  if(host instanceof DtcReferenceActivity)scroll.setOnApplyWindowInsetsListener((view,insets)->{
+   ThemeStore.protectNavigation(view,insets);
+   int left=insets.getSystemWindowInsetLeft(),top=insets.getSystemWindowInsetTop(),right=insets.getSystemWindowInsetRight(),bottom=insets.getSystemWindowInsetBottom();
+   if(Build.VERSION.SDK_INT>=30){android.graphics.Insets safe=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());left=safe.left;top=safe.top;right=safe.right;bottom=safe.bottom;}
+   view.setPadding(left,top,right,bottom);return insets.consumeSystemWindowInsets();
+  });
+  load();return scroll;
+ }
+ /** Same native button and existing guarded action; visual roles only. */
+ private Button referenceButton(String text,String symbol,boolean primary){
+  Button button=new Button(host);button.setAllCaps(false);button.setText(text);button.setTextSize(15);
+  button.setMinHeight(dp(host,48));button.setSingleLine(false);button.setGravity(Gravity.CENTER);
+  int active=ThemeStore.foreground(host,primary?ACCENT:INK),inactive=ThemeStore.foreground(host,MUTED);
+  android.content.res.ColorStateList colors=new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{inactive,active});
+  button.setTextColor(colors);DashboardSurface.card(button,16,true);pad(button,10,9);
+  if(!symbol.isEmpty()){int id=host.getResources().getIdentifier("ms_"+symbol,"drawable",host.getPackageName());
+   if(id!=0){android.graphics.drawable.Drawable mark=host.getDrawable(id).mutate();mark.setTintList(colors);mark.setBounds(0,0,dp(host,20),dp(host,20));button.setCompoundDrawablesRelative(mark,null,null,null);button.setCompoundDrawablePadding(dp(host,8));}}
+  return button;
+ }
+ private void icon(TextView view,String symbol,int color){
+  int id=host.getResources().getIdentifier("ms_"+symbol,"drawable",host.getPackageName());
+  if(id!=0){android.graphics.drawable.Drawable mark=host.getDrawable(id).mutate();mark.setTint(color);mark.setBounds(0,0,dp(host,20),dp(host,20));view.setCompoundDrawablesRelative(mark,null,null,null);view.setCompoundDrawablePadding(dp(host,8));}
  }
  private File file()throws Exception{return CatalogSealedArchive.open(host,BASE,SIZE,DIGEST);}
  private String readText(CatalogReadSelection.Selected chosen,String id)throws IOException{
@@ -61,7 +86,7 @@ final class DtcReferencePane{
   return bridge.openSignedDatabase(chosen,BASE);
  }
  private void load(){
-  if(closed)return;int ticket=epoch.advance();String q=query;int p=page;boolean byPid=pidMode;rows.removeAllViews();status.setText("Читаю справочник…");provenance.setText("Источник проверяется…");licence.setText("");licence.setVisibility(View.GONE);prev.setEnabled(false);next.setEnabled(false);
+  if(closed)return;int ticket=epoch.advance();String q=query;int p=page;boolean byPid=pidMode;rows.removeAllViews();status.setText("Читаю справочник…");provenance.setText("Источник проверяется…");licence.setText("Проверка источника ещё не завершена.");licence.setVisibility(View.GONE);prev.setEnabled(false);next.setEnabled(false);
   IO.execute(()->{if(!epoch.isCurrent(ticket))return;List<String[]> hits=new ArrayList<>();int n=0;String problem="",source="",licenceText="";
    try{
     CatalogReadSelection.Selected chosen=bridge.select(BASE);
@@ -91,8 +116,8 @@ final class DtcReferencePane{
     }
     bridge.requireStillSelected(chosen,BASE);
    }catch(Exception e){hits.clear();n=0;source="Источник недоступен";licenceText="";problem="storage".equals(e.getMessage())?"Недостаточно места для копии справочника.":"Справочник недоступен или не прошёл проверку. Загрузите проверенный снимок или повторите запрос.";}
-   int count=n;String err=problem,verifiedSource=source,verifiedLicence=licenceText;ui.post(()->{if(closed||host.isDestroyed()||!epoch.isCurrent(ticket))return;rows.removeAllViews();total=count;provenance.setText(verifiedSource);licence.setText(verifiedLicence);status.setText(err.isEmpty()?(count==0?"Совпадений нет":"Записей: "+count):err);prev.setEnabled(err.isEmpty()&&p>0);next.setEnabled(err.isEmpty()&&(p+1)*40<count);
-    if(!err.isEmpty())return;for(String[] h:hits){LinearLayout card=new LinearLayout(host);card.setOrientation(LinearLayout.VERTICAL);pad(card,12,10);surface(card,PAPER,14,BORDER,true);add(card,label(host,h[0]+" · "+(byPid?"PID":DtcReferenceQuery.category(h[1])),16,INK,true),0);add(card,label(host,h[2],14,INK,false),4);add(card,label(host,h[3],13,MUTED,false),3);
+   int count=n;String err=problem,verifiedSource=source,verifiedLicence=licenceText;ui.post(()->{if(closed||host.isDestroyed()||!epoch.isCurrent(ticket))return;rows.removeAllViews();total=count;provenance.setText(verifiedSource);licence.setText(verifiedLicence.isEmpty()?"Лицензия недоступна: проверенный справочник не загружен.":verifiedLicence);status.setText(err.isEmpty()?(count==0?"Совпадений нет":"Записей: "+count):err);prev.setEnabled(err.isEmpty()&&p>0);next.setEnabled(err.isEmpty()&&(p+1)*40<count);
+    if(!err.isEmpty())return;for(String[] h:hits){LinearLayout card=new LinearLayout(host);card.setOrientation(LinearLayout.VERTICAL);pad(card,12,10);DashboardSurface.card(card,16,!byPid&&h.length==4);add(card,label(host,h[0]+" · "+(byPid?"PID":DtcReferenceQuery.category(h[1])),16,INK,true),0);add(card,label(host,h[2],14,INK,false),4);add(card,label(host,h[3],13,MUTED,false),3);
      if(byPid){add(card,label(host,"Единица: "+h[4]+" · Байты: "+h[5],13,MUTED,true),6);TextView t=label(host,h[6],12,MUTED,false);t.setTextIsSelectable(true);add(card,t,4);}
      else if(h.length>4){add(card,label(host,"Описание EN: "+h[4],14,INK,false),8);add(card,label(host,"Описание DE: "+h[5],13,MUTED,false),6);add(card,label(host,"Проверка издателем: "+h[6]+" · источников: "+h[7],12,MUTED,true),6);TextView t=label(host,h[8],12,MUTED,false);t.setTextIsSelectable(true);add(card,t,5);}
      else{card.setFocusable(true);card.setOnClickListener(v->{query=h[0];input.setText(query);page=0;load();});}add(rows,card,7);

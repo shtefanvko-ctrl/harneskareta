@@ -1399,6 +1399,48 @@ PY
 if grep -q 'Process: org.microcore.genesis.kareta' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
 "$adb" exec-out screencap -p > "$visual_dir/elm-tactile-disabled.png"
 echo 'Diagnostic screen without adapter PASS; no codes or engine geometry fabricated.'
+# DTC/PID reference uses the offline reader only; no ECU operation.
+tap_scrolled 'Расшифровать коды OBD-II'
+ui_dump
+"$adb" shell dumpsys activity activities > "$smoke/dtc-reference.txt"
+grep -E 'topResumedActivity|mResumedActivity' "$smoke/dtc-reference.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.DtcReferenceActivity'
+grep -Fq 'Коды неисправностей OBD-II' "$smoke/ui.xml"
+"$adb" exec-out screencap -p > "$visual_dir/dtc-reference.png"
+tap_scrolled 'Коды ошибок · перейти к PID'
+ui_dump
+grep -Fq 'Параметры PID · перейти к ошибкам' "$smoke/ui.xml"
+tap_scrolled 'Найти код'
+ui_dump
+# The compact lab APK does not contain the 47MB OBDex reference. Verify
+# the genuine unavailable state rather than accepting a blank licence card.
+tap_scrolled 'Источник и лицензия'
+ui_dump
+if ! python3 - "$apk" <<'PYDTCASSET'
+import zipfile,sys
+with zipfile.ZipFile(sys.argv[1]) as z:
+ sys.exit(0 if "assets/obdex-mobile.sqlite" in z.namelist() else 1)
+PYDTCASSET
+then
+ source_seen=0
+ for attempt in 1 2 3 4;do
+  if grep -Fq 'Лицензия недоступна: проверенный справочник не загружен.' "$smoke/ui.xml";then source_seen=1;break;fi
+  ui_swipe up
+  ui_dump
+ done
+ [[ "$source_seen" == 1 ]]
+fi
+"$adb" exec-out screencap -p > "$visual_dir/pid-reference-source.png"
+tap_scrolled 'Параметры PID · перейти к ошибкам'
+ui_dump
+grep -Fq 'Коды ошибок · перейти к PID' "$smoke/ui.xml"
+"$adb" shell input keyevent 4
+sleep 1
+ui_dump
+"$adb" shell dumpsys activity activities > "$smoke/dtc-return.txt"
+grep -E 'topResumedActivity|mResumedActivity' "$smoke/dtc-return.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.ObdActivity'
+echo 'Actual DTC/PID reference mode switch, search, source, and return PASS (no live adapter).'
+
+
 
 # Inspect the actual existing ELM route in each palette; no adapter click,
 # permission request, or simulated ECU connection. Preserve the fixture car.
@@ -1464,6 +1506,59 @@ PYOBDHISTORY
  done
  [[ "$history_visible" == 1 ]]
  "$adb" exec-out screencap -p > "$visual_dir/elm-$tag-bottom.png"
+ tap_scrolled 'Расшифровать коды OBD-II'
+ ui_dump
+ "$adb" shell dumpsys activity activities > "$smoke/dtc-palette-$tag.txt"
+ grep -E 'topResumedActivity|mResumedActivity' "$smoke/dtc-palette-$tag.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.DtcReferenceActivity'
+ grep -Fq 'Коды неисправностей OBD-II' "$smoke/ui.xml"
+ python3 - "$smoke/ui.xml" "$density" <<'PYDTCTOP'
+import sys,re,xml.etree.ElementTree as E
+minimum=round(24*int(sys.argv[2])/160)
+for n in E.parse(sys.argv[1]).getroot().iter('node'):
+ if n.get('text')=='Коды неисправностей OBD-II':
+  m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n.get('bounds',''))
+  assert m and int(m[2])>=minimum,n.attrib
+  break
+else:raise AssertionError('DTC heading missing')
+PYDTCTOP
+ # Short, single-line example stays visible even with font scaling. The
+ # full hint and native field must remain in the accessibility tree.
+ grep -Fq 'P0300 или текст' "$smoke/ui.xml"
+ "$adb" exec-out screencap -p > "$visual_dir/dtc-$tag-top.png"
+ tap_scrolled 'Источник и лицензия'
+ ui_dump
+ # The compact lab is missing the licensed reference family; capture its
+ # complete explanatory row above system navigation, including the tall-font case.
+ if ! python3 - "$apk" <<'PYDTCPALETTEASSET'
+import zipfile,sys
+with zipfile.ZipFile(sys.argv[1]) as z:
+ sys.exit(0 if "assets/obdex-mobile.sqlite" in z.namelist() else 1)
+PYDTCPALETTEASSET
+ then
+  local source_visible=0
+  for attempt in 1 2 3 4;do
+   if python3 - "$smoke/ui.xml" "$density" "$height" "$tag" <<'PYDTCSOURCE'
+import sys,re,xml.etree.ElementTree as E
+minimum=round(24*int(sys.argv[2])/160);maximum=int(sys.argv[3])-round(48*int(sys.argv[2])/160)
+rowheight=round((28 if sys.argv[4]=='480' else 54 if sys.argv[4]=='large-font' else 40)*int(sys.argv[2])/160)
+for n in E.parse(sys.argv[1]).getroot().iter('node'):
+ if n.get('text')!='Лицензия недоступна: проверенный справочник не загружен.':continue
+ m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n.get('bounds',''))
+ if m and int(m[2])>=minimum and int(m[4])<=maximum and int(m[4])-int(m[2])>=rowheight:sys.exit(0)
+sys.exit(1)
+PYDTCSOURCE
+   then source_visible=1;break;fi
+   ui_swipe up
+   ui_dump
+  done
+  [[ "$source_visible" == 1 ]]
+ fi
+ "$adb" exec-out screencap -p > "$visual_dir/dtc-$tag-source.png"
+ "$adb" shell input keyevent 4
+ sleep 1
+ ui_dump
+ "$adb" shell dumpsys activity activities > "$smoke/dtc-palette-return-$tag.txt"
+ grep -E 'topResumedActivity|mResumedActivity' "$smoke/dtc-palette-return-$tag.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.ObdActivity'
  "$adb" shell input keyevent 4
  sleep 1
  ui_dump
