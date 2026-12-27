@@ -125,6 +125,20 @@ PYNEXTPAGE
  done
  echo 'Missing visible next-page action';return 1
 }
+# Compare actual fixed title pixels before/after scrolling, aligned using the
+# visible text bounds (Hermes may legitimately hide and shift the section).
+fixture_header_capture(){
+  local tag="$1"
+  ui_dump
+  cp "$smoke/ui.xml" "$smoke/fixture-header-$tag.xml"
+  "$adb" exec-out screencap > "$smoke/fixture-header-$tag.raw"
+  "$adb" exec-out screencap -p > "$visual_dir/synthetic-header-$tag.png"
+}
+fixture_header_check(){
+  python3 android/tests/check-service-header-clip.py \
+    "$smoke/fixture-header-$1-before.xml" "$smoke/fixture-header-$1-before.raw" \
+    "$smoke/fixture-header-$1-after.xml" "$smoke/fixture-header-$1-after.raw"
+}
 # The real seed has 26 categories, exceeding the 24-card visible grid.
 # Follow the actual paged picker, preserve category 26 and reset the same
 # source to all 52 records. A fixed capped grid may not lose any category.
@@ -186,9 +200,11 @@ theme_dialog;theme_select 'Фирменная Карета'
 "$adb" shell wm size 480x800
 fixture_launch;fixture_pair brand-480 2
 "$adb" shell wm size 320x800
-fixture_launch;fixture_pair brand-320 1
+fixture_launch;fixture_header_capture 320-before;fixture_pair brand-320 1
+fixture_header_capture 320-after;fixture_header_check 320
 "$adb" shell settings put system font_scale 1.30
-fixture_launch;fixture_pair brand-large 1
+fixture_launch;fixture_header_capture large-before;fixture_pair brand-large 1
+fixture_header_capture large-after;fixture_header_check large
 "$adb" shell settings put system font_scale 1.00
 "$adb" shell wm size reset
 "$adb" shell wm density reset
