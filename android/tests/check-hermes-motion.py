@@ -75,6 +75,9 @@ if __name__=='__main__':
     if len(sys.argv)==4 and sys.argv[1]=='--png':
         open(sys.argv[3],'wb').write(png(open(sys.argv[2],'rb').read()))
         raise SystemExit(0)
-    if len(sys.argv)!=8:raise SystemExit('usage: ref xml up1 up2 down1 down2 density')
-    ref,xml,u1,u2,d1,d2=[open(p,'rb').read() for p in sys.argv[1:7]]
-    verify(ref,xml,[u1,u2],[d1,d2],int(sys.argv[7]))
+    if len(sys.argv) not in (8,16):raise SystemExit('usage: ref xml up1..up6 down1..down6 density (or legacy 2+2)')
+    count=(len(sys.argv)-4)//2
+    ref,xml=[open(p,'rb').read() for p in sys.argv[1:3]]
+    up=[open(p,'rb').read() for p in sys.argv[3:3+count]]
+    down=[open(p,'rb').read() for p in sys.argv[3+count:-1]]
+    verify(ref,xml,up,down,int(sys.argv[-1]))

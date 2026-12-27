@@ -910,13 +910,17 @@ PYHERMES
  read -r x y1 y2 <<< "$coords"
  "$adb" shell input swipe "$x" "$y1" "$x" "$y2" 2600 &
  swipe_pid=$!
- sleep .55
- "$adb" exec-out screencap > "$smoke/hermes-motion-$direction-early.raw"
- python3 -I android/tests/check-hermes-motion.py --png "$smoke/hermes-motion-$direction-early.raw" "$visual_dir/hermes-motion-$direction-early.png"
- sleep .85
- "$adb" exec-out screencap > "$smoke/hermes-motion-$direction-late.raw"
- python3 -I android/tests/check-hermes-motion.py --png "$smoke/hermes-motion-$direction-late.raw" "$visual_dir/hermes-motion-$direction-late.png"
+ # Capture raw frames only during the swipe. Encoding PNGs while the
+ # gesture is running previously delayed the next sample past the QR reveal.
+ local sample
+ for sample in 1 2 3 4 5 6;do
+  sleep .18
+  "$adb" exec-out screencap > "$smoke/hermes-motion-$direction-$sample.raw"
+ done
  wait "$swipe_pid"
+ for sample in 1 2 3 4 5 6;do
+  python3 -I android/tests/check-hermes-motion.py --png "$smoke/hermes-motion-$direction-$sample.raw" "$visual_dir/hermes-motion-$direction-$sample.png"
+ done
  sleep 1;ui_dump
  "$adb" exec-out screencap -p > "$visual_dir/hermes-motion-$direction-settled.png"
  nav_action assert 'Главная'
@@ -926,10 +930,8 @@ hermes_motion up
 if grep -Fq 'Расскажите Гермесу' "$smoke/ui.xml";then echo 'Hermes remained exposed after upward gesture';exit 1;fi
 hermes_motion down
 grep -Fq 'Расскажите Гермесу' "$smoke/ui.xml"
-python3 -I android/tests/check-hermes-motion.py "$smoke/hermes-motion-ref.raw" "$smoke/hermes-motion-ref.xml" \
- "$smoke/hermes-motion-up-early.raw" "$smoke/hermes-motion-up-late.raw" \
- "$smoke/hermes-motion-down-early.raw" "$smoke/hermes-motion-down-late.raw" "$motion_density"
-echo 'Hermes collapse/reveal endpoints and actual intermediate glyph movement PASS; six motion frames for visual review.'
+python3 -I android/tests/check-hermes-motion.py "$smoke/hermes-motion-ref.raw" "$smoke/hermes-motion-ref.xml"  "$smoke"/hermes-motion-up-{1,2,3,4,5,6}.raw  "$smoke"/hermes-motion-down-{1,2,3,4,5,6}.raw "$motion_density"
+echo 'Hermes collapse/reveal endpoints and actual intermediate glyph movement PASS; twelve motion frames for visual review.'
 # Restore starting viewport before all following existing tests.
 for attempt in 1 2;do ui_swipe down;ui_dump;done
 flat_shell_capture brand
@@ -1033,6 +1035,25 @@ chat_assert 'Чаты Гермеса'
 sleep 1
 ui_dump
 nav_action assert 'Главная'
+nav_action tap 'Мастера';ui_dump
+nav_action assert 'Мастера'
+python3 - "$smoke/ui.xml" <<'PYHELP'
+import sys,re,xml.etree.ElementTree as E
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+q=[n for n in a if n.get('content-desc')=='Нужна помощь. Чат с Гермесом' and n.get('clickable')=='true' and n.get('enabled')=='true']
+assert len(q)==1,'unique Masters help'
+x,y,r,b=map(int,re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',q[0]['bounds']).groups())
+assert r-x>=48 and b-y>=48
+assert any(n.get('class')=='android.widget.EditText' for n in a),'specialist search missing'
+PYHELP
+"$adb" exec-out screencap -p > "$visual_dir/masters-help.png"
+tap_label 'Нужна помощь. Чат с Гермесом'
+chat_assert 'Чаты Гермеса'
+"$adb" exec-out screencap -p > "$visual_dir/masters-help-chat.png"
+"$adb" shell input keyevent 4;sleep 1;ui_dump
+nav_action assert 'Мастера'
+grep -Fq 'Нужна помощь. Чат с Гермесом' "$smoke/ui.xml"
+echo 'Masters help opens existing passive Hermes and returns to specialist search PASS; no message sent.'
 nav_action tap 'Сообщество'
 ui_dump
 tap_label 'Советы'
@@ -1449,6 +1470,17 @@ then
   done
   grep -Fq 'Начальный архив недоступен; результат неизвестен.' "$smoke/ui.xml"
   "$adb" exec-out screencap -p > "$visual_dir/catalog-unavailable-top.png"
+  # The new three-domain landing deliberately keeps the old global category
+  # controls behind the explicit All categories and search entry. Enter it
+  # through the real UI; this is not the separate Linux pairing/transfer CTA.
+  global_open=0
+  for attempt in 1 2 3 4;do
+    if tap_label 'Все категории и поиск';then global_open=1;break;fi
+    ui_swipe up;ui_dump
+  done
+  [[ "$global_open" == 1 ]]
+  ui_dump
+  grep -Fq 'Начальный архив недоступен; результат неизвестен.' "$smoke/ui.xml"
   # Require the actual disabled category control, never trigger it or download.
   for attempt in $(seq 1 4);do
     if grep -Fq 'Категория: Все категории' "$smoke/ui.xml";then break;fi

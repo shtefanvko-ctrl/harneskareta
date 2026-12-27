@@ -39,6 +39,9 @@ public final class MainActivity extends ThemedActivity {
     private LinearLayout labReceipt;
     private LinearLayout homeColumn, communityColumn;
     private ScrollView sectionScroll;
+    private View sharedNavigation,lowerBack;
+    private Runnable activeLowerBack;
+    private final android.view.ViewTreeObserver.OnGlobalLayoutListener sectionBackLayout=this::syncSectionBack;
     private android.widget.FrameLayout sectionHost;
     private static final int HOME_TAB=MainTabModel.HOME, MASTERS_TAB=MainTabModel.MASTERS, SERVICES_TAB=MainTabModel.SERVICES, COMMUNITY_TAB=MainTabModel.COMMUNITY, ACCOUNT_TAB=MainTabModel.ACCOUNT;
     private final View[] navTabs=new View[MainTabModel.COUNT];
@@ -244,8 +247,14 @@ public final class MainActivity extends ThemedActivity {
         screen.addView(sectionHost,new LinearLayout.LayoutParams(-1,0,1f));
         LinearLayout.LayoutParams navSize = new LinearLayout.LayoutParams(-1,-2);
         navSize.setMargins(dp(this,metrics.navMargin),dp(this,4),dp(this,metrics.navMargin),dp(this,8));
-        View navigation=bottomNavigation();
+        View navigation=bottomNavigation();sharedNavigation=navigation;
+        lowerBack=buildLowerBack();
+        LinearLayout.LayoutParams backSize=new LinearLayout.LayoutParams(-2,dp(this,48));
+        backSize.gravity=Gravity.RIGHT;backSize.rightMargin=dp(this,metrics.navMargin+4);
+        backSize.leftMargin=dp(this,metrics.navMargin);backSize.topMargin=dp(this,2);
+        screen.addView(lowerBack,backSize);
         screen.addView(navigation,navSize);
+        sectionHost.getViewTreeObserver().addOnGlobalLayoutListener(sectionBackLayout);
         screen.setOnApplyWindowInsetsListener((view, insets) -> {
             ThemeStore.protectNavigation(view,insets);
             // A 320x640 phone with IME has only about half of its height.
@@ -291,6 +300,43 @@ public final class MainActivity extends ThemedActivity {
         refresh(false);
         if(savedInstanceState==null||!savedInstanceState.getBoolean("theme_rebuild"))CatalogStore.get(this).refreshKareta(false, null);
         if(!cityPrefs().getBoolean("first_access_v2",false))showFirstAccess();
+    }
+
+    private View buildLowerBack(){
+        LinearLayout action=new LinearLayout(this);
+        action.setGravity(Gravity.CENTER);pad(action,14,4);action.setMinimumWidth(dp(this,112));
+        DashboardSurface.card(action,12,true);
+        TextView arrow=label(this,"‹",25,ACCENT,true);
+        action.addView(arrow,new LinearLayout.LayoutParams(dp(this,25),-2));
+        TextView title=label(this,"Назад",15,ACCENT,true);
+        action.addView(title,new LinearLayout.LayoutParams(-2,-2));
+        action.setContentDescription("Назад");action.setFocusable(true);
+        action.setOnClickListener(v->{syncSectionBack();Runnable run=activeLowerBack;if(run!=null)run.run();});
+        action.setVisibility(View.GONE);return action;
+    }
+    private void collectSectionBack(View view,java.util.ArrayList<View> result){
+        // An intentionally relocated control is GONE, but remains in the
+        // active pane. Detect its exact callback before checking own visibility.
+        if(view.getTag() instanceof HomeStyle.SectionBackAction){result.add(view);return;}
+        if(view.getVisibility()!=View.VISIBLE||!(view instanceof android.view.ViewGroup))return;
+        android.view.ViewGroup group=(android.view.ViewGroup)view;
+        for(int i=0;i<group.getChildCount();i++)collectSectionBack(group.getChildAt(i),result);
+    }
+    private void syncSectionBack(){
+        if(sectionHost==null||sharedNavigation==null||lowerBack==null)return;
+        java.util.ArrayList<View> actions=new java.util.ArrayList<>();
+        collectSectionBack(sectionHost,actions);
+        boolean overlay=archivePane!=null||catalogPane!=null||worldPane!=null||mapVisible||contactsPane!=null||shopsVisible||organizationPane!=null;
+        int mode=SectionBackPolicy.choose(sharedNavigation.getVisibility()==View.VISIBLE,actions.size(),overlay);
+        boolean relocated=mode==SectionBackPolicy.REPLACE_ONE;
+        for(View action:actions){
+            int wanted=relocated?View.GONE:View.VISIBLE;
+            if(action.getVisibility()!=wanted)action.setVisibility(wanted);
+        }
+        activeLowerBack=relocated?((HomeStyle.SectionBackAction)actions.get(0).getTag()).run:
+            mode==SectionBackPolicy.FALLBACK?this::onBackPressed:null;
+        int wanted=activeLowerBack==null?View.GONE:View.VISIBLE;
+        if(lowerBack.getVisibility()!=wanted)lowerBack.setVisibility(wanted);
     }
 
     private View bottomNavigation() {
@@ -659,10 +705,10 @@ public final class MainActivity extends ThemedActivity {
             final int y=tab==HOME_TAB?homeScroll:communityScroll;
             sectionScroll.post(()->{if(currentTab==tab)sectionScroll.scrollTo(0,y);});
         }else if(tab==MASTERS_TAB){
-            if(masterPane==null){masterPane=new MasterPane(this,masterSavedState,false,()->openArchive(ArchiveCatalog.WORKSHOPS,null));content=masterPane.create();masterSavedState=null;}
+            if(masterPane==null){masterPane=new MasterPane(this,masterSavedState,false,()->openArchive(ArchiveCatalog.WORKSHOPS,null),()->openChat(false));content=masterPane.create();masterSavedState=null;}
             else content=masterPane.view();
         }else if(tab==SERVICES_TAB){
-            servicesTabPane=new ArchivePane(this,ArchiveCatalog.SERVICES,servicesTabState,()->showTab(HOME_TAB));content=servicesTabPane.create();servicesTabState=null;
+            servicesTabPane=new ArchivePane(this,ArchiveCatalog.SERVICES,servicesTabState,()->showTab(HOME_TAB),null,true);content=servicesTabPane.create();servicesTabState=null;
         }else{
             content=accountContent();
         }
@@ -756,6 +802,7 @@ public final class MainActivity extends ThemedActivity {
 
     @Override protected void onDestroy(){
         cancelHermesAnimation();
+        if(sectionHost!=null&&sectionHost.getViewTreeObserver().isAlive())sectionHost.getViewTreeObserver().removeOnGlobalLayoutListener(sectionBackLayout);
         if(firstAccessDialog!=null){firstAccessDialog.dismiss();firstAccessDialog=null;}
         if(themeChooser!=null){themeChooser.dismiss();themeChooser=null;}
         if(worldPane!=null)worldPane.dismissVehicleChoice();
@@ -1514,7 +1561,7 @@ public final class MainActivity extends ThemedActivity {
             sectionHost.addView(archivePane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));
         }else if(servicesTabPane!=null&&servicesTabPane.view()!=null&&servicesTabPane.view().getParent()==sectionHost){
             Bundle state=servicesTabPane.saveState();servicesTabPane.close();sectionHost.removeAllViews();
-            servicesTabPane=new ArchivePane(this,state.getString("kind",ArchiveCatalog.SERVICES),state,()->showTab(HOME_TAB));
+            servicesTabPane=new ArchivePane(this,state.getString("kind",ArchiveCatalog.SERVICES),state,()->showTab(HOME_TAB),null,true);
             sectionHost.addView(servicesTabPane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));
         }
     }

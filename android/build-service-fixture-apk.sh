@@ -17,7 +17,7 @@ jar_cache=$(realpath "${KARETA_ANDROID_JAR_CACHE:-target/pinned-android-jars}")
 zxing="$jar_cache/zxing-core-3.5.3.jar";pires="$jar_cache/obd-java-api-1.0.jar"
 production_pin=$(sha256sum android/app/CatalogSeedReader.java|cut -d' ' -f1)
 python3 android/tests/generate-service-fixture.py android/app/CatalogSeedReader.java "$work/data"
-echo "87c3a156aacf34bacbe284bffe48695c6fc28a52bb043c2baa19f0601d3fd95c  $work/data/seed.json" | sha256sum -c
+echo "7b9495068356f3d63bfcf1afc7e3b62fe6763a973cc46a2c97aa7bd8a3994f0f  $work/data/seed.json" | sha256sum -c
 # Original source remains untouched. Only the two sealed constants in the
 # disposable reader copy differ; every parse/hash/size check is unchanged.
 runtime=()
@@ -58,6 +58,6 @@ keytool -genkeypair -keystore "$work/fixture.p12" -storetype PKCS12 -storepass a
 "$tools/aapt2" dump permissions "$out" > "$work/permissions"
 grep -Fq "package: name='org.microcore.genesis.kareta.fixture'" "$work/badging"
 grep -Fq "application: label='KARETA SYNTHETIC QA'" "$work/badging"
-! grep -Fq 'android.permission.INTERNET' "$work/permissions"
+if grep -Fq 'android.permission.INTERNET' "$work/permissions";then echo 'Synthetic fixture INTERNET permission refused' >&2;exit 1;fi
 [[ "$production_pin" == "$(sha256sum android/app/CatalogSeedReader.java|cut -d' ' -f1)" ]]
 echo 'PASS isolated synthetic fixture; no INTERNET, not owner APK; production pin unchanged.'

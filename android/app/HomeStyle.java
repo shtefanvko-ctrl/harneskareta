@@ -66,6 +66,14 @@ final class HomeStyle {
         parent.addView(child, lp);
     }
 
+    static final class SectionBackAction {
+        final Runnable run;
+        SectionBackAction(Runnable run){this.run=run;}
+    }
+    static void sharedSectionBack(Context c,View control,Runnable goBack){
+        // Other activities own their own header and never lose this action.
+        if(c instanceof MainActivity)control.setTag(new SectionBackAction(goBack));
+    }
     static LinearLayout sectionHeader(Context c, String title, String subtitle, Runnable goBack) {
         LinearLayout row = new LinearLayout(c);
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -77,6 +85,7 @@ final class HomeStyle {
         back.setFocusable(true);
         surface(back, SOFT, 24, 0, true);
         back.setOnClickListener(v -> goBack.run());
+        sharedSectionBack(c,back,goBack);
         row.addView(back, new LinearLayout.LayoutParams(dp(c, 48), dp(c, 48)));
         LinearLayout titles = new LinearLayout(c);
         titles.setOrientation(LinearLayout.VERTICAL);

@@ -9,7 +9,10 @@ if source.count(old_size)!=1 or source.count(old_sha)!=1:
  raise RuntimeError('Production pin changed, strict review required')
 cats=['maintenance','diagnostics','wash','detailing','engine','fuel','cooling_heating','climate','exhaust','transmission','suspension_steering','electrical','lighting','multimedia_security','brakes','tires','alignment','body_welding','paint','glass']+['test-extra-'+str(i) for i in range(1,7)]
 data={'schema':1,'source':'SYNTHETIC UI TEST ONLY — not offers, not real user data','service_snapshot_date':'2026-01-01','product_snapshot_date':'2026-01-01',
- 'service_categories':[{'id':c,'title':f'ТЕСТ категория {i+1:02d}'} for i,c in enumerate(cats)],
+ # Two category titles deliberately match known domain identity+caption;
+ # all 52 service titles remain synthetic. The older test pair 01/02,
+ # page-26 and global result count remain unchanged.
+ 'service_categories':[{'id':c,'title':{'wash':'Автомойка','detailing':'Детейлинг'}.get(c,f'ТЕСТ категория {i+1:02d}')} for i,c in enumerate(cats)],
  'services':[{'id':f'test-{i+1:02d}-{j+1}','title':f'ТЕСТ услуга {i+1:02d}-{j+1}','category':c} for i,c in enumerate(cats) for j in range(2)],
  'product_categories':[{'id':'test-product-group','title':'ТЕСТ товарная группа'}],
  'products':[{'id':'test-product','title':'ТЕСТ товар','category':'test-product-group','sku':'TEST-ONLY-NOT-A-REAL-SKU'}],

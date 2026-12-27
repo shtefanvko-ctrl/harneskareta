@@ -45,6 +45,71 @@ fixture_launch(){
   sleep 2;ui_dump
   if grep -Fq 'Доступы Кареты' "$smoke/ui.xml";then tap_label 'Не сейчас';ui_dump;fi
   nav_action tap 'Услуги';ui_dump
+  grep -Fq 'Выберите направление' "$smoke/ui.xml"
+  if [[ "${fixture_domains_checked:-0}" == 0 ]];then
+    python3 - "$smoke/ui.xml" <<'PYDOMAINS'
+import sys,re,xml.etree.ElementTree as E
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+for label in ('Автомобиль','Дом','Устройство'):
+ q=[n for n in a if n.get('content-desc')==label and n.get('clickable')=='true' and n.get('enabled')=='true']
+ assert len(q)==1,label
+ x,y,r,b=map(int,re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',q[0]['bounds']).groups())
+ assert r-x>=48 and b-y>=48,label
+PYDOMAINS
+    "$adb" exec-out screencap -p > "$visual_dir/synthetic-services-domains.png"
+    for pair in 'Автомобиль|auto' 'Дом|home' 'Устройство|device';do
+      tap_label "${pair%|*}";ui_dump
+      if [[ "${pair#*|}" == auto ]];then
+       for _ in $(seq 1 8);do
+        if grep -Fq '4 записей ·' "$smoke/ui.xml";then break;fi
+        sleep 1;ui_dump
+       done
+       grep -Fq '4 записей ·' "$smoke/ui.xml"
+       tap_scrolled 'Автомойка';ui_dump
+       grep -Fq '2 записей ·' "$smoke/ui.xml"
+       tap_scrolled 'ТЕСТ услуга 03-1. Цена не подтверждена';ui_dump
+       grep -Fq 'ТЕСТ услуга 03-1' "$smoke/ui.xml"
+       fixture_lower_back 'domain-auto-detail'
+       grep -Fq '2 записей ·' "$smoke/ui.xml"
+       fixture_lower_back 'domain-auto-category'
+       grep -Fq '4 записей ·' "$smoke/ui.xml"
+       tap_scrolled 'Детейлинг';ui_dump
+       grep -Fq '2 записей ·' "$smoke/ui.xml"
+       fixture_lower_back 'domain-auto-second-category'
+       grep -Fq '4 записей ·' "$smoke/ui.xml"
+      else
+       for _ in $(seq 1 8);do
+        if grep -Fq 'В проверенном локальном архиве пока нет записей этого направления.' "$smoke/ui.xml";then break;fi
+        sleep 1;ui_dump
+       done
+       grep -Fq 'В проверенном локальном архиве пока нет записей этого направления.' "$smoke/ui.xml"
+      fi
+      if grep -Fq 'ТЕСТ категория' "$smoke/ui.xml";then echo 'Unclassified category leaked into verified domain';return 1;fi
+      case "${pair#*|}" in
+        auto) job='Автомеханик';foreign='Сантехник';;
+        home) job='Сантехник';foreign='Автомеханик';;
+        device) job='Мастер по ремонту компьютеров';foreign='Моторист';;
+      esac
+      tap_scrolled 'Профессии';ui_dump
+      grep -Fq 'Выберите профессию для поиска мастера' "$smoke/ui.xml"
+      if grep -Fq "Найти: $foreign" "$smoke/ui.xml";then echo 'Foreign profession shown';return 1;fi
+      python3 android/tests/check-profession-ui.py "$smoke/ui.xml" "${pair#*|}" "$job" picker
+      "$adb" exec-out screencap -p > "$visual_dir/synthetic-professions-${pair#*|}.png"
+      tap_scrolled "Найти: $job";ui_dump
+      grep -Fq "text=\"$job\"" "$smoke/ui.xml"
+      grep -Fq 'Поиск мастера' "$smoke/ui.xml"
+      python3 android/tests/check-profession-ui.py "$smoke/ui.xml" "${pair#*|}" "$job" search
+      "$adb" exec-out screencap -p > "$visual_dir/synthetic-profession-search-${pair#*|}.png"
+      fixture_lower_back "profession-search-${pair#*|}"
+      grep -Fq 'Выберите профессию для поиска мастера' "$smoke/ui.xml"
+      fixture_lower_back "profession-picker-${pair#*|}"
+      grep -Fq 'Профессии' "$smoke/ui.xml"
+      fixture_lower_back "domain-${pair#*|}"
+      grep -Fq 'Выберите направление' "$smoke/ui.xml"
+    done
+    fixture_domains_checked=1
+  fi
+  tap_scrolled 'Все категории и поиск';ui_dump
   for _ in $(seq 1 10);do
     if grep -Fq '52 записей ·' "$smoke/ui.xml";then return 0;fi
     sleep 1;ui_dump
@@ -139,6 +204,33 @@ fixture_header_check(){
     "$smoke/fixture-header-$1-before.xml" "$smoke/fixture-header-$1-before.raw" \
     "$smoke/fixture-header-$1-after.xml" "$smoke/fixture-header-$1-after.raw"
 }
+# A single enabled back target sits immediately above the five icon tabs.
+# It must execute the original contextual callback, not reset the catalog.
+fixture_lower_back(){
+  local tag="$1" coords x y
+  ui_dump
+  coords="$(python3 - "$smoke/ui.xml" <<'PYBACK'
+import sys,re,xml.etree.ElementTree as E
+def box(n):
+ m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n['bounds'])
+ assert m,'bounds'
+ return tuple(map(int,m.groups()))
+nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node') if n.attrib.get('clickable')=='true' and n.attrib.get('enabled')=='true']
+backs=[n for n in nodes if n.get('content-desc')=='Назад']
+assert len(backs)==1,'expected one accessible back, no upper duplicate'
+x,y,r,b=box(backs[0]);assert r-x>=48 and b-y>=48,'back target too small'
+labels=('Главная','Мастера','Услуги','Сообщество','Мой аккаунт')
+tabs=[box(n) for n in nodes if n.get('content-desc') in labels]
+assert len(tabs)==5,'five lower tabs'
+navtop=min(t[1] for t in tabs)
+assert 0<=navtop-b<=20 and y>0,'back must be directly above bottom menu'
+print((x+r)//2,(y+b)//2)
+PYBACK
+)"
+  read -r x y <<< "$coords"
+  "$adb" exec-out screencap -p > "$visual_dir/synthetic-contextual-back-$tag.png"
+  "$adb" shell input tap "$x" "$y";sleep 1;ui_dump
+}
 # The real seed has 26 categories, exceeding the 24-card visible grid.
 # Follow the actual paged picker, preserve category 26 and reset the same
 # source to all 52 records. A fixed capped grid may not lose any category.
@@ -154,7 +246,9 @@ grep -Fq '2 записей ·' "$smoke/ui.xml"
 tap_scrolled 'ТЕСТ услуга 26-2. Цена не подтверждена';ui_dump
 grep -Fq 'ТЕСТ услуга 26-2' "$smoke/ui.xml"
 "$adb" exec-out screencap -p > "$visual_dir/synthetic-service-paged-detail.png"
-tap_scrolled '‹ К списку';ui_dump
+fixture_lower_back category
+grep -Fq '2 записей ·' "$smoke/ui.xml"
+grep -Fq 'Категория: ТЕСТ категория 26' "$smoke/ui.xml"
 tap_scrolled 'Категория: ТЕСТ категория 26  ▾';ui_dump
 grep -Fq 'Страница 2 из 2' "$smoke/ui.xml"
 tap_scrolled 'Все категории';ui_dump
@@ -167,7 +261,8 @@ tap_scrolled 'ТЕСТ услуга 01-1. Цена не подтверждена
 grep -Fq 'ТЕСТ услуга 01-1' "$smoke/ui.xml"
 grep -Fq 'Справочная карточка · не заявка и не оферта' "$smoke/ui.xml"
 "$adb" exec-out screencap -p > "$visual_dir/synthetic-service-detail.png"
-tap_scrolled '‹ К списку';ui_dump
+if grep -Fq '‹ К списку' "$smoke/ui.xml";then echo 'Duplicate service back';exit 1;fi
+fixture_lower_back detail
 grep -Fq '2 записей ·' "$smoke/ui.xml"
 # Query text is constrained to synthetic numeric suffix; no clipboard or account data.
 python3 - "$smoke/ui.xml" <<'PYINPUT' > "$smoke/fixture-search.xy"
@@ -186,6 +281,15 @@ grep -Fq '1 записей ·' "$smoke/ui.xml"
 tap_scrolled 'ТЕСТ услуга 01-2. Цена не подтверждена';ui_dump
 grep -Fq 'ТЕСТ услуга 01-2' "$smoke/ui.xml"
 "$adb" exec-out screencap -p > "$visual_dir/synthetic-service-search-detail.png"
+fixture_lower_back query
+grep -Fq '1 записей ·' "$smoke/ui.xml"
+grep -Fq 'Категория: ТЕСТ категория 01' "$smoke/ui.xml"
+python3 - "$smoke/ui.xml" <<'PYKEPTQUERY'
+import sys,xml.etree.ElementTree as E
+fields=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node') if n.attrib.get('class')=='android.widget.EditText']
+assert len(fields)==1 and fields[0].get('text')=='01-2','contextual back reset query'
+PYKEPTQUERY
+echo 'PASS lower contextual back preserved category, query and result counts.'
 # Start a fresh screen for each theme to avoid saved scroll/selection state.
 for pair in 'Тёмный графит|graphite' 'Светлая керамика|ceramic' 'Гармония · малахит|malachite' 'Гармония · фиалка|violet';do
   fixture_launch
@@ -205,6 +309,19 @@ fixture_header_capture 320-after;fixture_header_check 320
 "$adb" shell settings put system font_scale 1.30
 fixture_launch;fixture_header_capture large-before;fixture_pair brand-large 1
 fixture_header_capture large-after;fixture_header_check large
+# Large fonts/320dp: the longest profession label must stay actionable and
+# the search must hold the exact full term. No fabricated provider rows.
+fixture_lower_back large-global-domain
+tap_scrolled 'Устройство';ui_dump
+tap_scrolled 'Профессии';ui_dump
+python3 android/tests/check-profession-ui.py "$smoke/ui.xml" device 'Мастер по ремонту компьютеров' picker
+"$adb" exec-out screencap -p > "$visual_dir/synthetic-professions-device-large.png"
+tap_scrolled 'Найти: Мастер по ремонту компьютеров';ui_dump
+python3 android/tests/check-profession-ui.py "$smoke/ui.xml" device 'Мастер по ремонту компьютеров' search
+"$adb" exec-out screencap -p > "$visual_dir/synthetic-profession-search-large.png"
+fixture_lower_back large-profession-search
+fixture_lower_back large-profession-picker
+fixture_lower_back large-profession-domain
 "$adb" shell settings put system font_scale 1.00
 "$adb" shell wm size reset
 "$adb" shell wm density reset

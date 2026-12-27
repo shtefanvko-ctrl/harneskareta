@@ -21,7 +21,7 @@ final class MasterPane {
     private final Activity host;
     private final CatalogStore store;
     private final boolean organizations;
-    private final Runnable directory;
+    private final Runnable directory,assistance,returnToProfessions;
     private String section(){return organizations?CatalogSnapshot.STATIONS:CatalogSnapshot.MASTERS;}
     private final ArrayList<CatalogSnapshot.Card> shown=new ArrayList<>();
     private CatalogSnapshot snapshot;
@@ -38,7 +38,9 @@ final class MasterPane {
     private BaseAdapter adapter;
     MasterPane(Activity host, android.os.Bundle state){this(host,state,false,null);}
     MasterPane(Activity host, android.os.Bundle state,boolean organizations){this(host,state,organizations,null);}
-    MasterPane(Activity host, android.os.Bundle state,boolean organizations,Runnable directory){this.host=host;store=CatalogStore.get(host);restore=state;this.organizations=organizations;this.directory=directory;}
+    MasterPane(Activity host, android.os.Bundle state,boolean organizations,Runnable directory){this(host,state,organizations,directory,null);}
+    MasterPane(Activity host, android.os.Bundle state,boolean organizations,Runnable directory,Runnable assistance){this(host,state,organizations,directory,assistance,null);}
+    MasterPane(Activity host, android.os.Bundle state,boolean organizations,Runnable directory,Runnable assistance,Runnable returnToProfessions){this.host=host;store=CatalogStore.get(host);restore=state;this.organizations=organizations;this.directory=directory;this.assistance=assistance;this.returnToProfessions=returnToProfessions;}
     View create(){
         frame=new android.widget.FrameLayout(host);
         root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,6);
@@ -49,9 +51,13 @@ final class MasterPane {
         refresh=label(host,"Обновить",13,ACCENT,true);refresh.setGravity(Gravity.CENTER);
         refresh.setMinHeight(dp(host,48));pad(refresh,10,4);DashboardSurface.card(refresh,16,true);
         refresh.setFocusable(true);refresh.setOnClickListener(v->refresh(true));top.addView(refresh);
-        add(root,top,0);
+        if(returnToProfessions!=null){
+            top.removeView(refresh);
+            LinearLayout header=sectionHeader(host,"Мастера","Поиск по карточкам",returnToProfessions);
+            header.addView(refresh);add(root,header,0);
+        }else add(root,top,0);
         query=new EditText(host);query.setSingleLine(true);query.setTextSize(14);query.setHint(organizations?"Название, город":"Мастер, профессия, город");
-        query.setTextColor(ThemeStore.foreground(query.getContext(),INK));query.setHintTextColor(ThemeStore.foreground(query.getContext(),MUTED));
+        query.setContentDescription(organizations?"Поиск организации":"Поиск мастера");query.setTextColor(ThemeStore.foreground(query.getContext(),INK));query.setHintTextColor(ThemeStore.foreground(query.getContext(),MUTED));
         query.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         query.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         query.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});
@@ -79,6 +85,16 @@ final class MasterPane {
             link.addView(caption,new LinearLayout.LayoutParams(0,-2,1));
             link.addView(new HomeStyle.Icon(host,"chevron",MUTED),new LinearLayout.LayoutParams(dp(host,20),dp(host,20)));
             link.setContentDescription("Мастерские на карте");link.setFocusable(true);link.setOnClickListener(v->directory.run());add(root,link,5);
+        }
+        if(!organizations&&assistance!=null){
+            LinearLayout help=new LinearLayout(host);help.setGravity(Gravity.CENTER_VERTICAL);pad(help,12,5);
+            help.setMinimumHeight(dp(host,48));DashboardSurface.card(help,14,true);
+            help.addView(new HomeStyle.Icon(host,"chat",BRAND),new LinearLayout.LayoutParams(dp(host,24),dp(host,24)));
+            TextView caption=label(host,"Нужна помощь",14,ACCENT,true);pad(caption,8,0);
+            help.addView(caption,new LinearLayout.LayoutParams(0,-2,1));
+            help.addView(new HomeStyle.Icon(host,"chevron",MUTED),new LinearLayout.LayoutParams(dp(host,20),dp(host,20)));
+            help.setContentDescription("Нужна помощь. Чат с Гермесом");help.setFocusable(true);
+            help.setOnClickListener(v->assistance.run());add(root,help,5);
         }
         list=new ListView(host);list.setDivider(null);list.setDividerHeight(dp(host,4));
         list.setPadding(0,dp(host,4),0,dp(host,8));list.setClipToPadding(false);
@@ -153,7 +169,7 @@ final class MasterPane {
         LinearLayout panel=new LinearLayout(host);panel.setOrientation(LinearLayout.VERTICAL);pad(panel,16,6);
         TextView back=label(host,organizations?"‹  К организациям":"‹  К мастерам",14,ACCENT,true);
         back.setMinHeight(dp(host,48));back.setGravity(Gravity.CENTER_VERTICAL);pad(back,10,5);
-        DashboardSurface.card(back,16,true);back.setFocusable(true);back.setOnClickListener(v->back());
+        DashboardSurface.card(back,16,true);back.setFocusable(true);back.setOnClickListener(v->back());sharedSectionBack(host,back,()->back());
         add(panel,back,0);
         LinearLayout card=new LinearLayout(host);card.setOrientation(LinearLayout.VERTICAL);pad(card,12,12);
         DashboardSurface.card(card,18,false);
