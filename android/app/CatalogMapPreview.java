@@ -4,9 +4,9 @@ import android.app.Activity;import android.graphics.*;import android.view.View;i
 final class CatalogMapPreview extends View{
  private final CatalogMapAsset.Binding binding;private CatalogMapAsset asset;private final double[] point;
  private final Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
- private final int emptyText;
- CatalogMapPreview(Activity host,String expected,double[] xy){super(host);emptyText=ThemeStore.foreground(host,MUTED);point=xy;binding=new CatalogMapAsset.Binding(this,expected,a->{asset=a;invalidate();});}
- void showSource(){String message=asset==null?"Проверенная карта пока недоступна.":asset.source+"\n"+asset.attribution;new android.app.AlertDialog.Builder(getContext()).setTitle("Источник карты").setMessage(message).setPositiveButton("Закрыть",null).show();}
+ private final int emptyText;private final KaretaModal sourceModal;
+ CatalogMapPreview(Activity host,String expected,double[] xy){super(host);sourceModal=new KaretaModal(host);emptyText=ThemeStore.foreground(host,MUTED);point=xy;binding=new CatalogMapAsset.Binding(this,expected,a->{asset=a;invalidate();});}
+ void showSource(){CityMapPane.source(sourceModal,asset);}
  @Override protected void onAttachedToWindow(){super.onAttachedToWindow();binding.refresh();}
  @Override protected void onDetachedFromWindow(){binding.clear();super.onDetachedFromWindow();}
  @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);if(binding!=null){if(visibility==VISIBLE)binding.refresh();else binding.clear();}}
