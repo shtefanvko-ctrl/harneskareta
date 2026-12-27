@@ -640,6 +640,72 @@ PYGEOCHECK
  map_source_capture "$tag"
 }
 geo_capture brand
+# Storage inventory remains read-only; test real summary and safe dismissal.
+storage_capture(){
+ local tag="$1" attempt opened=0 facts="$smoke/storage-$1.txt"
+ burger_open
+ tap_label 'Настройки приложения'
+ ui_dump
+ for attempt in 1 2 3 4 5;do
+  if tap_label 'Хранилище справочников';then opened=1;break;fi
+  ui_swipe up;ui_dump
+ done
+ [[ "$opened" == 1 ]]
+ opened=0
+ for attempt in 1 2 3 4 5 6;do
+  ui_dump
+  if grep -Fq 'Справочные компоненты: 19 баз + 9 ресурсов' "$smoke/ui.xml";then opened=1;break;fi
+  sleep 1
+ done
+ [[ "$opened" == 1 ]]
+ grep -Fq 'Только просмотр' "$smoke/ui.xml"
+ "$adb" exec-out screencap -p > "$visual_dir/storage-$tag-top.png"
+ modal_nav_contrast "storage-$tag"
+ : > "$facts"
+ local complete=0 seen_group=0
+ for attempt in $(seq 1 18);do
+  python3 - "$smoke/ui.xml" "$facts" <<'PYSTORAGE'
+import sys,re,xml.etree.ElementTree as E
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+assert not any(n.get('clickable')=='true' and re.search(r'удалить|очистить|загрузить',n.get('text',''),re.I) for n in a)
+with open(sys.argv[2],'a') as f:
+ for n in a:
+  for pattern,key in [(r'Подписанные проверенные: (\d+)','current'),(r'Предыдущие проверенные: (\d+)','previous'),(r'Встроенные: (\d+)','bundled'),(r'Недоступные/не подтверждены: (\d+)','unavailable')]:
+   m=re.search(pattern,n.get('text',''))
+   if m:f.write(key+'='+m[1]+'\n')
+  if 'Состояние по группам'==n.get('text'):f.write('groups=1\n')
+  if 'Отдельные старые имена файлов:' in n.get('text',''):f.write('legacy=1\n')
+PYSTORAGE
+  if [[ "$(grep -E '^(current|previous|bundled|unavailable)=' "$facts" | cut -d= -f1 | sort -u | wc -l)" -eq 4 ]];then complete=1;fi
+  if [[ "$tag" != brand && "$tag" != 480 && "$tag" != large-font && "$complete" == 1 ]];then break;fi
+  if grep -Fxq 'groups=1' "$facts" && grep -Fxq 'legacy=1' "$facts" && grep -Fq 'text="Закрыть"' "$smoke/ui.xml";then
+    seen_group=1;break
+  fi
+  ui_swipe up;ui_dump
+ done
+ [[ "$complete" == 1 ]]
+ python3 - "$facts" <<'PYSTORAGECOUNT'
+import sys
+rows={}
+for line in open(sys.argv[1]):
+ k,v=line.strip().split('=');rows.setdefault(k,set()).add(int(v))
+keys=('current','previous','bundled','unavailable')
+assert all(k in rows and len(rows[k])==1 for k in keys),rows
+assert sum(next(iter(rows[k])) for k in keys)==28,rows
+PYSTORAGECOUNT
+ if [[ "$tag" == brand || "$tag" == 480 || "$tag" == large-font ]];then
+  [[ "$seen_group" == 1 ]]
+  "$adb" exec-out screencap -p > "$visual_dir/storage-$tag-bottom.png"
+  modal_nav_contrast "storage-$tag-bottom"
+  tap_label 'Закрыть'
+ else
+  "$adb" shell input keyevent 4
+  sleep 1
+ fi
+ ui_dump
+ if grep -Fq 'Справочные компоненты: 19 баз + 9 ресурсов' "$smoke/ui.xml";then return 1;fi
+ echo "Actual storage $tag: 28 components, no destructive actions PASS."
+}
 burger_capture(){
  local tag="$1" attempt found name closed=0
  burger_open
@@ -673,7 +739,10 @@ burger_capture(){
  if grep -Fq 'Подключить сервер по QR' "$smoke/ui.xml";then
    echo "Burger remained open: $tag" >&2;return 1
  fi
+ storage_capture "$tag"
 }
+
+storage_capture brand
 
 # At every palette/size, capture the actual modal and confirm its visible title,
 # then reach its close action within bounded scrolling rather than assume fit.
