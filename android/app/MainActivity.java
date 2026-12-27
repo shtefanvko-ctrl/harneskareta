@@ -85,6 +85,7 @@ public final class MainActivity extends ThemedActivity {
     private int accountScroll;
     private boolean themeRebuild;
     private ThemeChooserDialog themeChooser;
+    private FirstAccessDialog firstAccessDialog;
     private android.app.Dialog menuDialog,platformsDialog;
     private KaretaModal burgerModal,appSettingsModal,mapSettingsModal,rulesModal,qrModal,platformRemoveModal;
     private CityPicker cityPicker;
@@ -364,15 +365,14 @@ public final class MainActivity extends ThemedActivity {
     }
 
     private void showFirstAccess(){
-        new AlertDialog.Builder(this).setTitle("Доступы Кареты")
-            .setMessage("Камера — QR. Контакты — локальный список; отправка в KARETA требует отдельного согласия. Приблизительная геолокация — определить город на телефоне, без отправки координат. Уведомления — разрешение Android для будущих сообщений; серверная доставка пока не подключена. Вход планируется через WhatsApp, читать SMS и чаты не требуется. Можно отказаться и пользоваться приложением. Справочники из Linux подключаются отдельно на главной; сначала сопряжение, затем подтверждение списка и объёма.")
-            .setPositiveButton("Настроить доступы",(dialog,which)->{
+        if(firstAccessDialog==null)firstAccessDialog=new FirstAccessDialog(this);
+        firstAccessDialog.show(()->{
                 cityPrefs().edit().putBoolean("first_access_v2",true).apply();
                 java.util.ArrayList<String> missing=new java.util.ArrayList<>();
                 for(String permission:new String[]{Manifest.permission.CAMERA,Manifest.permission.READ_CONTACTS,Manifest.permission.ACCESS_COARSE_LOCATION})if(checkSelfPermission(permission)!=PackageManager.PERMISSION_GRANTED)missing.add(permission);
                 if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)missing.add(Manifest.permission.POST_NOTIFICATIONS);
                 if(missing.isEmpty())afterFirstAccess();else requestPermissions(missing.toArray(new String[0]),FIRST_ACCESS);
-            }).setNegativeButton("Не сейчас",(dialog,which)->cityPrefs().edit().putBoolean("first_access_v2",true).apply()).setOnCancelListener(dialog->cityPrefs().edit().putBoolean("first_access_v2",true).apply()).show();
+            },()->cityPrefs().edit().putBoolean("first_access_v2",true).apply());
     }
     private void afterFirstAccess(){
         if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED){cityPrefs().edit().putBoolean("city_auto",true).apply();detectCity();}
@@ -720,6 +720,7 @@ public final class MainActivity extends ThemedActivity {
     }
 
     @Override protected void onDestroy(){
+        if(firstAccessDialog!=null){firstAccessDialog.dismiss();firstAccessDialog=null;}
         if(themeChooser!=null){themeChooser.dismiss();themeChooser=null;}
         if(worldPane!=null)worldPane.dismissVehicleChoice();
         if(cityPicker!=null){cityPicker.dismiss();cityPicker=null;}

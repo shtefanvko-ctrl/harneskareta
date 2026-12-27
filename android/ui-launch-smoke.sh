@@ -223,10 +223,28 @@ PYSCROLL
   sleep 1
 }
 ui_dump
-if tap_label 'Не сейчас';then ui_dump;fi
-# Visual regression evidence for synthetic-only UI (no private owner assets).
+# Fresh app opens a visual explanation, not a system grant prompt.
+# Both consent choices must be accessible without scrolling the action footer.
 visual_dir="${KARETA_UI_SCREENSHOTS:-$smoke/screenshots}"
 mkdir -p "$visual_dir"
+grep -Fq 'Доступы Кареты' "$smoke/ui.xml"
+grep -Fq 'Настроить доступы' "$smoke/ui.xml"
+grep -Fq 'Не сейчас' "$smoke/ui.xml"
+"$adb" exec-out screencap -p > "$visual_dir/first-access-initial.png"
+tap_label 'Не сейчас'
+ui_dump
+if grep -Fq 'Доступы Кареты' "$smoke/ui.xml";then exit 1;fi
+# No permission granted by a presentation-only dismissal.
+"$adb" shell dumpsys package org.microcore.genesis.kareta > "$smoke/first-access-permissions.txt"
+python3 - "$smoke/first-access-permissions.txt" <<'PYPERM'
+import sys,re
+s=open(sys.argv[1]).read()
+assert 'Package [org.microcore.genesis.kareta]' in s,'installed package not found'
+for name in ('CAMERA','READ_CONTACTS','ACCESS_COARSE_LOCATION','POST_NOTIFICATIONS'):
+ assert 'android.permission.'+name in s,(name,'permission missing from package')
+ assert not re.search(r'android\.permission\.'+name+r': granted=true',s),(name,'unexpected grant')
+PYPERM
+echo 'First access dismissal leaves Android permissions unchanged PASS.'
 nav_contrast(){
   "$adb" exec-out screencap -p > "$visual_dir/nav-contrast-$1.png"
   "$adb" exec-out screencap > "$smoke/nav-raw.bin"
@@ -747,9 +765,40 @@ burger_capture(){
    echo "Burger remained open: $tag" >&2;return 1
  fi
  storage_capture "$tag"
+ first_access_capture "$tag"
 }
 
+# This is the app-owned explanation. Never tap the permission-request action.
+first_access_capture(){
+ local tag="$1" attempt opened=0
+ burger_open
+ tap_label 'Настройки приложения'
+ ui_dump
+ for attempt in 1 2 3 4 5;do
+  if tap_label 'Доступы приложения';then opened=1;break;fi
+  ui_swipe up;ui_dump
+ done
+ [[ "$opened" == 1 ]]
+ ui_dump
+ grep -Fq 'Доступы Кареты' "$smoke/ui.xml"
+ grep -Fq 'Настроить доступы' "$smoke/ui.xml"
+ grep -Fq 'Не сейчас' "$smoke/ui.xml"
+ "$adb" exec-out screencap -p > "$visual_dir/first-access-$tag-top.png"
+ modal_nav_contrast "first-access-$tag"
+ if [[ "$tag" == brand || "$tag" == large-font ]];then
+  for attempt in 1 2 3 4 5 6;do
+   if grep -Fq 'Справочники Linux' "$smoke/ui.xml";then break;fi
+   ui_swipe up;ui_dump
+  done
+  grep -Fq 'Справочники Linux' "$smoke/ui.xml"
+  "$adb" exec-out screencap -p > "$visual_dir/first-access-$tag-bottom.png"
+ fi
+ tap_label 'Не сейчас'
+ ui_dump
+ if grep -Fq 'Доступы Кареты' "$smoke/ui.xml";then return 1;fi
+}
 storage_capture brand
+first_access_capture brand
 
 # At every palette/size, capture the actual modal and confirm its visible title,
 # then reach its close action within bounded scrolling rather than assume fit.
