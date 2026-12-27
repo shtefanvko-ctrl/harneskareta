@@ -39,6 +39,8 @@ jobs:
           cd linux/api-server
           for src in api/*.php lib/*.php tests/test.php; do php -l "$src"; done
           python3 tests/test_grant_policy.py
+          python3 tests/test_verify_origin.py
+          python3 -O tests/test_verify_origin.py
           php tests/test.php "$RUNNER_TEMP/fixture-receipt.json"
           python3 tests/test_grant_policy.py
       - name: Exercise real isolated MariaDB PDO and HTTP
