@@ -30,15 +30,24 @@ final class CityMapPane {
     private final Activity host;
     private LinearLayout root;
     private boolean route;
-    CityMapPane(Activity host){this.host=host;}
+    private final KaretaModal sourceModal;
+    CityMapPane(Activity host){this.host=host;this.sourceModal=new KaretaModal(host);}
     private TextView instruction, pointActions;
     private MapSurface map;
     private float selectedX = -1, selectedY = -1;
 
-    static void source(Activity activity) {
-        new AlertDialog.Builder(activity).setTitle("Источник карты")
-            .setMessage("© OpenStreetMap contributors. Данные доступны по лицензии ODbL. Сведения: https://www.openstreetmap.org/copyright")
-            .setPositiveButton("Закрыть",null).show();
+    // The attribution is bound to the verified map at the moment of opening.
+    // Never imply that the compact APK has map data when no asset is selected.
+    static void source(KaretaModal modal,CatalogMapAsset asset) {
+        if(asset==null){
+            modal.show("pin","Источник карты","",
+                new KaretaModal.Action("bell","Карта недоступна",
+                    "Проверенная карта пока недоступна.",null));
+        }else{
+            modal.show("pin","Источник карты","Данные карты на момент открытия",
+                new KaretaModal.Action("pin","Снимок карты",asset.source,null),
+                new KaretaModal.Action("orders","Лицензия и источник",asset.attribution,null));
+        }
     }
 
     View create(boolean pickDestination,Bundle state) {
@@ -56,7 +65,7 @@ final class CityMapPane {
         LinearLayout.LayoutParams viewport = new LinearLayout.LayoutParams(-1, 0, 1);
         viewport.topMargin = dp(host, 10);
         root.addView(map, viewport);
-        TextView attribution = action("© OpenStreetMap contributors", () -> {CatalogMapAsset a=map.asset;new AlertDialog.Builder(host).setTitle("Источник карты").setMessage(a==null?"Проверенная карта пока недоступна.":a.source+"\n"+a.attribution).setPositiveButton("Закрыть",null).show();});
+        TextView attribution = action("© OpenStreetMap contributors", () -> source(sourceModal,map.asset));
         add(root, attribution, 0);
         LinearLayout controls = new LinearLayout(host);
         controls.addView(action("−", () -> map.zoom(.75f)), new LinearLayout.LayoutParams(dp(host,50), -2));

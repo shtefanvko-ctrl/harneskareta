@@ -484,6 +484,67 @@ geo_entry_open(){
  "$adb" shell dumpsys activity activities > "$smoke/geo-entry-activity.txt"
  grep -E 'topResumedActivity|mResumedActivity' "$smoke/geo-entry-activity.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.CatalogRouteActivity'
 }
+# Confirm the native source modal through both real map entry points.
+# No coordinate action, location permission, download, or external app.
+map_source_modal_verify(){
+ local tag="$1"
+ ui_dump
+ grep -Fq 'Источник карты' "$smoke/ui.xml"
+ python3 - "$smoke/ui.xml" <<'PYMAPSOURCE'
+import sys,xml.etree.ElementTree as E
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+labels={n.get('text','') for n in a}
+unavailable='Проверенная карта пока недоступна.' in labels
+available='Снимок карты' in labels and 'Лицензия и источник' in labels
+assert unavailable != available,(unavailable,available,labels)
+assert sum(n.get('text')=='Закрыть' and n.get('clickable')=='true' for n in a)==1
+assert not any(n.get('text') in ('Снимок карты','Лицензия и источник','Карта недоступна') and n.get('clickable')=='true' for n in a)
+PYMAPSOURCE
+ "$adb" exec-out screencap -p > "$visual_dir/map-source-$tag.png"
+ modal_nav_contrast "map-source-$tag"
+ tap_label 'Закрыть'
+ ui_dump
+ if grep -Fq 'text="Источник карты"' "$smoke/ui.xml";then return 1;fi
+}
+map_source_capture(){
+ local tag="$1" i opened=0
+ burger_open
+ for i in 1 2 3 4 5;do
+  if tap_label 'Карты';then opened=1;break;fi
+  ui_swipe up;ui_dump
+ done
+ [[ "$opened" == 1 ]]
+ ui_dump
+ tap_label 'Открыть карту'
+ ui_dump
+ grep -Fq 'Действия с точкой' "$smoke/ui.xml"
+ python3 - "$smoke/ui.xml" <<'PYMAPPOINT'
+import sys,xml.etree.ElementTree as E
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+assert any(n.get('text')=='Действия с точкой' and n.get('enabled')=='false' for n in a)
+PYMAPPOINT
+ tap_label '© OpenStreetMap contributors'
+ map_source_modal_verify "$tag-full"
+ "$adb" shell input keyevent 4
+ sleep 1
+ ui_dump
+ if [[ "$tag" == brand ]];then
+  opened=0
+  # The small preview attribution must lead to the same modal, not a link.
+  for i in 1 2 3 4 5 6 7;do
+   if tap_label '© OpenStreetMap';then opened=1;break;fi
+   ui_swipe up;ui_dump
+  done
+  [[ "$opened" == 1 ]]
+  map_source_modal_verify "$tag-preview"
+  # Return the home scroll before subsequent tests.
+  for i in 1 2 3 4 5 6 7;do
+   if grep -Fq 'Расскажите Гермесу' "$smoke/ui.xml";then break;fi
+   ui_swipe down;ui_dump
+  done
+ fi
+ echo "Actual map source $tag: read-only modal and guarded point PASS."
+}
 geo_capture(){
  local tag="$1" attempt
  geo_entry_open
@@ -536,6 +597,7 @@ PYGEOCHECK
  ui_dump
  grep -Fq 'package="org.microcore.genesis.kareta"' "$smoke/ui.xml"
  echo "Map download passive unpaired entry $tag PASS; no scan, request or payload."
+ map_source_capture "$tag"
 }
 geo_capture brand
 burger_capture(){
