@@ -910,13 +910,17 @@ PYHERMES
  read -r x y1 y2 <<< "$coords"
  "$adb" shell input swipe "$x" "$y1" "$x" "$y2" 2600 &
  swipe_pid=$!
- sleep .55
- "$adb" exec-out screencap > "$smoke/hermes-motion-$direction-early.raw"
- python3 -I android/tests/check-hermes-motion.py --png "$smoke/hermes-motion-$direction-early.raw" "$visual_dir/hermes-motion-$direction-early.png"
- sleep .85
- "$adb" exec-out screencap > "$smoke/hermes-motion-$direction-late.raw"
- python3 -I android/tests/check-hermes-motion.py --png "$smoke/hermes-motion-$direction-late.raw" "$visual_dir/hermes-motion-$direction-late.png"
+ # Capture raw frames only during the swipe. Encoding PNGs while the
+ # gesture is running previously delayed the next sample past the QR reveal.
+ local sample
+ for sample in 1 2 3 4 5 6;do
+  sleep .18
+  "$adb" exec-out screencap > "$smoke/hermes-motion-$direction-$sample.raw"
+ done
  wait "$swipe_pid"
+ for sample in 1 2 3 4 5 6;do
+  python3 -I android/tests/check-hermes-motion.py --png "$smoke/hermes-motion-$direction-$sample.raw" "$visual_dir/hermes-motion-$direction-$sample.png"
+ done
  sleep 1;ui_dump
  "$adb" exec-out screencap -p > "$visual_dir/hermes-motion-$direction-settled.png"
  nav_action assert 'Главная'
@@ -926,10 +930,8 @@ hermes_motion up
 if grep -Fq 'Расскажите Гермесу' "$smoke/ui.xml";then echo 'Hermes remained exposed after upward gesture';exit 1;fi
 hermes_motion down
 grep -Fq 'Расскажите Гермесу' "$smoke/ui.xml"
-python3 -I android/tests/check-hermes-motion.py "$smoke/hermes-motion-ref.raw" "$smoke/hermes-motion-ref.xml" \
- "$smoke/hermes-motion-up-early.raw" "$smoke/hermes-motion-up-late.raw" \
- "$smoke/hermes-motion-down-early.raw" "$smoke/hermes-motion-down-late.raw" "$motion_density"
-echo 'Hermes collapse/reveal endpoints and actual intermediate glyph movement PASS; six motion frames for visual review.'
+python3 -I android/tests/check-hermes-motion.py "$smoke/hermes-motion-ref.raw" "$smoke/hermes-motion-ref.xml"  "$smoke"/hermes-motion-up-{1,2,3,4,5,6}.raw  "$smoke"/hermes-motion-down-{1,2,3,4,5,6}.raw "$motion_density"
+echo 'Hermes collapse/reveal endpoints and actual intermediate glyph movement PASS; twelve motion frames for visual review.'
 # Restore starting viewport before all following existing tests.
 for attempt in 1 2;do ui_swipe down;ui_dump;done
 flat_shell_capture brand
