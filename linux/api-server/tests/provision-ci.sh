@@ -43,6 +43,26 @@ for f in "$p/sql/"*.sql;do install -m0644 "$f" "$root$dst/sql/";done
 for f in provision-api.sh fpm-start.sh verify-origin.py grant-policy.py;do install -m0755 "$p/install/$f" "$root$dst/install/";done
 for f in nginx.conf fastcgi-common.conf php-fpm.conf;do install -m0644 "$p/install/$f" "$root$dst/install/";done
 for f in kareta-api-fpm.service kareta-api-http.service;do install -m0644 "$p/install/$f" "$root/usr/lib/systemd/system/";done
+# Optional real static native build and synthetic 19-database fixture.
+# Only the hosted Linux package job sets this, never production packaging.
+native=${KARETA_CI_NATIVE_BINARY:-}
+if [[ -n "$native" ]]; then
+  [[ "$native" = /* && -f "$native" && -x "$native" && ! -L "$native" ]]
+  repo=$(cd "$p/../.." && pwd)
+  core="$root/usr/lib/kareta-microcore"
+  mkdir -p "$core/catalog-tools" "$root/usr/share/kareta-microcore"
+  install -m0755 "$native" "$core/microcore-node"
+  install -m0644 "$p/packaging/prepare.py" "$core/prepare.py"
+  install -m0644 "$p/packaging/kareta-microcore.service" "$root/usr/lib/systemd/system/"
+  for f in stage-catalog-generation.py validate-catalog-reader-schema.py validate-catalog-snapshot.py prepare-catalog-snapshot.py export-catalog-envelope.py;do
+    install -m0644 "$repo/docs/$f" "$core/catalog-tools/"
+  done
+  install -m0644 "$repo/android/app/CatalogSchemaSpec.java" "$core/catalog-tools/"
+  python3 "$p/tests/native-catalog-fixture.py" "$repo" "$root/usr/share/kareta-microcore/catalog-source"
+  # The source is a public reference input; private node state is not packaged.
+  chmod 0755 "$root/usr/share/kareta-microcore/catalog-source"
+  chmod 0644 "$root/usr/share/kareta-microcore/catalog-source/"*
+else
 cat > "$root/usr/lib/systemd/system/kareta-microcore.service" <<'FIXTURE'
 [Unit]
 Description=CI ONLY: synthetic core-ready gate, no real catalog
@@ -57,6 +77,7 @@ RemainAfterExit=yes
 [Install]
 WantedBy=multi-user.target
 FIXTURE
+fi
 dpkg-deb --build --root-owner-group "$root" "$pkg" >/dev/null
 bash "$p/packaging/preflight-install.sh" "$pkg"
 # Test the recovery marker on this disposable runner before changing packages.
@@ -78,7 +99,27 @@ mapfile -t initial_invocations < <(invocations)
 [[ ${#initial_invocations[@]} == 3 ]]
 for id in "${initial_invocations[@]}";do [[ "$id" =~ ^[a-fA-F0-9]{32}$ && "$id" != 00000000000000000000000000000000 ]];done
 sudo "$dst/install/verify-origin.py"
-echo 'PASS actual DEB dependency/install/postinst on hosted SQL VM (synthetic core-ready fixture, API real)'
+if [[ -n "$native" ]];then
+  # Verify real installed identity and signed generation without printing key or owner.
+  state=/var/lib/kareta-microcore
+  key1=$(sudo sha256sum "$state/node/device.key"|cut -d' ' -f1)
+  cur1=$(sudo sha256sum "$state/current.json"|cut -d' ' -f1)
+  sudo -u kareta-microcore python3 - "$state" <<'NATIVE_CHECK'
+import json,pathlib,sqlite3,sys
+root=pathlib.Path(sys.argv[1]);d=json.loads((root/'current.json').read_bytes())
+if d['generation']!=1:raise ValueError('fresh generation not 1')
+snap=root/'generations'/f"g-{d['generation']:019d}"
+dbs=list(snap.glob('*.sqlite'))
+if len(dbs)!=19:raise ValueError('wrong database count')
+for db in dbs:
+    with sqlite3.connect(db.as_uri()+'?mode=ro&immutable=1',uri=True) as conn:
+        if conn.execute('PRAGMA quick_check').fetchall()!=[('ok',)]:raise ValueError('invalid SQLite fixture')
+print('PASS real native core and 19 SQLite databases under installed service')
+NATIVE_CHECK
+  echo 'PASS actual hosted DEB install with static native core, synthetic catalog and real API'
+else
+  echo 'PASS actual DEB dependency/install/postinst on hosted SQL VM (synthetic core-ready fixture, API real)'
+fi
 # Hash receipts compare without outputting secret or config content.
 secret1=$(sudo sha256sum /var/lib/kareta-api-install/owner.secret|cut -d' ' -f1);conf1=$(sudo sha256sum /etc/kareta-microcore/api-db.php|cut -d' ' -f1)
 admin < "$p/tests/schema-fixtures.sql"
@@ -90,6 +131,11 @@ mapfile -t renewed_invocations < <(invocations)
 [[ ${#renewed_invocations[@]} == 3 ]]
 for i in 0 1 2;do [[ "${renewed_invocations[i]}" =~ ^[a-fA-F0-9]{32}$ && "${renewed_invocations[i]}" != 00000000000000000000000000000000 && "${renewed_invocations[i]}" != "${initial_invocations[i]}" ]];done
 echo 'PASS all three actual systemd invocations refreshed during DEB reinstall'
+if [[ -n "$native" ]];then
+  [[ "$key1" == "$(sudo sha256sum "$state/node/device.key"|cut -d' ' -f1)" ]]
+  [[ "$cur1" == "$(sudo sha256sum "$state/current.json"|cut -d' ' -f1)" ]]
+  echo 'PASS real native reinstall retains identity and signed generation'
+fi
 sudo systemctl restart kareta-api-fpm.service kareta-api-http.service
 sudo "$dst/install/verify-origin.py"
 admin < "$p/tests/schema-assert.sql"
