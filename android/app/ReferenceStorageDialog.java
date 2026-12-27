@@ -15,6 +15,31 @@ final class ReferenceStorageDialog {
  private int request;
  ReferenceStorageDialog(Activity host){this.host=host;this.modal=new KaretaModal(host);}
  private static String mb(long x){return String.format(Locale.ROOT,"%.1f МиБ",x/1048576.0);}
+ // Human labels for the fixed registry group representatives. The
+ // actual IDs, selection, source, generation and counts are unchanged.
+ static String groupLabel(String id){
+  switch(id){
+   case "kareta-offline-seed":return "Начальный справочник";
+   case "obdex-mobile":return "Коды OBD-II";
+   case "national-classifiers":return "Классификаторы Казахстана";
+   case "national-geo":return "География и карта";
+   case "archive-extras":return "Дополнительный архив";
+   case "archive-reference-prices":return "Архив цен услуг";
+   case "epa-vehicle-mobile":return "Автомобили EPA";
+   case "global-products-mobile":return "Мировой каталог товаров";
+   case "historical-fuel-guide-mobile":return "Архив расхода топлива";
+   case "kz-food-products-mobile":return "Продукты Казахстана";
+   case "national-prices":return "Статистика цен Казахстана";
+   case "nhtsa-recall-mobile":return "Отзывные кампании NHTSA";
+   case "nhtsa-tsb-packed":return "Бюллетени NHTSA";
+   case "onet-mobile":return "Профессии O*NET";
+   case "open-observed-prices":return "Наблюдения Open Prices";
+   case "open-repair-mobile":return "Архив Open Repair";
+   case "vpic-raw":return "Модели автомобилей vPIC";
+   case "off-mobile-barcode-shard-01":return "Штрихкоды Open Food Facts";
+   default:return "Группа справочника";
+  }
+ }
  // Only the owning Activity can present a result. Repeated opening is idempotent.
  void dismiss(){request++;reading=false;modal.dismiss();}
  void show(){
@@ -33,7 +58,7 @@ final class ReferenceStorageDialog {
     StringBuilder groups=new StringBuilder();
     for(CatalogStorageInventory.Group g:data.groups){
      if(groups.length()>0)groups.append("\n\n");
-     groups.append(g.members.get(0)).append(" · ").append(g.members.size()).append(" комп. · ");
+     groups.append(groupLabel(g.members.get(0))).append(" · ").append(g.members.size()).append(" комп. · ");
      switch(g.source){
       case SIGNED_CURRENT:groups.append("подписан, поколение ").append(g.generation);break;
       case SIGNED_PREVIOUS:groups.append("предыдущий, поколение ").append(g.generation);break;

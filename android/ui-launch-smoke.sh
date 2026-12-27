@@ -674,11 +674,18 @@ with open(sys.argv[2],'a') as f:
    m=re.search(pattern,n.get('text',''))
    if m:f.write(key+'='+m[1]+'\n')
   if 'Состояние по группам'==n.get('text'):f.write('groups=1\n')
+  text=n.get('text','')
+  if 'Начальный справочник · ' in text:
+   labels=('Начальный справочник','Коды OBD-II','Классификаторы Казахстана','География и карта','Дополнительный архив','Архив цен услуг','Автомобили EPA','Мировой каталог товаров','Архив расхода топлива','Продукты Казахстана','Статистика цен Казахстана','Отзывные кампании NHTSA','Бюллетени NHTSA','Профессии O*NET','Наблюдения Open Prices','Архив Open Repair','Модели автомобилей vPIC','Штрихкоды Open Food Facts')
+   assert all(text.count(label+' · ')==1 for label in labels),text
+   assert 'off-mobile-barcode-shard-01' not in text and 'kareta-offline-seed' not in text,text
+   assert sum(int(v) for v in re.findall(r' · (\d+) комп\. · ',text))==28,text
+   f.write('group_names=1\n')
   if 'Отдельные старые имена файлов:' in n.get('text',''):f.write('legacy=1\n')
 PYSTORAGE
   if [[ "$(grep -E '^(current|previous|bundled|unavailable)=' "$facts" | cut -d= -f1 | sort -u | wc -l)" -eq 4 ]];then complete=1;fi
   if [[ "$tag" != brand && "$tag" != 480 && "$tag" != large-font && "$complete" == 1 ]];then break;fi
-  if grep -Fxq 'groups=1' "$facts" && grep -Fxq 'legacy=1' "$facts" && grep -Fq 'text="Закрыть"' "$smoke/ui.xml";then
+  if grep -Fxq 'groups=1' "$facts" && grep -Fxq 'group_names=1' "$facts" && grep -Fxq 'legacy=1' "$facts" && grep -Fq 'text="Закрыть"' "$smoke/ui.xml";then
     seen_group=1;break
   fi
   ui_swipe up;ui_dump
