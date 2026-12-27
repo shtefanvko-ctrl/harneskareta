@@ -91,6 +91,8 @@ java -cp "$work/tests" org.microcore.genesis.lab.ThemePaletteTest
 java -cp "$work/tests" org.microcore.genesis.lab.ThemeRolesTest
 java -cp "$work/tests" org.microcore.genesis.lab.ThemeSelectionTest
 java -cp "$work/tests" org.microcore.genesis.lab.DashboardTonesTest
+javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/ServiceTileDesign{,Test}.java
+java -cp "$work/tests" org.microcore.genesis.lab.ServiceTileDesignTest
 javac --release 8 -encoding UTF-8 -cp "$zxing" -d "$work/tests" \
     android/app/ReconnectPlan{,Test}.java android/app/QrInvite{,Test}.java android/app/PlatformPolicy{,Test}.java android/app/CityProjection{,Test}.java android/app/OrderLabStatus{,Test}.java android/app/OrderStatusRetry{,Test}.java
 java -cp "$work/tests" org.microcore.genesis.lab.ReconnectPlanTest
