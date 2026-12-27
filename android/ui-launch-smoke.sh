@@ -1470,6 +1470,17 @@ then
   done
   grep -Fq 'Начальный архив недоступен; результат неизвестен.' "$smoke/ui.xml"
   "$adb" exec-out screencap -p > "$visual_dir/catalog-unavailable-top.png"
+  # The new three-domain landing deliberately keeps the old global category
+  # controls behind the explicit All categories and search entry. Enter it
+  # through the real UI; this is not the separate Linux pairing/transfer CTA.
+  global_open=0
+  for attempt in 1 2 3 4;do
+    if tap_label 'Все категории и поиск';then global_open=1;break;fi
+    ui_swipe up;ui_dump
+  done
+  [[ "$global_open" == 1 ]]
+  ui_dump
+  grep -Fq 'Начальный архив недоступен; результат неизвестен.' "$smoke/ui.xml"
   # Require the actual disabled category control, never trigger it or download.
   for attempt in $(seq 1 4);do
     if grep -Fq 'Категория: Все категории' "$smoke/ui.xml";then break;fi
