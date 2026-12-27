@@ -1007,6 +1007,20 @@ theme_dialog(){
   ui_dump
   tap_label 'Темы оформления'
   ui_dump
+  # The initially checked radio value identifies the actual host palette.
+  local palette
+  palette=$(python3 - "$smoke/ui.xml" <<'PYSWATCH'
+import sys,xml.etree.ElementTree as E
+labels={'Фирменная Карета':'brand','Светлая керамика':'ceramic','Тёмный графит':'graphite','Гармония · малахит':'malachite','Гармония · фиалка':'violet'}
+checked=[labels[n.attrib['text']] for n in E.parse(sys.argv[1]).getroot().iter('node') if n.attrib.get('checked')=='true' and n.attrib.get('text') in labels]
+assert len(checked)==1,checked
+print(checked[0])
+PYSWATCH
+)
+  if [[ ! -s "$visual_dir/theme-chooser-$palette.png" ]];then
+    "$adb" exec-out screencap -p > "$visual_dir/theme-chooser-$palette.png"
+    modal_nav_contrast "theme-chooser-$palette"
+  fi
 }
 theme_assert(){
   python3 - "$smoke/ui.xml" "$1" <<'PYTHEME'
@@ -1079,6 +1093,13 @@ PYACCOUNT
 nav_contrast 'brand'
 "$adb" exec-out screencap -p > "$visual_dir/account-material-brand.png"
 account_check brand
+theme_dialog
+theme_assert 'Фирменная Карета'
+tap_label 'Гармония · фиалка'
+ui_dump
+theme_assert 'Гармония · фиалка'
+tap_label 'Отмена'
+ui_dump
 theme_dialog
 theme_assert 'Фирменная Карета'
 theme_select 'Тёмный графит'
@@ -1824,6 +1845,12 @@ sleep 3
 ui_dump
 nav_action assert 'Главная'
 "$adb" exec-out screencap -p > "$visual_dir/home-480.png"
+theme_dialog
+"$adb" exec-out screencap -p > "$visual_dir/theme-chooser-480-top.png"
+modal_nav_contrast theme-chooser-480-top
+tap_scrolled 'Отмена'
+ui_dump
+nav_action assert 'Главная'
 obd_palette_capture 480
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-480.png"
@@ -1853,6 +1880,15 @@ sleep 3
 ui_dump
 nav_action assert 'Главная'
 "$adb" exec-out screencap -p > "$visual_dir/home-large-font.png"
+theme_dialog
+"$adb" exec-out screencap -p > "$visual_dir/theme-chooser-large-font-top.png"
+modal_nav_contrast theme-chooser-large-font-top
+tap_scrolled 'Гармония · фиалка'
+ui_dump
+"$adb" exec-out screencap -p > "$visual_dir/theme-chooser-large-font-bottom.png"
+tap_scrolled 'Отмена'
+ui_dump
+nav_action assert 'Главная'
 obd_palette_capture large-font
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-large-font.png"

@@ -84,6 +84,7 @@ public final class MainActivity extends ThemedActivity {
     private ScrollView accountScrollView;
     private int accountScroll;
     private boolean themeRebuild;
+    private ThemeChooserDialog themeChooser;
     private android.app.Dialog menuDialog,platformsDialog;
     private KaretaModal burgerModal,appSettingsModal,mapSettingsModal,rulesModal,qrModal,platformRemoveModal;
     private CityPicker cityPicker;
@@ -719,6 +720,7 @@ public final class MainActivity extends ThemedActivity {
     }
 
     @Override protected void onDestroy(){
+        if(themeChooser!=null){themeChooser.dismiss();themeChooser=null;}
         if(worldPane!=null)worldPane.dismissVehicleChoice();
         if(cityPicker!=null){cityPicker.dismiss();cityPicker=null;}
         if(noticesModal!=null){noticesModal.dismiss();noticesModal=null;}
@@ -1131,19 +1133,15 @@ public final class MainActivity extends ThemedActivity {
         if(menuDialog!=null)menuDialog.dismiss();
         ThemePalette.Theme[] themes=ThemePalette.Theme.values();String[] labels=new String[themes.length];
         for(int i=0;i<themes.length;i++)labels[i]=themeLabel(themes[i]);
-        final int[] selected={ThemeStore.current(this).ordinal()};
-        new AlertDialog.Builder(this).setTitle("Темы оформления")
-            .setSingleChoiceItems(labels,selected[0],(d,i)->selected[0]=i)
-            .setNegativeButton("Отмена",null)
-            .setPositiveButton("Применить",(d,w)->{
-                ThemePalette.Theme next=themes[selected[0]];
+        if(themeChooser==null)themeChooser=new ThemeChooserDialog(this);
+        themeChooser.show(labels,next->{
                 if(next==ThemeStore.current(this))return;
                 // Never interrupt an active pairing/local write for a cosmetic change.
                 if(busy){Toast.makeText(this,"Дождитесь завершения текущей операции",Toast.LENGTH_SHORT).show();return;}
                 ThemeStore.Change result=ThemeStore.select(this,next);
                 if(result==ThemeStore.Change.SAVED){themeRebuild=true;recreate();}
                 else if(result==ThemeStore.Change.FAILED)Toast.makeText(this,"Не удалось сохранить тему",Toast.LENGTH_SHORT).show();
-            }).show();
+            });
     }
 
     private void openMenu() {
