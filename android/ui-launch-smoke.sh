@@ -506,8 +506,38 @@ PYMAPSOURCE
  ui_dump
  if grep -Fq 'text="Источник карты"' "$smoke/ui.xml";then return 1;fi
 }
+# The existing map route intentionally selects Home (MainActivity.openMap).
+# Remember which actual bottom-bar tab the caller was on so this independent
+# source-modal test cannot change the state tested by the following theme gate.
+map_nav_snapshot(){
+ python3 - "$smoke/ui.xml" "${1:-}" <<'PYMAPNAV'
+import sys,re,xml.etree.ElementTree as E
+names=["Главная","Мастера","Услуги","Сообщество","Мой аккаунт"]
+found=[]
+for n in E.parse(sys.argv[1]).getroot().iter('node'):
+ a=n.attrib
+ if a.get('content-desc') not in names or a.get('clickable')!='true':continue
+ m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',a.get('bounds',''))
+ if m:
+  x,y,r,b=map(int,m.groups())
+  if r>x and b>y:found.append((a,x,y,r,b))
+ assert a.get('content-desc') in names
+assert found
+bottom=max(row[4] for row in found)
+bar=sorted((row for row in found if abs(row[4]-bottom)<=4),key=lambda r:r[1])
+assert len(bar)==5 and [row[0]['content-desc'] for row in bar]==names
+selected=[row[0]['content-desc'] for row in bar if row[0].get('selected')=='true']
+assert len(selected)==1,selected
+if not sys.argv[2]:
+ print(selected[0])
+else:
+ a,x,y,r,b=next(row for row in bar if row[0]['content-desc']==sys.argv[2])
+ print((x+r)//2,(y+b)//2)
+PYMAPNAV
+}
 map_source_capture(){
- local tag="$1" i opened=0
+ local tag="$1" i opened=0 previous coords x y
+ previous=$(map_nav_snapshot)
  burger_open
  for i in 1 2 3 4 5;do
   if tap_label 'Карты';then opened=1;break;fi
@@ -543,7 +573,17 @@ PYMAPPOINT
    ui_swipe down;ui_dump
   done
  fi
- echo "Actual map source $tag: read-only modal and guarded point PASS."
+ # Verify the real documented map route before restoring the previous tab.
+ [[ "$(map_nav_snapshot)" == 'Главная' ]]
+ if [[ "$previous" != 'Главная' ]];then
+  coords=$(map_nav_snapshot "$previous")
+  read -r x y <<< "$coords"
+  "$adb" shell input tap "$x" "$y"
+  sleep 1
+  ui_dump
+  [[ "$(map_nav_snapshot)" == "$previous" ]]
+ fi
+ echo "Actual map source $tag: read-only modal and guarded point PASS; restored $previous."
 }
 geo_capture(){
  local tag="$1" attempt
