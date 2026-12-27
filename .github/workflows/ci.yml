@@ -54,7 +54,13 @@ jobs:
           (cd "$bundle" && sha256sum --check SHA256SUMS)
           python3 "$bundle/catalog-tools/stage-catalog-generation.py" --help
           python3 "$bundle/catalog-tools/validate-catalog-reader-schema.py" --help
+          python3 linux/api-server/tests/native-metadata-fixture-ci.py "$bundle"
+          python3 -O linux/api-server/tests/native-metadata-fixture-ci.py "$bundle"
           sudo -n bash tools/ci-lan-recovery.sh "$bundle/microcore-node"
+      - name: Verify pre-APT disk, inode and database-preservation refusals
+        run: |
+          python3 linux/api-server/tests/preflight-install-fixtures.py
+          python3 -O linux/api-server/tests/preflight-install-fixtures.py
       - name: Verify hosted DEB install with real native core and synthetic catalog
         run: |
           set -euo pipefail
@@ -75,6 +81,37 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+  linux-native-mariadb:
+    needs: linux-lab-package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: MicroCore-Linux-x86_64
+          path: ${{ runner.temp }}/native-mariadb-artifact
+      - name: Verify same-run static binary and exact revision
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted ]]
+          mkdir "$RUNNER_TEMP/native-mariadb-extracted"
+          tar -xzf "$RUNNER_TEMP/native-mariadb-artifact/MicroCore-Linux-x86_64.tar.gz" -C "$RUNNER_TEMP/native-mariadb-extracted"
+          bundle="$RUNNER_TEMP/native-mariadb-extracted/MicroCore-Linux-x86_64"
+          grep -Fx "Ревизия: $GITHUB_SHA" "$bundle/README.txt"
+          (cd "$bundle" && sha256sum --check SHA256SUMS)
+          LC_ALL=C readelf -hl -d "$bundle/microcore-node" > "$RUNNER_TEMP/native-mariadb-elf.txt"
+          grep -Fq 'Advanced Micro Devices X86-64' "$RUNNER_TEMP/native-mariadb-elf.txt"
+          if grep -Eq 'INTERP|\(NEEDED\)' "$RUNNER_TEMP/native-mariadb-elf.txt";then exit 1;fi
+      - name: Install disposable MariaDB runtime
+        run: bash linux/api-server/tests/install-mariadb-fixture-ci.sh
+      - name: Prove MariaDB dependency plan preserves installed database packages
+        run: bash linux/api-server/tests/package-plan-ci.sh
+      - name: Verify actual native DEB install and repeat with MariaDB
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/native-mariadb-extracted/MicroCore-Linux-x86_64/microcore-node"
+          KARETA_CI_DB_VARIANT=mariadb KARETA_CI_NATIVE_BINARY="$bin" bash linux/api-server/tests/provision-ci.sh
   android-lab:
     runs-on: ubuntu-latest
     steps:
