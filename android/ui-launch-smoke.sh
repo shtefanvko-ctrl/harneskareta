@@ -1182,10 +1182,30 @@ ui_dump
 "$adb" shell dumpsys activity activities > "$smoke/esp32-preview.txt"
 grep -E 'topResumedActivity|mResumedActivity' "$smoke/esp32-preview.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.IgnitionPreviewActivity'
 grep -Fq 'Силовое питание и катушка должны быть отключены' "$smoke/ui.xml"
-tap_label 'Проверить связь с ESP32'
+"$adb" exec-out screencap -p > "$visual_dir/esp32-tactile-top.png"
+tap_scrolled 'Проверить связь с ESP32'
 sleep 2
 ui_dump
-grep -Fq 'Нет подтверждённого ответа стенда' "$smoke/ui.xml"
+# This disposable emulator has no bench AP: keep the honest refused state.
+seen=0
+for attempt in 1 2 3 4;do
+ if grep -Fq 'Нет подтверждённого ответа стенда' "$smoke/ui.xml";then seen=1;break;fi
+ ui_swipe up
+ ui_dump
+done
+[[ "$seen" == 1 ]]
+"$adb" exec-out screencap -p > "$visual_dir/esp32-tactile-offline.png"
+# The dial is a display, not a hardware actuator. Reach the native local
+# calculation slider and prove it is visible without any further network call.
+seen=0
+for attempt in 1 2 3 4;do
+ if grep -Fq 'Расчётные обороты, от 100 до 6000 в минуту; стендом не управляет' "$smoke/ui.xml" && grep -Fq '1000 об/мин' "$smoke/ui.xml";then seen=1;break;fi
+ ui_swipe up
+ ui_dump
+done
+[[ "$seen" == 1 ]]
+"$adb" exec-out screencap -p > "$visual_dir/esp32-tactile-calculation.png"
+echo 'Actual ESP32 tactile preview: truthful unavailable state and local calculation PASS.'
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
@@ -1566,6 +1586,42 @@ PYDTCSOURCE
  ui_dump
  nav_action assert 'Главная'
  echo "Actual ELM tactile $tag controls and disabled gates PASS; no adapter operation."
+ # Same fixture, now the presentation-only ESP32 preview. Never press the
+ # connection or Wi-Fi controls in this palette pass.
+ tap_scrolled 'Мой гараж'
+ ui_dump
+ tap_scrolled 'Стенд катушек ESP32 · Wi-Fi'
+ ui_dump
+ "$adb" shell dumpsys activity activities > "$smoke/esp32-palette-$tag.txt"
+ grep -E 'topResumedActivity|mResumedActivity' "$smoke/esp32-palette-$tag.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.IgnitionPreviewActivity'
+ grep -Fq 'Силовое питание и катушка должны быть отключены' "$smoke/ui.xml"
+ python3 - "$smoke/ui.xml" "$density" <<'PYESP32TOP'
+import sys,re,xml.etree.ElementTree as E
+minimum=round(24*int(sys.argv[2])/160)
+for n in E.parse(sys.argv[1]).getroot().iter('node'):
+ if n.get('text')=='Стенд катушек':
+  m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n.get('bounds',''))
+  assert m and int(m[2])>=minimum,n.attrib
+  break
+else:raise AssertionError('ESP32 heading missing')
+PYESP32TOP
+ "$adb" exec-out screencap -p > "$visual_dir/esp32-$tag-top.png"
+ local passive_seen=0 dial_seen=0
+ for attempt in 1 2 3 4 5;do
+  if grep -Fq 'Связь не проверена' "$smoke/ui.xml";then passive_seen=1;fi
+  if grep -Fq 'Расчётные обороты, от 100 до 6000 в минуту; стендом не управляет' "$smoke/ui.xml" && grep -Fq '1000 об/мин' "$smoke/ui.xml";then dial_seen=1;break;fi
+  ui_swipe up
+  ui_dump
+ done
+ [[ "$passive_seen" == 1 && "$dial_seen" == 1 ]]
+ "$adb" exec-out screencap -p > "$visual_dir/esp32-$tag-calculation.png"
+ "$adb" shell input keyevent 4
+ sleep 1
+ ui_dump
+ nav_action tap 'Главная'
+ ui_dump
+ nav_action assert 'Главная'
+ echo "Actual ESP32 tactile $tag: passive and local calculation PASS."
 }
 
 # Dashboard design on a normal-size phone and the original narrow view with
