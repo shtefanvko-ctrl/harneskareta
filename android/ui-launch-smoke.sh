@@ -1992,3 +1992,6 @@ echo 'Actual large-font community category words complete PASS.'
 "$adb" shell settings put system font_scale 1.00
 "$adb" shell wm size reset
 echo 'Responsive dashboard: 480dp and narrow 1.30 font-scale five-control checks PASS.'
+
+# Additional synthetic seeded UI gate; normal missing-seed smoke above stays mandatory.
+source android/tests/service-fixture-ui.sh
