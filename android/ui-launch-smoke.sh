@@ -983,7 +983,7 @@ for pair in 'Мастера|masters' 'Услуги|services' 'Сообществ
 done
 for file in home masters services community account;do test -s "$visual_dir/$file.png";done
 echo 'Navigation repeat and selected-state invariants PASS; five unique controls.'
-# Verify all four visible community filters at 320dp, not just the first three.
+# Verify both owner-approved community filters at 320dp.
 # A selected filter must keep its accessible selected state and update the content heading.
 nav_action tap 'Сообщество'
 ui_dump
@@ -991,14 +991,16 @@ density=$("$adb" shell wm density | tail -1 | grep -oE '[0-9]+' | tail -1)
 python3 - "$smoke/ui.xml" "$density" <<'PYFILTER'
 import sys,re,xml.etree.ElementTree as E
 nodes=list(E.parse(sys.argv[1]).getroot().iter('node'))
-for label in ('Все','Ремонты','Вопросы','Советы'):
+assert any(n.attrib.get('text')=='Истории пока не загружены' and n.attrib.get('clickable')=='false' for n in nodes)
+assert not any(n.attrib.get('text') in ('Все','Ремонты','Вопросы','Советы') and n.attrib.get('clickable')=='true' for n in nodes)
+for label in ('Истории ремонта','Вопросы и советы'):
  candidates=[n.attrib for n in nodes if n.attrib.get('text')==label and n.attrib.get('clickable')=='true']
  assert len(candidates)==1,(label,candidates)
  a,b,c,d=map(int,re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',candidates[0]['bounds']).groups())
  minpx=48*int(sys.argv[2])/160
  assert c-a>=minpx-2 and d-b>=minpx-2,(label,a,b,c,d,minpx)
 PYFILTER
-for filter in 'Ремонты' 'Вопросы' 'Советы' 'Все';do
+for filter in 'Вопросы и советы' 'Истории ремонта';do
   tap_label "$filter"
   ui_dump
   python3 - "$smoke/ui.xml" "$filter" <<'PYFILTERSEL'
@@ -1006,13 +1008,60 @@ import sys,xml.etree.ElementTree as E
 nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
 label=sys.argv[2]
 assert any(n.get('text')==label and n.get('clickable')=='true' and n.get('selected')=='true' for n in nodes),label
-assert any(n.get('text')==('Ремонты и советы' if label=='Все' else label) and n.get('clickable')=='false' for n in nodes),label
+assert any(n.get('text')==('Ответы и обсуждение' if label=='Вопросы и советы' else 'Работы мастеров и клиентов · только лайки') and n.get('clickable')=='false' for n in nodes),label
 PYFILTERSEL
 done
 "$adb" exec-out screencap -p > "$visual_dir/community-filter-grid.png"
+community_surface_capture(){
+ local tag="$1" found_chat=0 found_empty=0 density rc
+ density=$("$adb" shell wm density | tail -1 | grep -oE '[0-9]+' | tail -1)
+ for attempt in 1 2 3 4 5 6;do
+  ui_dump
+  if [[ "$found_chat" == 0 ]] && grep -Fq 'content-desc="Чаты сообщества"' "$smoke/ui.xml" && grep -Fq 'text="Внутри Кареты"' "$smoke/ui.xml";then
+   if python3 - "$smoke/ui.xml" "$density" <<'PYCOMMUNITYCHAT'
+import sys,re,xml.etree.ElementTree as E
+nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+hits=[n for n in nodes if n.get('content-desc')=='Чаты сообщества' and n.get('clickable')=='true' and n.get('enabled')=='true']
+if len(hits)!=1:raise SystemExit('missing/duplicate chat entry')
+if any(n.get('text') in ('Чаты сообщества','Внутри Кареты') and n.get('clickable')=='true' for n in nodes):raise SystemExit('nested duplicate chat action')
+x,y,r,b=map(int,re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',hits[0]['bounds']).groups())
+minimum=48*int(sys.argv[2])/160
+if r-x<minimum-2 or b-y<minimum-2:raise SystemExit(3)
+PYCOMMUNITYCHAT
+   then
+    "$adb" exec-out screencap -p > "$visual_dir/community-chat-card-$tag.png"
+    found_chat=1
+   else
+    rc=$?
+    [[ "$rc" == 3 ]] || return "$rc"
+   fi
+  fi
+  if [[ "$found_empty" == 0 ]] && grep -Fq 'text="Публикации пока не загружены"' "$smoke/ui.xml" && grep -Fq 'text="Лента появится после подключения источника."' "$smoke/ui.xml";then
+   python3 - "$smoke/ui.xml" <<'PYCOMMUNITYEMPTY'
+import sys,xml.etree.ElementTree as E
+nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+if not any(n.get('text')=='Публикации пока не загружены' and n.get('clickable')=='false' for n in nodes):raise SystemExit('wrong unavailable state')
+if any(n.get('text') in ('Читать','Лайк','Открыть чаты') and n.get('clickable')=='true' for n in nodes):raise SystemExit('fake feed or duplicate action')
+PYCOMMUNITYEMPTY
+   "$adb" exec-out screencap -p > "$visual_dir/community-unavailable-$tag.png"
+   found_empty=1
+  fi
+  [[ "$found_chat" == 1 && "$found_empty" == 1 ]] && break
+  ui_swipe up || break
+ done
+ [[ "$found_chat" == 1 && "$found_empty" == 1 ]]
+ for attempt in 1 2 3 4 5 6;do
+  ui_dump
+  if grep -Fq 'text="Истории"' "$smoke/ui.xml";then break;fi
+  ui_swipe down || break
+ done
+ grep -Fq 'text="Истории"' "$smoke/ui.xml"
+ echo "Community $tag: one accessible chat entry and truthful unavailable feed PASS."
+}
+community_surface_capture brand
 nav_action tap 'Главная'
 ui_dump
-echo 'Community filters: four complete targets, selection and content headings PASS.'
+echo 'Community filters: two complete targets, selection and content headings PASS.'
 # Insert after nav_action and initial route tests; use exact current synthetic package.
 # Open internal activities by visible tap, prove unavailable rather than fake chat.
 chat_assert(){
@@ -1056,7 +1105,7 @@ grep -Fq 'Нужна помощь. Чат с Гермесом' "$smoke/ui.xml"
 echo 'Masters help opens existing passive Hermes and returns to specialist search PASS; no message sent.'
 nav_action tap 'Сообщество'
 ui_dump
-tap_label 'Советы'
+tap_label 'Вопросы и советы'
 ui_dump
 for attempt in $(seq 1 4);do
  if tap_label 'Чаты сообщества';then break;fi
@@ -1077,7 +1126,7 @@ for attempt in $(seq 1 5);do
  if python3 - "$smoke/ui.xml" <<'PYPRESERVE'
 import sys,xml.etree.ElementTree as E
 nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
-assert any(n.get('text')=='Советы' and n.get('clickable')=='true' and n.get('selected')=='true' for n in nodes)
+assert any(n.get('text')=='Вопросы и советы' and n.get('clickable')=='true' and n.get('selected')=='true' for n in nodes)
 PYPRESERVE
  then break;fi
  ui_swipe down
@@ -1086,9 +1135,9 @@ done
 python3 - "$smoke/ui.xml" <<'PYPRESERVEEND'
 import sys,xml.etree.ElementTree as E
 nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
-assert any(n.get('text')=='Советы' and n.get('clickable')=='true' and n.get('selected')=='true' for n in nodes)
+assert any(n.get('text')=='Вопросы и советы' and n.get('clickable')=='true' and n.get('selected')=='true' for n in nodes)
 PYPRESERVEEND
-tap_label 'Все'
+tap_label 'Истории ремонта'
 ui_dump
 nav_action tap 'Главная'
 ui_dump
@@ -1297,6 +1346,7 @@ for pair in 'Главная|home' 'Мастера|masters' 'Услуги|service
  nav_action assert "$label"
  "$adb" exec-out screencap -p > "$visual_dir/$file-graphite.png"
 done
+community_surface_capture graphite
 theme_dialog
 theme_assert 'Тёмный графит'
 theme_select 'Тёмный графит'
@@ -1324,6 +1374,11 @@ ui_dump
 notices_capture ceramic
 burger_capture ceramic
 geo_capture ceramic
+nav_action tap 'Сообщество'
+ui_dump
+community_surface_capture ceramic
+nav_action tap 'Мой аккаунт'
+ui_dump
 theme_dialog
 theme_assert 'Светлая керамика'
 theme_select 'Гармония · малахит'
@@ -1341,6 +1396,11 @@ ui_dump
 notices_capture malachite
 burger_capture malachite
 geo_capture malachite
+nav_action tap 'Сообщество'
+ui_dump
+community_surface_capture malachite
+nav_action tap 'Мой аккаунт'
+ui_dump
 theme_dialog
 theme_assert 'Гармония · малахит'
 theme_select 'Гармония · фиалка'
@@ -1358,6 +1418,11 @@ ui_dump
 notices_capture violet
 burger_capture violet
 geo_capture violet
+nav_action tap 'Сообщество'
+ui_dump
+community_surface_capture violet
+nav_action tap 'Мой аккаунт'
+ui_dump
 theme_dialog
 theme_assert 'Гармония · фиалка'
 theme_select 'Фирменная Карета'
@@ -2060,6 +2125,7 @@ ui_dump
 nav_action assert 'Сообщество'
 "$adb" exec-out screencap -p > "$visual_dir/community-480.png"
 flat_shell_capture 480
+community_surface_capture 480
 nav_action tap 'Главная'
 "$adb" shell wm size 320x640
 "$adb" shell setprop log.tag.KaretaCommunityLayout DEBUG
@@ -2104,22 +2170,23 @@ ui_dump
 nav_action assert 'Сообщество'
 "$adb" exec-out screencap -p > "$visual_dir/community-large-font.png"
 # With larger text, scroll to the filters if the masthead uses the whole first viewport.
-tap_scrolled 'Советы'
+tap_scrolled 'Вопросы и советы'
 ui_dump
 python3 - "$smoke/ui.xml" <<'PYBIGFILTER'
 import sys,xml.etree.ElementTree as E
 nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
-assert any(n.get('text')=='Советы' and n.get('clickable')=='true' and n.get('selected')=='true' for n in nodes)
+assert any(n.get('text')=='Вопросы и советы' and n.get('clickable')=='true' and n.get('selected')=='true' for n in nodes)
 PYBIGFILTER
 "$adb" logcat -d -s KaretaCommunityLayout:D > "$smoke/community-caption-layout.txt"
 python3 - "$smoke/community-caption-layout.txt" <<'PYCATEGORYWORDS'
 import sys
 lines=open(sys.argv[1]).read().splitlines()
-for label in ("Посты","Мастера","СТО","Магазины"):
+for label in ("Мастера","СТО","Магазины"):
  matches=[line for line in lines if f"font=1.3 category={label} complete=" in line]
  assert matches and matches[-1].endswith("complete=true"),(label,matches)
 PYCATEGORYWORDS
 echo 'Actual large-font community category words complete PASS.'
+community_surface_capture large-font
 
 
 "$adb" shell settings put system font_scale 1.00
