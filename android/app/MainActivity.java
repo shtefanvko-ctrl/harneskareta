@@ -88,6 +88,7 @@ public final class MainActivity extends ThemedActivity {
     private KaretaModal burgerModal,appSettingsModal,mapSettingsModal,rulesModal,qrModal,platformRemoveModal;
     private CityPicker cityPicker;
     private KaretaModal noticesModal;
+    private ReferenceStorageDialog referenceStorage;
     private static final String[] OPEN_SITES = {"kareta.kz", "vseuslugi.kz", "electric.kz"};
     private Button trust;
     private Button forget;
@@ -721,6 +722,7 @@ public final class MainActivity extends ThemedActivity {
         if(worldPane!=null)worldPane.dismissVehicleChoice();
         if(cityPicker!=null){cityPicker.dismiss();cityPicker=null;}
         if(noticesModal!=null){noticesModal.dismiss();noticesModal=null;}
+        if(referenceStorage!=null){referenceStorage.dismiss();referenceStorage=null;}
         for(KaretaModal d:new KaretaModal[]{burgerModal,appSettingsModal,mapSettingsModal,rulesModal,qrModal,platformRemoveModal})if(d!=null)d.dismiss();
         if(menuDialog!=null)menuDialog.dismiss();if(platformsDialog!=null)platformsDialog.dismiss();
         if(contactsPane!=null){contactsPane.close();contactsPane=null;}
@@ -1160,7 +1162,7 @@ public final class MainActivity extends ThemedActivity {
         appSettingsModal.show("grid","Настройки приложения","",
             new KaretaModal.Action("grid","Темы оформления",themeLabel(ThemeStore.current(this)),this::openThemeChooser),
             new KaretaModal.Action("activity","Доступы приложения","Разрешения Android",this::showFirstAccess),
-            new KaretaModal.Action("chip","Хранилище справочников","",()->ReferenceStorageDialog.show(this)));
+            new KaretaModal.Action("chip","Хранилище справочников","",()->{if(referenceStorage==null)referenceStorage=new ReferenceStorageDialog(this);referenceStorage.show();}));
     }
     private void openGarageDiagnostics(){
         showTab(HOME_TAB);
