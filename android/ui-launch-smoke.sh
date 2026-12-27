@@ -1248,7 +1248,12 @@ for label in ['Автоподключение ELM327','Выбрать друго
  if not any(visible_enabled_button(n,label) for n in nodes):
   print('Visible button labels:',[n.attrib.get('text') for n in nodes if n.attrib.get('class')=='android.widget.Button'])
   raise AssertionError('Expected enabled visible button: '+label)
+# No hardware operation may become active merely by changing its presentation.
+for label in ['Начать проверку','Живые графики · до 2 минут','Отменить','Карта ошибок · условная','Сохранить отчёт в историю автомобиля']:
+ matches=[n.attrib for n in nodes if n.attrib.get('text','').casefold()==label.casefold()]
+ if matches:assert all(n.get('class')=='android.widget.Button' and n.get('enabled')=='false' for n in matches),matches
 PYOBD
+"$adb" exec-out screencap -p > "$visual_dir/elm-tactile-idle.png"
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
@@ -1392,7 +1397,81 @@ else:raise AssertionError('Map gate missing')
 PY
 "$adb" logcat -d -s AndroidRuntime:E > "$smoke/runtime.txt"
 if grep -q 'Process: org.microcore.genesis.kareta' "$smoke/runtime.txt";then cat "$smoke/runtime.txt";exit 1;fi
+"$adb" exec-out screencap -p > "$visual_dir/elm-tactile-disabled.png"
 echo 'Diagnostic screen without adapter PASS; no codes or engine geometry fabricated.'
+
+# Inspect the actual existing ELM route in each palette; no adapter click,
+# permission request, or simulated ECU connection. Preserve the fixture car.
+obd_palette_capture(){
+ local tag="$1" observed="$smoke/obd-controls-$1.txt" density
+ density=$("$adb" shell wm density | tail -1 | grep -oE '[0-9]+' | tail -1)
+ [[ "$density" -gt 0 ]]
+ burger_open
+ tap_scrolled 'Диагностика автомобиля ELM327'
+ ui_dump
+ "$adb" shell dumpsys activity activities > "$smoke/obd-palette-$tag.txt"
+ grep -E 'topResumedActivity|mResumedActivity' "$smoke/obd-palette-$tag.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.ObdActivity'
+ grep -Fq 'CI-Test-Car' "$smoke/ui.xml"
+ # The screen must not be under the Android status/navigation bars.
+ # These exact three-button fixture dimensions are observed from wm size.
+ local dimensions width height
+ dimensions=$("$adb" shell wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')
+ width=${dimensions%x*};height=${dimensions#*x}
+ python3 - "$smoke/ui.xml" "$density" <<'PYOBDTOP'
+import sys,re,xml.etree.ElementTree as E
+minimum=round(24*int(sys.argv[2])/160)
+nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+for n in nodes:
+ if n.get('text')=='Диагностика ELM327':
+  m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n.get('bounds',''))
+  assert m and int(m[2])>=minimum,n
+  break
+else:raise AssertionError('ELM heading missing')
+PYOBDTOP
+ "$adb" exec-out screencap -p > "$visual_dir/elm-$tag-top.png"
+ : > "$observed"
+ for attempt in 1 2 3 4 5 6;do
+  python3 - "$smoke/ui.xml" "$density" <<'PYOBDPALETTE' >> "$observed"
+import sys,re,xml.etree.ElementTree as E
+expected={'Автоподключение ELM327':True,'Выбрать другой адаптер':True,'Начать проверку':False,'Живые графики · до 2 минут':False,'Отменить':False,'Карта ошибок · условная':False,'Расшифровать коды OBD-II':True,'Сохранить отчёт в историю автомобиля':False}
+for n in E.parse(sys.argv[1]).getroot().iter('node'):
+ a=n.attrib; label=a.get('text','')
+ if label not in expected:continue
+ assert a.get('class')=='android.widget.Button' and (a.get('enabled')=='true')==expected[label],a
+ bounds=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',a.get('bounds',''))
+ if bounds and int(bounds[3])>int(bounds[1]) and int(bounds[4])-int(bounds[2])>=round(48*int(sys.argv[2])/160):print(label)
+PYOBDPALETTE
+  if [[ "$(sort -u "$observed"|wc -l)" -eq 8 ]];then break;fi
+  ui_swipe up
+  ui_dump
+ done
+ [[ "$(sort -u "$observed"|wc -l)" -eq 8 ]]
+ # Reach the actual last row rather than stopping once controls have been seen.
+ local history_visible=0
+ for attempt in 1 2 3 4;do
+  if python3 - "$smoke/ui.xml" "$density" "$height" <<'PYOBDHISTORY'
+import sys,re,xml.etree.ElementTree as E
+minimum=round(24*int(sys.argv[2])/160);maximum=int(sys.argv[3])-round(48*int(sys.argv[2])/160)
+for n in E.parse(sys.argv[1]).getroot().iter('node'):
+ if n.attrib.get('text')!='Нет сохранённых диагностик':continue
+ m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n.attrib.get('bounds',''))
+ if m and int(m[2])>=minimum and int(m[4])<=maximum and int(m[4])-int(m[2])>=round(28*int(sys.argv[2])/160):sys.exit(0)
+sys.exit(1)
+PYOBDHISTORY
+  then history_visible=1;break;fi
+  ui_swipe up
+  ui_dump
+ done
+ [[ "$history_visible" == 1 ]]
+ "$adb" exec-out screencap -p > "$visual_dir/elm-$tag-bottom.png"
+ "$adb" shell input keyevent 4
+ sleep 1
+ ui_dump
+ nav_action tap 'Главная'
+ ui_dump
+ nav_action assert 'Главная'
+ echo "Actual ELM tactile $tag controls and disabled gates PASS; no adapter operation."
+}
 
 # Dashboard design on a normal-size phone and the original narrow view with
 # enlarged fonts. Only the disposable test emulator is altered; no real data.
@@ -1402,11 +1481,21 @@ ui_dump
 nav_action tap 'Главная'
 ui_dump
 nav_action assert 'Главная'
+obd_palette_capture brand
+for pair in 'Тёмный графит|graphite' 'Светлая керамика|ceramic' 'Гармония · малахит|malachite' 'Гармония · фиалка|violet';do
+ theme_dialog
+ theme_select "${pair%|*}"
+ obd_palette_capture "${pair#*|}"
+done
+theme_dialog
+theme_select 'Фирменная Карета'
+nav_action assert 'Главная'
 "$adb" shell wm size 480x800
 sleep 3
 ui_dump
 nav_action assert 'Главная'
 "$adb" exec-out screencap -p > "$visual_dir/home-480.png"
+obd_palette_capture 480
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-480.png"
 modal_nav_contrast city-480
@@ -1435,6 +1524,7 @@ sleep 3
 ui_dump
 nav_action assert 'Главная'
 "$adb" exec-out screencap -p > "$visual_dir/home-large-font.png"
+obd_palette_capture large-font
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-large-font.png"
 modal_nav_contrast city-large-font
