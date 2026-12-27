@@ -1033,6 +1033,25 @@ chat_assert 'Чаты Гермеса'
 sleep 1
 ui_dump
 nav_action assert 'Главная'
+nav_action tap 'Мастера';ui_dump
+nav_action assert 'Мастера'
+python3 - "$smoke/ui.xml" <<'PYHELP'
+import sys,re,xml.etree.ElementTree as E
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+q=[n for n in a if n.get('content-desc')=='Нужна помощь. Чат с Гермесом' and n.get('clickable')=='true' and n.get('enabled')=='true']
+assert len(q)==1,'unique Masters help'
+x,y,r,b=map(int,re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',q[0]['bounds']).groups())
+assert r-x>=48 and b-y>=48
+assert any(n.get('class')=='android.widget.EditText' for n in a),'specialist search missing'
+PYHELP
+"$adb" exec-out screencap -p > "$visual_dir/masters-help.png"
+tap_label 'Нужна помощь. Чат с Гермесом'
+chat_assert 'Чаты Гермеса'
+"$adb" exec-out screencap -p > "$visual_dir/masters-help-chat.png"
+"$adb" shell input keyevent 4;sleep 1;ui_dump
+nav_action assert 'Мастера'
+grep -Fq 'Нужна помощь. Чат с Гермесом' "$smoke/ui.xml"
+echo 'Masters help opens existing passive Hermes and returns to specialist search PASS; no message sent.'
 nav_action tap 'Сообщество'
 ui_dump
 tap_label 'Советы'
