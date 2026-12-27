@@ -76,9 +76,10 @@ public final class MainActivity extends ThemedActivity {
     private static final int FIRST_ACCESS=42, CITY_ACCESS=43, SCAN_SERVER=44, CAMERA_SERVER=45, CHAT_SCREEN=46;
     private CityLocation cityLocation;
     private View cityControl;
-    private LinearLayout hermesBar;
-    private boolean hermesShown=true,hermesSwipe,tabSwipe;
-    private float hermesX,hermesY;
+    private HermesRevealLayout hermesBar;
+    private android.animation.ValueAnimator hermesAnimator;
+    private boolean hermesShown=true,hermesSwipe,tabSwipe,hermesDragging;
+    private float hermesX,hermesY,hermesStart;
     private SharedPreferences cityPrefs(){return getPreferences(MODE_PRIVATE);}
     private LinearLayout menuContent;
     private ScrollView accountScrollView;
@@ -132,7 +133,7 @@ public final class MainActivity extends ThemedActivity {
         LinearLayout sharedHead = new LinearLayout(this);
         sharedHead.setOrientation(LinearLayout.VERTICAL);
         pad(sharedHead, metrics.outer, 4);
-        sharedHead.setElevation(dp(this,6));
+        sharedHead.setElevation(dp(this,2));
         sharedHead.setBackgroundColor(ThemeStore.background(sharedHead.getContext(),BACK));
         sharedHead.setClipChildren(false);
         sharedHead.setClipToPadding(false);
@@ -344,7 +345,7 @@ public final class MainActivity extends ThemedActivity {
         actions.addView(headerIcon("menu","Меню настроек",this::openMenu),new LinearLayout.LayoutParams(dp(this,metrics.button),dp(this,48)));
         masthead.addView(actions,new LinearLayout.LayoutParams(-2,-2));
         add(column,masthead,0);
-        LinearLayout hero=new LinearLayout(this);hermesBar=hero;
+        LinearLayout hero=new LinearLayout(this);
         hero.setOrientation(metrics.stackedHermes?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
         hero.setGravity(Gravity.CENTER_VERTICAL);
         pad(hero,metrics.heroPad,6);
@@ -361,7 +362,9 @@ public final class MainActivity extends ThemedActivity {
         LinearLayout.LayoutParams shortcutSize=new LinearLayout.LayoutParams(metrics.stackedHermes?-1:-2,-2);
         if(metrics.stackedHermes)shortcutSize.topMargin=dp(this,metrics.heroGap);
         hero.addView(shortcuts,shortcutSize);
-        add(column,hero,8);
+        hermesBar=new HermesRevealLayout(this,dp(this,8));
+        hermesBar.addView(hero,new android.widget.FrameLayout.LayoutParams(-1,-2));
+        add(column,hermesBar,0);
     }
 
     private void showFirstAccess(){
@@ -378,29 +381,61 @@ public final class MainActivity extends ThemedActivity {
         if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED){cityPrefs().edit().putBoolean("city_auto",true).apply();detectCity();}
         if(contactsPane!=null)contactsPane.refresh();
     }
+    private void cancelHermesAnimation(){
+        if(hermesAnimator!=null){hermesAnimator.cancel();hermesAnimator=null;}
+    }
     private void setHermesVisible(boolean show){
+        cancelHermesAnimation();
         hermesShown=show;
-        if(hermesBar!=null)hermesBar.setVisibility(show?View.VISIBLE:View.GONE);
+        if(hermesBar!=null)hermesBar.setReveal(show?1f:0f);
+    }
+    private void settleHermes(boolean show){
+        cancelHermesAnimation();
+        hermesShown=show;
+        if(hermesBar==null)return;
+        float target=show?1f:0f;
+        if(hermesBar.reveal()==target)return;
+        hermesAnimator=android.animation.ValueAnimator.ofFloat(hermesBar.reveal(),target);
+        hermesAnimator.setDuration(160L);
+        hermesAnimator.addUpdateListener(a->hermesBar.setReveal((Float)a.getAnimatedValue()));
+        hermesAnimator.start();
     }
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent event){
         int action=event.getActionMasked();
+        float d=getResources().getDisplayMetrics().density;
         if(action==android.view.MotionEvent.ACTION_DOWN){
             android.graphics.Rect bounds=new android.graphics.Rect();
             android.view.accessibility.AccessibilityManager accessibility=(android.view.accessibility.AccessibilityManager)getSystemService(ACCESSIBILITY_SERVICE);
+            hermesX=event.getRawX();hermesY=event.getRawY();
+            hermesDragging=false;
             hermesSwipe=sectionHost!=null&&!mapVisible&&!(getCurrentFocus() instanceof EditText)
                 &&(accessibility==null||!accessibility.isTouchExplorationEnabled())
-                &&sectionHost.getGlobalVisibleRect(bounds)&&bounds.contains((int)event.getRawX(),(int)event.getRawY());
-            hermesX=event.getRawX();hermesY=event.getRawY();
-            tabSwipe=hermesSwipe&&worldPane==null&&archivePane==null&&catalogPane==null&&organizationPane==null&&contactsPane==null
+                &&sectionHost.getGlobalVisibleRect(bounds)&&bounds.contains((int)hermesX,(int)hermesY)
                 &&!horizontalChild(sectionHost,(int)hermesX,(int)hermesY);
-        }else if(action==android.view.MotionEvent.ACTION_POINTER_DOWN||action==android.view.MotionEvent.ACTION_CANCEL){hermesSwipe=false;tabSwipe=false;}
+            tabSwipe=hermesSwipe&&worldPane==null&&archivePane==null&&catalogPane==null&&organizationPane==null&&contactsPane==null;
+        }else if(action==android.view.MotionEvent.ACTION_POINTER_DOWN||action==android.view.MotionEvent.ACTION_CANCEL){
+            if(hermesDragging)settleHermes(hermesShown);
+            hermesSwipe=false;tabSwipe=false;hermesDragging=false;
+        }
         boolean handled=super.dispatchTouchEvent(event);
-        if(action==android.view.MotionEvent.ACTION_UP){
-            float d=getResources().getDisplayMetrics().density;
-            boolean next=HermesGesture.visible(hermesShown,(event.getRawX()-hermesX)/d,(event.getRawY()-hermesY)/d,hermesSwipe&&!mapVisible);
-            int tab=MainTabModel.swipe(currentTab,(event.getRawX()-hermesX)/d,(event.getRawY()-hermesY)/d,tabSwipe&&!mapVisible);
-            hermesSwipe=false;tabSwipe=false;
-            if(tab!=currentTab)showTab(tab);else if(next!=hermesShown)setHermesVisible(next);
+        float dx=(event.getRawX()-hermesX)/d,dy=(event.getRawY()-hermesY)/d;
+        if(action==android.view.MotionEvent.ACTION_MOVE&&hermesSwipe&&!mapVisible&&hermesBar!=null){
+            if(!hermesDragging){
+                if(HermesGesture.horizontal(dx,dy))hermesSwipe=false;
+                else if(HermesGesture.vertical(dx,dy)){
+                    hermesDragging=true;tabSwipe=false;
+                    cancelHermesAnimation();hermesStart=hermesBar.reveal();
+                }
+            }
+            if(hermesDragging){
+                hermesBar.setReveal(HermesGesture.progress(hermesStart,dy,hermesBar.fullHeight()/d));
+            }
+        }else if(action==android.view.MotionEvent.ACTION_UP){
+            boolean next=HermesGesture.visible(hermesShown,dx,dy,hermesSwipe&&!mapVisible);
+            int tab=MainTabModel.swipe(currentTab,dx,dy,tabSwipe&&!mapVisible);
+            if(tab!=currentTab)showTab(tab);
+            else if(hermesDragging||next!=hermesShown)settleHermes(next);
+            hermesSwipe=false;tabSwipe=false;hermesDragging=false;
         }
         return handled;
     }
@@ -456,7 +491,7 @@ public final class MainActivity extends ThemedActivity {
     private View headerIcon(String icon,String caption,Runnable action) {
         LinearLayout cell = new LinearLayout(this);
         cell.setGravity(Gravity.CENTER);
-        DashboardSurface.card(cell,20,true);
+        MenuSurface.flatControl(cell);
         cell.addView(new HomeStyle.Icon(this,icon,GRAPHITE),new LinearLayout.LayoutParams(dp(this,26),dp(this,26)));
         cell.setContentDescription(caption);
         cell.setFocusable(true);
@@ -558,6 +593,7 @@ public final class MainActivity extends ThemedActivity {
 
     private void renderHermes(LinearLayout column) {
         add(column,homeLink("search","Каталоги","Услуги · мастера · товары · запчасти и другие",this::openCatalogDirectory),0);
+        addMap(column);
         TextView heading = label(this, "Мой мир", 19, INK, true);
         heading.setAccessibilityHeading(true);
         add(column, heading, 12);
@@ -568,7 +604,6 @@ public final class MainActivity extends ThemedActivity {
         subjects.setClipChildren(false);
         subjects.setClipToPadding(false);
         add(column, subjects, 8);
-        addMap(column);
         addReferencePromotions(column);
         add(column, homeLink("orders", "Мои заявки", "Черновик и состояние обмена",
             () -> startActivity(new Intent(this, ServiceDraftActivity.class))), 12);
@@ -720,6 +755,7 @@ public final class MainActivity extends ThemedActivity {
     }
 
     @Override protected void onDestroy(){
+        cancelHermesAnimation();
         if(firstAccessDialog!=null){firstAccessDialog.dismiss();firstAccessDialog=null;}
         if(themeChooser!=null){themeChooser.dismiss();themeChooser=null;}
         if(worldPane!=null)worldPane.dismissVehicleChoice();
@@ -893,7 +929,7 @@ public final class MainActivity extends ThemedActivity {
     private View heroShortcut(String icon, String caption, Runnable action) {
         LinearLayout control = new LinearLayout(this);
         control.setGravity(Gravity.CENTER);
-        DashboardSurface.badge(control,24,true);
+        MenuSurface.flatControl(control);
         control.setContentDescription(caption);
         control.setFocusable(true);
         control.addView(new HomeStyle.Icon(this, icon, BRAND), new LinearLayout.LayoutParams(dp(this,28),dp(this,28)));
@@ -906,8 +942,8 @@ public final class MainActivity extends ThemedActivity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(this, 48));
         pad(row, 10, 5);
-        surface(row, chat ? SOFT : PAPER, 24, chat ? 0 : BORDER, true);
-        row.addView(new HomeStyle.Icon(this,chat ? "spark" : "search",chat ? BRAND : MUTED), new LinearLayout.LayoutParams(dp(this,24),dp(this,24)));
+        if(chat)MenuSurface.flatControl(row);else surface(row,PAPER,16,BORDER,true);
+        row.addView(new HomeStyle.Icon(this,"search",chat ? BRAND : MUTED), new LinearLayout.LayoutParams(dp(this,24),dp(this,24)));
         TextView text = label(this, caption, 14, INK, false);
         text.setGravity(Gravity.CENTER_VERTICAL);
         text.setMaxLines(2);
@@ -915,6 +951,7 @@ public final class MainActivity extends ThemedActivity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
         lp.leftMargin = dp(this, 8);
         row.addView(text, lp);
+        if(chat)row.addView(new HomeStyle.Icon(this,"chevron",MUTED),new LinearLayout.LayoutParams(dp(this,18),dp(this,18)));
         row.setContentDescription(caption);
         row.setFocusable(true);
         row.setOnClickListener(v -> openUnifiedSearch());
@@ -928,7 +965,7 @@ public final class MainActivity extends ThemedActivity {
         pad(tile, 6, 6);
         DashboardSurface.card(tile,18,true);
         LinearLayout badge=new LinearLayout(this);badge.setGravity(Gravity.CENTER);
-        DashboardSurface.badge(badge,15,false);
+        badge.setElevation(0);
         badge.addView(new HomeStyle.Icon(this,icon,BRAND),new LinearLayout.LayoutParams(dp(this,30),dp(this,30)));
         tile.addView(badge,new LinearLayout.LayoutParams(dp(this,48),dp(this,48)));
         TextView text = label(this, caption, 13, INK, true);
@@ -1058,13 +1095,8 @@ public final class MainActivity extends ThemedActivity {
         org.setFocusable(true); org.setContentDescription("Магазины");
         org.setOnClickListener(v -> openShops());
         add(card,org,4);
+        add(card,homeLink("route","Скачать геоданные","Пакеты с Linux · отдельное подтверждение",this::openGeoCatalogSetup),6);
         add(column,card,8);
-    }
-
-    private String navCaption(String caption){
-        if(metrics.twoLineNav&&"Сообщество".equals(caption))return "Лента";
-        if(metrics.twoLineNav&&"Мой аккаунт".equals(caption))return "Мой\nаккаунт";
-        return caption;
     }
 
     private View mapShortcut(String icon, String caption, Runnable action) {
@@ -1073,40 +1105,10 @@ public final class MainActivity extends ThemedActivity {
         tile.setGravity(Gravity.CENTER);
         tile.setMinimumHeight(dp(this,52));
         pad(tile,2,5);
-        surface(tile,PAPER,16,0,true);
-        tile.addView(new HomeStyle.Icon(this,icon,BRAND),new LinearLayout.LayoutParams(dp(this,22),dp(this,22)));
-        String shown=navCaption(caption);
-        TextView name = label(this,shown,11,GRAPHITE,false);
-        // Reserve full words at large font scales. All five use the same measured
-        // size rather than allowing Russian labels to wrap in the middle of a word.
-        // Account is the only intentional two-line caption on the narrow shell.
-        float available=Math.max(1,dp(this,metrics.tabWidth())-2*dp(this,2)-dp(this,1));
-        float widest=1;
-        for(int i=0;i<MainTabModel.COUNT;i++){
-            for(String line:navCaption(MainTabModel.name(i)).split("\n"))
-                widest=Math.max(widest,name.getPaint().measureText(line));
-        }
-        if(widest>available)name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
-                name.getTextSize()*available/widest);
-        name.setGravity(Gravity.CENTER);
-        name.setMinLines(metrics.twoLineNav?2:1);
-        name.setMaxLines(metrics.twoLineNav?2:1);
-        name.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
-        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        // Optional CI diagnostic for the actual TextView Layout, no user data.
-        name.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-            if(!android.util.Log.isLoggable("KaretaNavLayout",android.util.Log.DEBUG))return;
-            android.text.Layout layout=name.getLayout();
-            if(layout==null)return;
-            int expected=shown.indexOf('\n')>=0?2:1;
-            boolean complete=layout.getLineCount()==expected;
-            for(int i=0;i<layout.getLineCount();i++)complete&=layout.getEllipsisCount(i)==0;
-            android.util.Log.d("KaretaNavLayout","font="+getResources().getConfiguration().fontScale+
-                    " tab="+caption+" complete="+complete);
-        });
-        add(tile,name,2);
+        tile.addView(new HomeStyle.Icon(this,icon,BRAND),new LinearLayout.LayoutParams(dp(this,26),dp(this,26)));
         tile.setFocusable(true);
         tile.setContentDescription(caption);
+        tile.setTooltipText(caption);
         tile.setOnClickListener(v -> action.run());
         return tile;
     }

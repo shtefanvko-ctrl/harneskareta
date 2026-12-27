@@ -849,6 +849,14 @@ minpx=48*int(sys.argv[4])/160
 for i,(a,x,y,r,b) in enumerate(bar):
  assert r-x>=minpx-2 and b-y>=minpx-2,("touch bounds",a["content-desc"],r-x,b-y,minpx)
  if i:assert x>=bar[i-1][3],("overlap",a["content-desc"])
+ # Icon-only is a new owner requirement. Reject any visible text inside the
+ # tab bounds while retaining the full accessible names and click targets.
+ for n in nodes:
+  text=n.attrib.get("text","")
+  m=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",n.attrib.get("bounds",""))
+  if text and m:
+   nx,ny,nr,nb=map(int,m.groups())
+   assert not (x<=nx<nr<=r and y<=ny<nb<=b),("visible nav text",text)
  if sys.argv[2]=="assert":assert a.get("selected")==("true" if a["content-desc"]==sys.argv[3] else "false"),(a["content-desc"],a.get("selected"))
  if sys.argv[2]=="tap" and a["content-desc"]==sys.argv[3]:print((x+r)//2,(y+b)//2)
 PYNAV
@@ -859,8 +867,103 @@ PYNAV
     sleep 1
   fi
 }
+flat_shell_capture(){
+ local tag="$1" density
+ for attempt in 1 2 3;do
+  if grep -Fq 'Расскажите Гермесу' "$smoke/ui.xml";then break;fi
+  ui_swipe down;ui_dump
+ done
+ grep -Fq 'Расскажите Гермесу' "$smoke/ui.xml"
+ density=$("$adb" shell wm density | tail -1 | grep -oE '[0-9]+' | tail -1)
+ "$adb" exec-out screencap > "$smoke/flat-shell.raw"
+ python3 -I android/tests/check-flat-shell.py "$smoke/flat-shell.raw" "$smoke/ui.xml" "$density" "$tag"
+ "$adb" exec-out screencap -p > "$visual_dir/flat-shell-$tag.png"
+}
 nav_action assert 'Главная'
+flat_shell_capture brand
+# Bind motion matching to the actual unmodified reference pixels and hierarchy.
+cp "$smoke/ui.xml" "$smoke/hermes-motion-ref.xml"
+"$adb" exec-out screencap > "$smoke/hermes-motion-ref.raw"
+motion_density=$("$adb" shell wm density | tail -1 | grep -oE '[0-9]+' | tail -1)
+# Two deliberately slow gestures, with real intermediate screen captures.
+# The endpoint hierarchy alone cannot distinguish abrupt GONE from a moving panel.
+hermes_motion(){
+ local direction="$1" coords x y1 y2 swipe_pid
+ coords="$(python3 - "$smoke/ui.xml" "$direction" "$motion_density" <<'PYHERMES'
+import sys,re,xml.etree.ElementTree as E
+panes=[]
+for n in E.parse(sys.argv[1]).getroot().iter('node'):
+ a=n.attrib
+ if a.get('scrollable')!='true':continue
+ m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',a.get('bounds',''))
+ if m:
+  l,t,r,b=map(int,m.groups())
+  if r-l>=48 and b-t>=160:panes.append(((r-l)*(b-t),l,t,r,b))
+assert panes,'no visible central scroll pane'
+_,l,t,r,b=max(panes)
+# Choose the vertical scroll gutter, not a card/carousel or editable control.
+density=int(sys.argv[3]);x=l+max(4,round(8*density/160));mid=(t+b)//2
+delta=min(round(100*density/160),(b-t)//3)
+print(x,mid+delta//2,mid-delta//2) if sys.argv[2]=='up' else print(x,mid-delta//2,mid+delta//2)
+PYHERMES
+)"
+ read -r x y1 y2 <<< "$coords"
+ "$adb" shell input swipe "$x" "$y1" "$x" "$y2" 2600 &
+ swipe_pid=$!
+ sleep .55
+ "$adb" exec-out screencap > "$smoke/hermes-motion-$direction-early.raw"
+ python3 -I android/tests/check-hermes-motion.py --png "$smoke/hermes-motion-$direction-early.raw" "$visual_dir/hermes-motion-$direction-early.png"
+ sleep .85
+ "$adb" exec-out screencap > "$smoke/hermes-motion-$direction-late.raw"
+ python3 -I android/tests/check-hermes-motion.py --png "$smoke/hermes-motion-$direction-late.raw" "$visual_dir/hermes-motion-$direction-late.png"
+ wait "$swipe_pid"
+ sleep 1;ui_dump
+ "$adb" exec-out screencap -p > "$visual_dir/hermes-motion-$direction-settled.png"
+ nav_action assert 'Главная'
+ grep -Fq 'Меню настроек' "$smoke/ui.xml"
+}
+hermes_motion up
+if grep -Fq 'Расскажите Гермесу' "$smoke/ui.xml";then echo 'Hermes remained exposed after upward gesture';exit 1;fi
+hermes_motion down
+grep -Fq 'Расскажите Гермесу' "$smoke/ui.xml"
+python3 -I android/tests/check-hermes-motion.py "$smoke/hermes-motion-ref.raw" "$smoke/hermes-motion-ref.xml" \
+ "$smoke/hermes-motion-up-early.raw" "$smoke/hermes-motion-up-late.raw" \
+ "$smoke/hermes-motion-down-early.raw" "$smoke/hermes-motion-down-late.raw" "$motion_density"
+echo 'Hermes collapse/reveal endpoints and actual intermediate glyph movement PASS; six motion frames for visual review.'
+# Restore starting viewport before all following existing tests.
+for attempt in 1 2;do ui_swipe down;ui_dump;done
+flat_shell_capture brand
 "$adb" exec-out screencap -p > "$visual_dir/home.png"
+# Explicit direct map control in the home card. Keep existing burger scope test.
+opened=0
+for attempt in 1 2 3 4 5 6;do
+ if tap_label 'Скачать геоданные';then opened=1;break;fi
+ ui_swipe up;ui_dump
+done
+[[ "$opened" == 1 ]]
+ui_dump
+"$adb" shell dumpsys activity activities > "$smoke/geo-home-activity.txt"
+grep -E 'topResumedActivity|mResumedActivity' "$smoke/geo-home-activity.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.CatalogRouteActivity'
+grep -Fq 'Карты офлайн' "$smoke/ui.xml"
+for attempt in 1 2 3 4 5;do
+ if grep -Fq 'Сервер не подключён.' "$smoke/ui.xml" && grep -Fq 'Создать запрос' "$smoke/ui.xml";then break;fi
+ ui_swipe up;ui_dump
+done
+python3 - "$smoke/ui.xml" <<'PYDIRECTGEO'
+import sys,xml.etree.ElementTree as E
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+assert any('Сервер не подключён.' in n.get('text','') for n in a)
+b=[n for n in a if n.get('text')=='Создать запрос' and n.get('class')=='android.widget.Button']
+assert len(b)==1 and b[0].get('enabled')=='false'
+assert not any(n.get('class')=='android.widget.EditText' for n in a)
+PYDIRECTGEO
+if "$adb" shell pidof org.microcore.genesis.kareta:catalog;then echo 'Unexpected catalog worker';return 1;fi
+"$adb" exec-out screencap -p > "$visual_dir/map-download-home-unpaired.png"
+"$adb" shell input keyevent 4;sleep 1;ui_dump
+nav_action assert 'Главная'
+for attempt in 1 2 3 4 5 6;do ui_swipe down;done
+ui_dump
+echo 'Home direct geo entry: no permission, request or worker while unpaired PASS.'
 for pair in 'Мастера|masters' 'Услуги|services' 'Сообщество|community' 'Мой аккаунт|account';do
   label="${pair%|*}";file="${pair#*|}"
   nav_action tap "$label"
@@ -1154,6 +1257,7 @@ theme_assert 'Фирменная Карета'
 theme_select 'Тёмный графит'
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-graphite.png"
+flat_shell_capture graphite
 chat_capture graphite
 nav_contrast 'graphite'
 city_modal_open
@@ -1187,6 +1291,7 @@ nav_action tap 'Мой аккаунт'
 ui_dump
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-ceramic.png"
+flat_shell_capture ceramic
 chat_capture ceramic
 nav_contrast 'ceramic'
 city_modal_open
@@ -1203,6 +1308,7 @@ theme_assert 'Светлая керамика'
 theme_select 'Гармония · малахит'
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-malachite.png"
+flat_shell_capture malachite
 chat_capture malachite
 nav_contrast 'malachite'
 city_modal_open
@@ -1219,6 +1325,7 @@ theme_assert 'Гармония · малахит'
 theme_select 'Гармония · фиалка'
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-violet.png"
+flat_shell_capture violet
 chat_capture violet
 nav_contrast 'violet'
 city_modal_open
@@ -1920,15 +2027,16 @@ nav_action tap 'Сообщество'
 ui_dump
 nav_action assert 'Сообщество'
 "$adb" exec-out screencap -p > "$visual_dir/community-480.png"
+flat_shell_capture 480
 nav_action tap 'Главная'
 "$adb" shell wm size 320x640
-"$adb" shell setprop log.tag.KaretaNavLayout DEBUG
 "$adb" shell setprop log.tag.KaretaCommunityLayout DEBUG
 "$adb" shell settings put system font_scale 1.30
 sleep 3
 ui_dump
 nav_action assert 'Главная'
 "$adb" exec-out screencap -p > "$visual_dir/home-large-font.png"
+flat_shell_capture large-font
 theme_dialog
 "$adb" exec-out screencap -p > "$visual_dir/theme-chooser-large-font-top.png"
 modal_nav_contrast theme-chooser-large-font-top
@@ -1955,17 +2063,10 @@ nav_action assert 'Мой аккаунт'
 account_check large-font
 chat_capture large-font
 activation_viewport large-font
-# Visual regression: actual Android TextView Layout must not split a whole word
-# or ellipsize a caption. Accessibility names and touch targets are checked above.
-"$adb" logcat -d -s KaretaNavLayout:D > "$smoke/nav-caption-layout.txt"
-python3 - "$smoke/nav-caption-layout.txt" <<'PYNAVWORDS'
-import sys
-lines=open(sys.argv[1]).read().splitlines()
-for label in ("Главная","Мастера","Услуги","Сообщество","Мой аккаунт"):
- matches=[line for line in lines if f"font=1.3 tab={label} complete=" in line]
- assert matches and matches[-1].endswith("complete=true"),(label,matches)
-PYNAVWORDS
-echo 'Actual large-font navigation labels: complete words, no ellipsis PASS.'
+# Owner requests icon-only nav: real hierarchy preserves five names, no text
+# and 48dp click bounds, including 1.30 font scale.
+nav_action assert 'Мой аккаунт'
+echo 'Actual large-font icon-only navigation: five names and no visible captions PASS.'
 nav_action tap 'Сообщество'
 ui_dump
 nav_action assert 'Сообщество'
