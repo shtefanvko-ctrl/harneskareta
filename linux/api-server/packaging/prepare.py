@@ -5,6 +5,19 @@ P=pathlib.Path
 ROOT=P('/var/lib/kareta-microcore');LIB=P('/usr/lib/kareta-microcore');SOURCE=P('/usr/share/kareta-microcore/catalog-source')
 def require(ok,msg):
  if not ok:raise ValueError(msg)
+def unique_json(p,limit):
+ def unique(pairs):
+  out={}
+  for k,v in pairs:
+   require(k not in out,'duplicate JSON field');out[k]=v
+  return out
+ def invalid(_):raise ValueError('invalid JSON constant')
+ with p.open('rb') as f:raw=f.read(limit+1)
+ require(len(raw)<=limit,'JSON metadata exceeds bound')
+ try:return json.loads(raw,object_pairs_hook=unique,parse_constant=invalid)
+ except (UnicodeError,RecursionError):raise ValueError('invalid JSON metadata') from None
+def digest_field(value):
+ return isinstance(value,str) and re.fullmatch(r'[0-9a-f]{64}',value) is not None
 def sha(p):
  h=hashlib.sha256()
  with p.open('rb') as f:
@@ -26,21 +39,21 @@ def run(args,output=None):
  if output is None:subprocess.run([str(x) for x in args],check=True,timeout=300);return
  with output.open('xb') as f:subprocess.run([str(x) for x in args],stdout=f,check=True,timeout=300);f.flush();os.fsync(f.fileno())
 def manifest(source):
- m=source/'PACKAGE-SHA256.json';require(m.is_file() and not m.is_symlink(),'missing package manifest');d=json.loads(m.read_bytes());require(isinstance(d,dict) and len(d)==52 and len([x for x in d if x.endswith('.sqlite')])==19,'catalog file count');require(set(d)=={p.name for p in source.iterdir() if p.name!=m.name},'catalog file list mismatch')
+ m=source/'PACKAGE-SHA256.json';require(m.is_file() and not m.is_symlink(),'missing package manifest');d=unique_json(m,65536);require(isinstance(d,dict) and len(d)==52 and len([x for x in d if x.endswith('.sqlite')])==19,'catalog file count');require(set(d)=={p.name for p in source.iterdir() if p.name!=m.name},'catalog file list mismatch')
  for n,h in d.items():
-  p=source/n;require(re.fullmatch(r'[A-Za-z0-9_.-]+',n) and n not in ('.','..') and re.fullmatch(r'[0-9a-f]{64}',h) and p.is_file() and not p.is_symlink() and p.stat().st_nlink==1 and sha(p)==h,'package checksum failed: '+n)
+  p=source/n;require(re.fullmatch(r'[A-Za-z0-9_.-]+',n) and n not in ('.','..') and digest_field(h) and p.is_file() and not p.is_symlink() and p.stat().st_nlink==1 and sha(p)==h,'package checksum failed: '+n)
  return sha(m)
 def current(root):
  p=root/'current.json'
  if not p.exists() and not p.is_symlink():return None
- d=json.loads(secure_file(p).read_bytes());require(set(d)=={'generation','source','envelope','owner'} and isinstance(d['generation'],int) and 0<d['generation']<2**63 and all(re.fullmatch('[0-9a-f]{64}',d[k]) for k in ('source','envelope','owner')),'invalid current state');return d
+ d=unique_json(secure_file(p),4096);require(isinstance(d,dict) and set(d)=={'generation','source','envelope','owner'} and type(d['generation']) is int and 0<d['generation']<2**63 and all(digest_field(d[k]) for k in ('source','envelope','owner')),'invalid current state');return d
 def paths(root,g):
  name=f'g-{g:019d}';return root/'generations'/name,root/'control'/name/'signed-envelope'
 def committed(root,d,lib=LIB):
  snap,env=paths(root,d['generation']);require(snap.is_dir() and snap.resolve()==snap and secure_file(env).is_file() and sha(env)==d['envelope'],'committed envelope or snapshot missing')
- report=snap/'STAGING-REPORT.json';require(report.is_file() and not report.is_symlink(),'missing staging report');r=json.loads(report.read_bytes());require(r['generation']==d['generation'] and len(r['files'])==49,'invalid staging report')
+ report=snap/'STAGING-REPORT.json';require(report.is_file() and not report.is_symlink(),'missing staging report');r=unique_json(report,262144);require(isinstance(r,dict) and type(r.get('generation')) is int and r['generation']==d['generation'] and isinstance(r.get('files'),dict) and len(r['files'])==49,'invalid staging report')
  for n,info in r['files'].items():
-  p=snap/n;require(re.fullmatch(r'[A-Za-z0-9_.-]+',n) and n not in ('.','..') and p.is_file() and not p.is_symlink() and p.stat().st_size==info['size'] and sha(p)==info['sha256'],'committed bytes changed: '+n)
+  require(isinstance(info,dict) and set(info)=={'size','sha256'} and type(info['size']) is int and 0<=info['size']<2**63 and digest_field(info['sha256']),'invalid staging file entry');p=snap/n;require(re.fullmatch(r'[A-Za-z0-9_.-]+',n) and n not in ('.','..') and p.is_file() and not p.is_symlink() and p.stat().st_size==info['size'] and sha(p)==info['sha256'],'committed bytes changed: '+n)
  # The JSON staging report is not signed. Recompute the *native* canonical
  # manifest with the existing node identity, and compare the deterministic
  # signed envelope byte-for-byte. Do not create a key or publish this proof.
