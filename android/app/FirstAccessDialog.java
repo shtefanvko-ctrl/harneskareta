@@ -24,7 +24,7 @@ final class FirstAccessDialog {
     private TextView copy(String title,int size,int color,boolean strong,boolean initial){
         if(!initial)return label(host,title,size,color,strong);
         TextView v=new TextView(host);v.setText(title);v.setTextSize(size);v.setTextColor(color);
-        if(strong)v.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);return v;
+        v.setTypeface(BodyFontStore.currentFace(host,strong));return v;
     }
     private void initialAction(TextView v,int fill){
         android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(fill);d.setCornerRadius(dp(host,10));v.setBackground(d);

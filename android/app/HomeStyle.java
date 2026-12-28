@@ -5,7 +5,6 @@ import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.view.View;
@@ -51,7 +50,7 @@ final class HomeStyle {
         v.setTextSize(size);
         v.setTextColor(ThemeStore.foreground(c,color));
         v.setFontFeatureSettings("kern");
-        if (strong) v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        v.setTypeface(BodyFontStore.currentFace(c,strong));
         return v;
     }
 

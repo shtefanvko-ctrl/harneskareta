@@ -78,10 +78,10 @@ final class LaunchIntroDialog {
         int maxPx=Math.max(dp(host,1),CityDialogWindow.safe(host,1000,1000,14,12)[0]-dp(host,10));
         add(content,glyphs("KARETA.KZ",35,ORANGE,BrandTypography.wordmark(host),maxPx),15);
         add(content,glyphs("СЕРВИС УСЛУГ",21,WHITE,BrandTypography.heading(host),maxPx),10);
-        TextView slogan=text("Полный контроль вашего авто и дома",17,WHITE,Typeface.DEFAULT);
+        TextView slogan=text("Полный контроль вашего авто и дома",17,WHITE,BodyFontStore.currentFace(host,false));
         add(content,slogan,16);
         scroll.addView(content,new ScrollView.LayoutParams(-1,-1));root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        TextView button=text("Начать",17,DARK,Typeface.DEFAULT_BOLD);button.setMinHeight(dp(host,48));button.setFocusable(true);
+        TextView button=text("Начать",17,DARK,BodyFontStore.currentFace(host,true));button.setMinHeight(dp(host,48));button.setFocusable(true);
         GradientDrawable bg=new GradientDrawable();bg.setColor(ORANGE);bg.setCornerRadius(dp(host,10));button.setBackground(bg);
         add(root,button,8);
         boolean[] used={false};button.setOnClickListener(v->{if(used[0]||dialog!=opened||host.isDestroyed()||host.isFinishing())return;used[0]=true;opened.dismiss();start.run();});

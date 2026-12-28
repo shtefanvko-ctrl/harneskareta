@@ -89,6 +89,7 @@ public final class MainActivity extends ThemedActivity {
     private int accountScroll;
     private boolean themeRebuild;
     private ThemeChooserDialog themeChooser;
+    private BodyFontDialog bodyFontDialog;
     private FirstAccessDialog firstAccessDialog;
     private LaunchIntroDialog launchIntro;
     private android.app.Dialog menuDialog,platformsDialog;
@@ -812,6 +813,7 @@ public final class MainActivity extends ThemedActivity {
         if(launchIntro!=null){launchIntro.dismiss();launchIntro=null;}
         if(firstAccessDialog!=null){firstAccessDialog.dismiss();firstAccessDialog=null;}
         if(themeChooser!=null){themeChooser.dismiss();themeChooser=null;}
+        if(bodyFontDialog!=null){bodyFontDialog.dismiss();bodyFontDialog=null;}
         if(worldPane!=null)worldPane.dismissVehicleChoice();
         if(cityPicker!=null){cityPicker.dismiss();cityPicker=null;}
         if(noticesModal!=null){noticesModal.dismiss();noticesModal=null;}
@@ -1161,6 +1163,17 @@ public final class MainActivity extends ThemedActivity {
             });
     }
 
+    private void openBodyFontChooser(){
+        if(busy){Toast.makeText(this,"Дождитесь завершения текущей операции",Toast.LENGTH_SHORT).show();return;}
+        if(bodyFontDialog==null)bodyFontDialog=new BodyFontDialog(this);
+        bodyFontDialog.show(next->{
+            if(busy){Toast.makeText(this,"Дождитесь завершения текущей операции",Toast.LENGTH_SHORT).show();return;}
+            ThemeStore.Change changed=BodyFontStore.select(this,next);
+            if(changed==ThemeStore.Change.SAVED){themeRebuild=true;recreate();}
+            else if(changed==ThemeStore.Change.FAILED)Toast.makeText(this,"Не удалось сохранить шрифт",Toast.LENGTH_SHORT).show();
+        });
+    }
+
     private void openMenu() {
         if(burgerModal==null)burgerModal=new KaretaModal(this);
         burgerModal.show("menu","Настройки","",
@@ -1176,6 +1189,7 @@ public final class MainActivity extends ThemedActivity {
         if(appSettingsModal==null)appSettingsModal=new KaretaModal(this);
         appSettingsModal.show("grid","Настройки приложения","",
             new KaretaModal.Action("grid","Темы оформления",themeLabel(ThemeStore.current(this)),this::openThemeChooser),
+            new KaretaModal.Action("grid","Шрифт оформления",BodyFontStore.current(this).label,this::openBodyFontChooser),
             new KaretaModal.Action("activity","Доступы приложения","Разрешения Android",this::showFirstAccess),
             new KaretaModal.Action("chip","Хранилище справочников","",()->{if(referenceStorage==null)referenceStorage=new ReferenceStorageDialog(this);referenceStorage.show();}));
     }

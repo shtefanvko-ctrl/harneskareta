@@ -33,11 +33,15 @@ PY
 "$tools/aapt2" compile --no-crunch --dir android/res -o "$work/base.zip"
 "$tools/aapt2" compile --no-crunch --dir "$work/overlay" -o "$work/brand.zip"
 "$tools/aapt2" link -I "$android" --manifest "$work/manifest.xml" -o "$work/raw.apk" "$work/base.zip" -R "$work/brand.zip"
+sha256sum -c android/assets/fonts/body-fonts.sha256
 python3 - "$lab" "$work/raw.apk" "$art" <<'PY'
 import sys,zipfile,pathlib,hashlib
 base,out,art=sys.argv[1:];p=pathlib.Path(art)
 with zipfile.ZipFile(base) as z,zipfile.ZipFile(out,'a') as w:
  expected={'classes.dex','lib/arm64-v8a/libmicrocore_android.so','assets/zxing-LICENSE.txt','assets/osk-overview.png','assets/pires-obd-java-api-LICENSE.txt','assets/Tomiwa-obd-LICENSE.txt','assets/Tomiwa-obd-NOTICE.txt','assets/Google-Material-Symbols-LICENSE.txt','assets/kz-cities-kato-20261217.json','assets/fonts/fredoka.ttf','assets/Fredoka-LICENSE.txt'}
+ body_files={'assets/fonts/ibm-plex.ttf': 'android/assets/fonts/ibm-plex.ttf', 'assets/fonts/inter.ttf': 'android/assets/fonts/inter.ttf', 'assets/fonts/golos.ttf': 'android/assets/fonts/golos.ttf', 'assets/fonts/noto.ttf': 'android/assets/fonts/noto.ttf', 'assets/fonts/montserrat.ttf': 'android/assets/fonts/montserrat.ttf', 'assets/IBM-Plex-Sans-LICENSE.txt': 'android/licenses/IBM-Plex-Sans-LICENSE.txt', 'assets/Inter-LICENSE.txt': 'android/licenses/Inter-LICENSE.txt', 'assets/Golos-Text-LICENSE.txt': 'android/licenses/Golos-Text-LICENSE.txt', 'assets/Noto-Sans-LICENSE.txt': 'android/licenses/Noto-Sans-LICENSE.txt', 'assets/Montserrat-LICENSE.txt': 'android/licenses/Montserrat-LICENSE.txt'}
+ expected.update(body_files)
+ for asset,src in body_files.items():assert z.read(asset)==pathlib.Path(src).read_bytes(),'body font asset mismatch: '+asset
  actual={n for n in z.namelist() if n.startswith(('assets/','lib/')) or n.endswith('.dex')};assert actual==expected and z.testzip() is None,'unexpected CI payload';assert not actual.intersection(w.namelist())
  assert z.read('assets/Google-Material-Symbols-LICENSE.txt')==pathlib.Path('android/licenses/Google-Material-Symbols-LICENSE.txt').read_bytes(),'icon license mismatch'
  font=z.read('assets/fonts/fredoka.ttf');license=z.read('assets/Fredoka-LICENSE.txt')

@@ -39,6 +39,8 @@ mkdir -p "$work/tests" "$work/payload/assets"
 
 javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/FirstLaunchPolicy.java android/app/FirstLaunchPolicyTest.java
 java -cp "$work/tests" org.microcore.genesis.lab.FirstLaunchPolicyTest
+javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/BodyFont.java android/app/BodyFontTest.java
+java -cp "$work/tests" org.microcore.genesis.lab.BodyFontTest
 javac --release 8 -encoding UTF-8 -cp "$json" -d "$work/tests" android/app/KatoCityIndex.java android/app/KatoCityIndexTest.java
 java -cp "$work/tests:$json" org.microcore.genesis.lab.KatoCityIndexTest android/assets/kz-cities-kato-20261217.json
 
@@ -145,6 +147,17 @@ echo "5c9e7eee5c6b25f4b05b8d53b2e470ea4962f9ced742d044a98f7d95d1375bab  android/
 mkdir -p "$work/payload/assets/fonts"
 cp android/assets/fonts/fredoka.ttf "$work/payload/assets/fonts/fredoka.ttf"
 cp android/licenses/Fredoka-LICENSE.txt "$work/payload/assets/"
+sha256sum -c android/assets/fonts/body-fonts.sha256
+cp android/assets/fonts/ibm-plex.ttf "$work/payload/assets/fonts/ibm-plex.ttf"
+cp android/assets/fonts/inter.ttf "$work/payload/assets/fonts/inter.ttf"
+cp android/assets/fonts/golos.ttf "$work/payload/assets/fonts/golos.ttf"
+cp android/assets/fonts/noto.ttf "$work/payload/assets/fonts/noto.ttf"
+cp android/assets/fonts/montserrat.ttf "$work/payload/assets/fonts/montserrat.ttf"
+cp android/licenses/IBM-Plex-Sans-LICENSE.txt "$work/payload/assets/IBM-Plex-Sans-LICENSE.txt"
+cp android/licenses/Inter-LICENSE.txt "$work/payload/assets/Inter-LICENSE.txt"
+cp android/licenses/Golos-Text-LICENSE.txt "$work/payload/assets/Golos-Text-LICENSE.txt"
+cp android/licenses/Noto-Sans-LICENSE.txt "$work/payload/assets/Noto-Sans-LICENSE.txt"
+cp android/licenses/Montserrat-LICENSE.txt "$work/payload/assets/Montserrat-LICENSE.txt"
 
 # Package only the approved local artwork. The app never fetches branding at runtime.
 brand=android/assets/brand
@@ -177,7 +190,7 @@ if [[ -n ${MICROCORE_REFERENCE_ART_DIR:-} ]]; then
     res+=(-R "$work/reference.zip")
 fi
 "$tools/aapt2" link -I "$android" --manifest "$manifest" -o "$work/raw.apk" "${res[@]}"
-(cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt assets/osk-overview.png assets/pires-obd-java-api-LICENSE.txt assets/Tomiwa-obd-LICENSE.txt assets/Tomiwa-obd-NOTICE.txt assets/Google-Material-Symbols-LICENSE.txt assets/kz-cities-kato-20261217.json assets/fonts/fredoka.ttf assets/Fredoka-LICENSE.txt)
+(cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt assets/osk-overview.png assets/pires-obd-java-api-LICENSE.txt assets/Tomiwa-obd-LICENSE.txt assets/Tomiwa-obd-NOTICE.txt assets/Google-Material-Symbols-LICENSE.txt assets/kz-cities-kato-20261217.json assets/fonts/fredoka.ttf assets/Fredoka-LICENSE.txt assets/fonts/ibm-plex.ttf assets/fonts/inter.ttf assets/fonts/golos.ttf assets/fonts/noto.ttf assets/fonts/montserrat.ttf assets/IBM-Plex-Sans-LICENSE.txt assets/Inter-LICENSE.txt assets/Golos-Text-LICENSE.txt assets/Noto-Sans-LICENSE.txt assets/Montserrat-LICENSE.txt)
 "$tools/zipalign" -f -P 16 4 "$work/raw.apk" "$work/aligned.apk"
 
 # Explicitly lab-only signing key. Keep this file to update an installed lab APK
