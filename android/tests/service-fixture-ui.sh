@@ -43,6 +43,7 @@ fixture_launch(){
   "$adb" shell am force-stop org.microcore.genesis.kareta.fixture
   "$adb" shell am start -W -n org.microcore.genesis.kareta.fixture/org.microcore.genesis.lab.MainActivity >/dev/null
   sleep 2;ui_dump
+  if grep -Fq 'Начать' "$smoke/ui.xml";then tap_label 'Начать';ui_dump;fi
   if grep -Fq 'Доступы Кареты' "$smoke/ui.xml";then tap_label 'Не сейчас';ui_dump;fi
   nav_action tap 'Услуги';ui_dump
   grep -Fq 'Выберите направление' "$smoke/ui.xml"

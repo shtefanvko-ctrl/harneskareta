@@ -227,10 +227,57 @@ ui_dump
 # Both consent choices must be accessible without scrolling the action footer.
 visual_dir="${KARETA_UI_SCREENSHOTS:-$smoke/screenshots}"
 mkdir -p "$visual_dir"
+# Actual fresh intro, glyph group accessible and Start target independent of animation.
+grep -Fq 'KARETA.KZ' "$smoke/ui.xml"
+grep -Fq 'СЕРВИС УСЛУГ' "$smoke/ui.xml"
+grep -Fq 'Полный контроль вашего авто и дома' "$smoke/ui.xml"
+python3 - "$smoke/ui.xml" <<'PYINTRO'
+import sys,xml.etree.ElementTree as E,re
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+n=[n for n in a if n.get('text')=='Начать' and n.get('clickable')=='true' and n.get('enabled')=='true']
+assert len(n)==1,n
+l,t,r,b=map(int,re.findall(r'\d+',n[0]['bounds']));assert b-t>=48 and r-l>=48,n
+PYINTRO
+"$adb" exec-out screencap -p > "$visual_dir/first-launch-intro.png"
+"$adb" shell am force-stop org.microcore.genesis.kareta
+"$adb" shell settings put global animator_duration_scale 0
+"$adb" shell settings put system font_scale 1.30
+"$adb" shell am start -W -n org.microcore.genesis.kareta/org.microcore.genesis.lab.MainActivity >/dev/null
+sleep 2;ui_dump
+grep -Fq 'Начать' "$smoke/ui.xml"
+grep -Fq 'Полный контроль вашего авто и дома' "$smoke/ui.xml"
+"$adb" exec-out screencap -p > "$visual_dir/first-launch-reduced-motion.png"
+tap_label 'Начать';ui_dump
+"$adb" shell settings put global animator_duration_scale 1
 grep -Fq 'Доступы Кареты' "$smoke/ui.xml"
-grep -Fq 'Настроить доступы' "$smoke/ui.xml"
+grep -Fq 'Настроить доступы'  "$smoke/ui.xml"
 grep -Fq 'Не сейчас' "$smoke/ui.xml"
+grep -Fq 'Официальные правила пока готовятся.' "$smoke/ui.xml"
 "$adb" exec-out screencap -p > "$visual_dir/first-access-initial.png"
+"$adb" exec-out screencap > "$smoke/first-access-raw.bin"
+python3 - "$smoke/first-access-raw.bin" "$smoke/ui.xml" <<'PYINTROICONS'
+import struct,sys,re,xml.etree.ElementTree as E
+raw=open(sys.argv[1],"rb").read();w,h,fmt=struct.unpack_from("<III",raw);offset=len(raw)-w*h*4
+assert fmt in (1,2) and offset in (12,16),(w,h,fmt,offset)
+nodes=[n.attrib for n in E.parse(sys.argv[2]).getroot().iter('node')]
+a=[n for n in nodes if n.get('text')=='Настроить доступы' and n.get('clickable')=='true']
+assert len(a)==1,a
+cut=int(re.findall(r'\d+',a[0]['bounds'])[1])
+rows=[]
+for y in range(24,max(24,cut-4)):
+ total=0
+ for x in range(6,min(w//4,72)):
+  i=offset+(y*w+x)*4;r,g,b=raw[i:i+3]
+  if r>=225 and 80<=g<=130 and b<=45:total+=1
+ if total>=2:rows.append(y)
+bands=[]
+for y in rows:
+ if not bands or y>bands[-1][-1]+2:bands.append([y])
+ else:bands[-1].append(y)
+# At least two separate bright icon glyphs before the action footer, not the orange button.
+assert len([b for b in bands if len(b)>=4])>=2,(bands,cut,w,h)
+print("Initial access actual orange icon pixels PASS")
+PYINTROICONS
 tap_label 'Не сейчас'
 ui_dump
 if grep -Fq 'Доступы Кареты' "$smoke/ui.xml";then exit 1;fi
@@ -245,6 +292,8 @@ for name in ('CAMERA','READ_CONTACTS','ACCESS_COARSE_LOCATION','POST_NOTIFICATIO
  assert not re.search(r'android\.permission\.'+name+r': granted=true',s),(name,'unexpected grant')
 PYPERM
 echo 'First access dismissal leaves Android permissions unchanged PASS.'
+"$adb" shell settings put system font_scale 1.00
+sleep 2;ui_dump
 nav_contrast(){
   "$adb" exec-out screencap -p > "$visual_dir/nav-contrast-$1.png"
   "$adb" exec-out screencap > "$smoke/nav-raw.bin"
