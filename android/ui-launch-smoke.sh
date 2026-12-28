@@ -881,11 +881,14 @@ x,y,r,b=map(int,re.findall(r'\d+',hits[0]['bounds']));assert 0<=x<r<=w and 0<=y<
 def px(a,c):
  i=off+(c*w+a)*4
  return tuple(raw[i:i+3])
-paper=(37,41,45)
+# This public synthetic fixture uses ThemePalette.GRAPHITE paper #353B42,
+# not the separate private preview palette. Probe near both edges as well as
+# the interior: the former ceramic rim can otherwise escape interior samples.
+paper=(53,59,66)
 for xfrac in (.20,.80):
- for yfrac in (.16,.28,.50,.72,.84):
+ for yfrac in (.04,.16,.28,.50,.72,.84,.96):
   actual=px(x+int((r-x)*xfrac),y+int((b-y)*yfrac))
-  assert max(abs(actual[i]-paper[i]) for i in range(3))<=7,(actual,paper,xfrac,yfrac,hits)
+  assert max(abs(actual[i]-paper[i]) for i in range(3))<=2,(actual,paper,xfrac,yfrac,hits)
 print('Actual graphite close button flat content pixels PASS')
 PYFLAT
   fi
