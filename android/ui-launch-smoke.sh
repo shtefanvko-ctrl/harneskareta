@@ -1107,7 +1107,7 @@ PYFILTERSEL
 done
 "$adb" exec-out screencap -p > "$visual_dir/community-filter-grid.png"
 community_surface_capture(){
- local tag="$1" found_chat=0 found_empty=0 density rc
+ local tag="$1" expected="${2:-}" found_chat=0 found_empty=0 density rc
  density=$("$adb" shell wm density | tail -1 | grep -oE '[0-9]+' | tail -1)
  for attempt in 1 2 3 4 5 6;do
   ui_dump
@@ -1130,11 +1130,16 @@ PYCOMMUNITYCHAT
     [[ "$rc" == 3 ]] || return "$rc"
    fi
   fi
-  if [[ "$found_empty" == 0 ]] && grep -Fq 'text="Публикации пока не загружены"' "$smoke/ui.xml" && grep -Fq 'text="Лента появится после подключения источника."' "$smoke/ui.xml";then
-   python3 - "$smoke/ui.xml" <<'PYCOMMUNITYEMPTY'
+  if [[ "$found_empty" == 0 ]] && grep -Eq 'text="(Работы|Вопросы) пока не загружены"' "$smoke/ui.xml" && grep -Fq 'text="Лента появится после подключения источника."' "$smoke/ui.xml";then
+   python3 - "$smoke/ui.xml" "$expected" <<'PYCOMMUNITYEMPTY'
 import sys,xml.etree.ElementTree as E
 nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
-if not any(n.get('text')=='Публикации пока не загружены' and n.get('clickable')=='false' for n in nodes):raise SystemExit('wrong unavailable state')
+titles=('Работы пока не загружены','Вопросы пока не загружены')
+hits=[n for n in nodes if n.get('text') in titles and n.get('clickable')=='false']
+if len(hits)!=1:raise SystemExit('wrong or duplicate unavailable state')
+if sys.argv[2] and hits[0]['text']!=sys.argv[2]:raise SystemExit('wrong selected feed state')
+for label,title in zip(('Истории ремонта','Вопросы и советы'),titles):
+ if any(n.get('text')==label and n.get('selected')=='true' for n in nodes) and hits[0]['text']!=title:raise SystemExit('unavailable state does not match selected filter')
 if any(n.get('text') in ('Читать','Лайк','Открыть чаты') and n.get('clickable')=='true' for n in nodes):raise SystemExit('fake feed or duplicate action')
 PYCOMMUNITYEMPTY
    "$adb" exec-out screencap -p > "$visual_dir/community-unavailable-$tag.png"
@@ -1152,7 +1157,11 @@ PYCOMMUNITYEMPTY
  grep -Fq 'text="Истории"' "$smoke/ui.xml"
  echo "Community $tag: one accessible chat entry and truthful unavailable feed PASS."
 }
-community_surface_capture brand
+community_surface_capture brand 'Работы пока не загружены'
+tap_label 'Вопросы и советы';ui_dump
+community_surface_capture brand-questions 'Вопросы пока не загружены'
+tap_label 'Истории ремонта';ui_dump
+community_surface_capture brand-repair-return 'Работы пока не загружены'
 nav_action tap 'Главная'
 ui_dump
 echo 'Community filters: two complete targets, selection and content headings PASS.'
