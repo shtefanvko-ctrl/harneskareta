@@ -622,6 +622,7 @@ map_source_capture(){
  ui_dump
  tap_label 'Открыть карту'
  ui_dump
+ if grep -Fq 'Расскажите Гермесу' "$smoke/ui.xml";then echo 'Hermes exposed over map';return 1;fi
  grep -Fq 'Действия с точкой' "$smoke/ui.xml"
  python3 - "$smoke/ui.xml" <<'PYMAPPOINT'
 import sys,xml.etree.ElementTree as E
@@ -936,6 +937,11 @@ flat_shell_capture(){
  python3 -I android/tests/check-flat-shell.py "$smoke/flat-shell.raw" "$smoke/ui.xml" "$density" "$tag"
  "$adb" exec-out screencap -p > "$visual_dir/flat-shell-$tag.png"
 }
+hermes_hidden(){
+ if grep -Fq 'Расскажите Гермесу' "$smoke/ui.xml" || grep -Fq 'content-desc="QR площадки"' "$smoke/ui.xml";then
+   echo 'Home Hermes prompt exposed outside its context';return 1
+ fi
+}
 nav_action assert 'Главная'
 flat_shell_capture brand
 # Bind motion matching to the actual unmodified reference pixels and hierarchy.
@@ -1028,6 +1034,12 @@ for pair in 'Мастера|masters' 'Услуги|services' 'Сообществ
   nav_action tap "$label"
   ui_dump
   nav_action assert "$label"
+  hermes_hidden
+  # Fixed vertical gesture inside center must never reveal home-only prompt.
+  "$adb" shell input swipe 12 280 12 390 300
+  sleep 1;ui_dump
+  nav_action assert "$label"
+  hermes_hidden
   "$adb" exec-out screencap -p > "$visual_dir/$file.png"
   if [[ "$label" != Мастера ]];then
     nav_action tap "$label"
@@ -1037,6 +1049,7 @@ for pair in 'Мастера|masters' 'Услуги|services' 'Сообществ
   nav_action tap 'Главная'
   ui_dump
   nav_action assert 'Главная'
+  grep -Fq 'Расскажите Гермесу' "$smoke/ui.xml"
 done
 for file in home masters services community account;do test -s "$visual_dir/$file.png";done
 echo 'Navigation repeat and selected-state invariants PASS; five unique controls.'
@@ -1202,8 +1215,13 @@ nav_action assert 'Главная'
 echo 'Both chat routes stay inside KARETA, truthful offline state, no send control.'
 
 chat_capture(){
- local tag="$1"
- tap_label 'Чаты Гермеса'
+ local tag="$1" found=0
+ hermes_hidden
+ for attempt in 1 2 3 4 5 6 7;do
+   if tap_label 'Чаты Гермеса';then found=1;break;fi
+   ui_swipe up;ui_dump
+ done
+ [[ "$found" == 1 ]]
  ui_dump
  "$adb" shell dumpsys activity activities > "$smoke/chat-activity.txt"
  grep -E 'topResumedActivity|mResumedActivity' "$smoke/chat-activity.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.KaretaChatActivity'
@@ -1214,6 +1232,12 @@ chat_capture(){
  sleep 1
  ui_dump
  nav_action assert 'Мой аккаунт'
+ hermes_hidden
+ for attempt in 1 2 3 4 5 6 7;do
+   if grep -Fq 'Локальный профиль KARETA' "$smoke/ui.xml";then break;fi
+   ui_swipe down;ui_dump
+ done
+ grep -Fq 'Локальный профиль KARETA' "$smoke/ui.xml"
 }
 
 # Native master search stays editable and preserves the current query across tabs.
@@ -1334,7 +1358,7 @@ account_check(){
   ui_dump
   python3 - "$smoke/ui.xml" "$tag" "$found" <<'PYACCOUNT'
 import sys,re,xml.etree.ElementTree as E
-names=['Активировать аккаунт','Мои заявки','Контакты','Город','Доступы приложения','Настройки приложения','Мои площадки']
+names=['Активировать аккаунт','Мои заявки','Контакты','Город','Доступы приложения','Настройки приложения','Мои площадки','Чаты Гермеса']
 nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node') if n.attrib.get('clickable')=='true']
 for name in names:
  hits=[n for n in nodes if n.get('content-desc')==name]
@@ -1355,10 +1379,10 @@ if sys.argv[2]=='large-font':
    ax,ay,ar,ab=coords(a[0]);bx,by,br,bb=coords(b[0])
    assert abs(ax-bx)<=2 and by>=ab-2,(left,right,coords(a[0]),coords(b[0]))
 PYACCOUNT
-  if [[ "$(sort -u "$found" | wc -l)" -eq 7 ]];then break;fi
+  if [[ "$(sort -u "$found" | wc -l)" -eq 8 ]];then break;fi
   ui_swipe up || break
  done
- [[ "$(sort -u "$found" | wc -l)" -eq 7 ]]
+ [[ "$(sort -u "$found" | wc -l)" -eq 8 ]]
  "$adb" exec-out screencap -p > "$visual_dir/account-settings-$tag.png"
  for attempt in $(seq 1 7);do
   ui_dump
@@ -1367,7 +1391,7 @@ PYACCOUNT
  done
  ui_dump
  grep -Fq 'Локальный профиль KARETA' "$smoke/ui.xml"
- echo "Actual account $tag: seven distinct enabled routes and adaptive layout PASS."
+ echo "Actual account $tag: eight distinct enabled routes and adaptive layout PASS."
 }
 nav_contrast 'brand'
 "$adb" exec-out screencap -p > "$visual_dir/account-material-brand.png"
@@ -1384,7 +1408,10 @@ theme_assert 'Фирменная Карета'
 theme_select 'Тёмный графит'
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-graphite.png"
+nav_action tap 'Главная';ui_dump
 flat_shell_capture graphite
+nav_action tap 'Мой аккаунт';ui_dump
+hermes_hidden
 chat_capture graphite
 nav_contrast 'graphite'
 city_modal_open
@@ -1419,7 +1446,10 @@ nav_action tap 'Мой аккаунт'
 ui_dump
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-ceramic.png"
+nav_action tap 'Главная';ui_dump
 flat_shell_capture ceramic
+nav_action tap 'Мой аккаунт';ui_dump
+hermes_hidden
 chat_capture ceramic
 nav_contrast 'ceramic'
 city_modal_open
@@ -1441,7 +1471,10 @@ theme_assert 'Светлая керамика'
 theme_select 'Гармония · малахит'
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-malachite.png"
+nav_action tap 'Главная';ui_dump
 flat_shell_capture malachite
+nav_action tap 'Мой аккаунт';ui_dump
+hermes_hidden
 chat_capture malachite
 nav_contrast 'malachite'
 city_modal_open
@@ -1463,7 +1496,10 @@ theme_assert 'Гармония · малахит'
 theme_select 'Гармония · фиалка'
 nav_action assert 'Мой аккаунт'
 "$adb" exec-out screencap -p > "$visual_dir/account-violet.png"
+nav_action tap 'Главная';ui_dump
 flat_shell_capture violet
+nav_action tap 'Мой аккаунт';ui_dump
+hermes_hidden
 chat_capture violet
 nav_contrast 'violet'
 city_modal_open
@@ -2181,7 +2217,10 @@ nav_action tap 'Сообщество'
 ui_dump
 nav_action assert 'Сообщество'
 "$adb" exec-out screencap -p > "$visual_dir/community-480.png"
+nav_action tap 'Главная';ui_dump
 flat_shell_capture 480
+nav_action tap 'Сообщество';ui_dump
+hermes_hidden
 community_surface_capture 480
 nav_action tap 'Главная'
 "$adb" shell wm size 320x640
