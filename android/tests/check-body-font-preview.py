@@ -5,6 +5,24 @@ from pathlib import Path
 def need(value,reason):
     if not value:raise RuntimeError(reason)
 
+def price_band_spans(mask, width):
+    # Glyph rows: separated by blank rows; join accents/antialias gaps up to
+    # four pixels. Price is deliberately its own full line at this viewport.
+    bands=[]
+    current=[]
+    for y in range(len(mask)//width):
+        ink=[x for x in range(width) if mask[y*width+x]]
+        if len(ink)<3:continue
+        if current and y-current[-1][0]>5:
+            bands.append(current);current=[]
+        current.append((y,ink))
+    if current:bands.append(current)
+    return [max(xs[-1] for _,xs in band)-min(xs[0] for _,xs in band)+1 for band in bands]
+
+def check_price_line(mask,width):
+    spans=price_band_spans(mask,width)
+    need(len(spans)==4 and spans[2]>=60,f'price line wraps or currency orphaned: {spans}')
+
 def fingerprint(raw_path,xml_path):
     raw=Path(raw_path).read_bytes();need(len(raw)>=12,'framebuffer header')
     w,h,fmt=struct.unpack_from('<III',raw);off=len(raw)-w*h*4
@@ -30,6 +48,7 @@ def fingerprint(raw_path,xml_path):
                 mask.append(1)
             else:mask.append(0)
     need(sum(mask)>=90,'insufficient real dark glyph ink')
+    check_price_line(mask,r-x-12)
     return hashlib.sha256(struct.pack('<II',r-x,b-y)+mask).hexdigest(),sum(mask)
 
 if __name__=='__main__':

@@ -34,7 +34,7 @@ final class BodyFontDialog {
         int[] safe=CityDialogWindow.safe(host,460,680,12,16);
         ScrollView scroll=new ScrollView(host);scroll.setFillViewport(false);
         LinearLayout body=new LinearLayout(host);body.setOrientation(LinearLayout.VERTICAL);pad(body,2,4);
-        TextView sample=label(host,"Предпросмотр\nМой автомобиль · 12 500 ₸\nҚызмет көрсету",16,INK,false);
+        TextView sample=label(host,"Предпросмотр\nМой автомобиль\n12\u00a0500\u00a0₸\nҚызмет көрсету",16,INK,false);
         sample.setTypeface(BodyFontStore.face(host,chosen[0],false));pad(sample,10,9);DashboardSurface.card(sample,12,false);
         // Short screens and enlarged fonts keep preview in the scrolling region.
         boolean pinned=safe[1]>=dp(host,440)&&host.getResources().getConfiguration().fontScale<=1.6f;
