@@ -323,6 +323,54 @@ python3 android/tests/check-profession-ui.py "$smoke/ui.xml" device 'Масте�
 fixture_lower_back large-profession-search
 fixture_lower_back large-profession-picker
 fixture_lower_back large-profession-domain
+# Local font preference: real 320dp large-text chooser, cancel, apply, cold restart.
+fixture_font_dialog(){
+  ui_dump;tap_label 'Меню настроек';ui_dump;tap_label 'Настройки приложения';ui_dump
+  tap_scrolled 'Шрифт оформления';ui_dump
+  grep -Fq 'Предпросмотр' "$smoke/ui.xml"
+}
+fixture_font_assert(){
+  python3 - "$smoke/ui.xml" "$1" <<'PYFONT'
+import re,sys,xml.etree.ElementTree as E
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+choices={'IBM Plex Sans','Inter','Golos Text','Noto Sans','Montserrat'}
+checked=[n['text'] for n in a if n.get('text') in choices and n.get('checked')=='true']
+assert checked==[sys.argv[2]],checked
+assert any('Предпросмотр' in n.get('text','') for n in a),'preview hidden'
+for label in ('Отмена','Применить'):
+ nodes=[n for n in a if n.get('text')==label and n.get('clickable')=='true']
+ assert len(nodes)==1,label
+ x,y,r,b=map(int,re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',nodes[0]['bounds']).groups())
+ assert b-y>=48 and r-x>=48,label
+PYFONT
+}
+nav_action tap 'Главная';fixture_font_dialog;fixture_font_assert 'IBM Plex Sans'
+fixture_font_pixels(){
+  local slug="$1"
+  cp "$smoke/ui.xml" "$smoke/body-font-$slug.xml"
+  "$adb" exec-out screencap > "$smoke/body-font-$slug.raw"
+  "$adb" exec-out screencap -p > "$visual_dir/synthetic-font-$slug-large.png"
+}
+fixture_font_pixels ibm
+for pair in 'Inter|inter' 'Golos Text|golos' 'Noto Sans|noto' 'Montserrat|montserrat';do
+  tap_scrolled "${pair%|*}";ui_dump;fixture_font_assert "${pair%|*}"
+  fixture_font_pixels "${pair#*|}"
+done
+font_samples=()
+for slug in ibm inter golos noto montserrat;do
+  font_samples+=("$smoke/body-font-$slug.raw" "$smoke/body-font-$slug.xml")
+done
+python3 android/tests/check-body-font-preview.py "${font_samples[@]}"
+tap_label 'Отмена';ui_dump
+fixture_font_dialog;fixture_font_assert 'IBM Plex Sans'
+tap_label 'Inter';ui_dump;fixture_font_assert 'Inter'
+"$adb" exec-out screencap -p > "$visual_dir/synthetic-font-inter-large.png"
+tap_label 'Применить';sleep 2;ui_dump
+fixture_launch;nav_action tap 'Главная';fixture_font_dialog;fixture_font_assert 'Inter'
+tap_label 'IBM Plex Sans';ui_dump;tap_label 'Применить';sleep 2;ui_dump
+fixture_launch;nav_action tap 'Главная';fixture_font_dialog;fixture_font_assert 'IBM Plex Sans'
+tap_label 'Отмена';ui_dump
+echo 'PASS body font preview, cancel, apply, persistence and reset on isolated emulator.'
 "$adb" shell settings put system font_scale 1.00
 "$adb" shell wm size reset
 "$adb" shell wm density reset

@@ -40,6 +40,7 @@ out.write_text(s)
 PY
 "$tools/aapt2" compile --dir android/res -o "$work/res.zip"
 "$tools/aapt2" link -I "$android" --manifest "$work/manifest.xml" -o "$work/raw.apk" "$work/res.zip"
+sha256sum -c android/assets/fonts/body-fonts.sha256
 python3 - "$work/raw.apk" "$work/dex/classes.dex" "$work/data/seed.json" <<'PY'
 from pathlib import Path
 import sys,zipfile
@@ -48,6 +49,11 @@ with zipfile.ZipFile(out,'a') as z:
  z.write(dex,'classes.dex',compress_type=zipfile.ZIP_STORED)
  z.write(seed,'assets/kareta-offline-seed.json',compress_type=zipfile.ZIP_DEFLATED)
  z.write('android/assets/fonts/fredoka.ttf','assets/fonts/fredoka.ttf',compress_type=zipfile.ZIP_STORED)
+ z.write('android/assets/fonts/ibm-plex.ttf','assets/fonts/ibm-plex.ttf',compress_type=zipfile.ZIP_STORED)
+ z.write('android/assets/fonts/inter.ttf','assets/fonts/inter.ttf',compress_type=zipfile.ZIP_STORED)
+ z.write('android/assets/fonts/golos.ttf','assets/fonts/golos.ttf',compress_type=zipfile.ZIP_STORED)
+ z.write('android/assets/fonts/noto.ttf','assets/fonts/noto.ttf',compress_type=zipfile.ZIP_STORED)
+ z.write('android/assets/fonts/montserrat.ttf','assets/fonts/montserrat.ttf',compress_type=zipfile.ZIP_STORED)
  for p in [Path('android/assets/kz-cities-kato-20261217.json'),Path('android/assets/osk-overview.png'),Path('android/zxing-LICENSE.txt'),*sorted(Path('android/licenses').glob('*LICENSE.txt'))]:
   z.write(p,'assets/'+p.name,compress_type=zipfile.ZIP_STORED)
 PY
