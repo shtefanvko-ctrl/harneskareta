@@ -868,6 +868,30 @@ notices_capture(){
   grep -Fq 'Уведомления сервера пока не подключены.' "$smoke/ui.xml"
   "$adb" exec-out screencap -p > "$visual_dir/notices-$tag.png"
   modal_nav_contrast "notices-$tag"
+  if [[ "$tag" == graphite ]];then
+    "$adb" exec-out screencap > "$smoke/notices-flat.raw"
+    python3 - "$smoke/notices-flat.raw" "$smoke/ui.xml" <<'PYFLAT'
+import sys,struct,re,xml.etree.ElementTree as E
+raw=open(sys.argv[1],'rb').read();w,h,fmt=struct.unpack_from('<III',raw);off=len(raw)-w*h*4
+assert fmt in (1,2) and off in (12,16),(w,h,fmt,off)
+nodes=[n.attrib for n in E.parse(sys.argv[2]).getroot().iter('node')]
+hits=[n for n in nodes if n.get('text')=='Закрыть' and n.get('clickable')=='true' and n.get('enabled')=='true']
+assert len(hits)==1,hits
+x,y,r,b=map(int,re.findall(r'\d+',hits[0]['bounds']));assert 0<=x<r<=w and 0<=y<b<=h and b-y>=48 and r-x>=100,hits
+def px(a,c):
+ i=off+(c*w+a)*4
+ return tuple(raw[i:i+3])
+# This public synthetic fixture uses ThemePalette.GRAPHITE paper #353B42,
+# not the separate private preview palette. Probe near both edges as well as
+# the interior: the former ceramic rim can otherwise escape interior samples.
+paper=(53,59,66)
+for xfrac in (.20,.80):
+ for yfrac in (.04,.16,.28,.50,.72,.84,.96):
+  actual=px(x+int((r-x)*xfrac),y+int((b-y)*yfrac))
+  assert max(abs(actual[i]-paper[i]) for i in range(3))<=2,(actual,paper,xfrac,yfrac,hits)
+print('Actual graphite close button flat content pixels PASS')
+PYFLAT
+  fi
   for attempt in $(seq 1 5);do
     if tap_label 'Закрыть';then
       ui_dump
