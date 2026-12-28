@@ -2241,6 +2241,39 @@ tap_scrolled 'Отмена'
 ui_dump
 nav_action assert 'Главная'
 obd_palette_capture large-font
+# Actual small viewport: a scrolled garage list must return to the same row.
+tap_scrolled 'Мой гараж';ui_dump
+garage_row_bounds(){
+ python3 - "$smoke/ui.xml" <<'PYWORLD'
+import re,sys,xml.etree.ElementTree as E
+nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+# A visible top heading would let a reset-to-zero implementation pass.
+if any(n.get('text')=='Личные объекты' for n in nodes):sys.exit(1)
+a=[n for n in nodes if n.get('text')=='CI-Test-Car']
+if len(a)!=1:sys.exit(1)
+m=re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]',a[0].get('bounds',''))
+if not m or int(m[4])-int(m[2])<10:sys.exit(1)
+print(a[0]['bounds'])
+PYWORLD
+}
+garage_before=''
+for _ in $(seq 1 6);do
+ ui_dump
+ if garage_before="$(garage_row_bounds)";then break;fi
+ ui_swipe up
+done
+[[ -n "$garage_before" ]]
+"$adb" exec-out screencap -p > "$visual_dir/garage-list-before-object.png"
+tap_label 'CI-Test-Car';ui_dump
+grep -Fq 'CI-Test-Car' "$smoke/ui.xml"
+"$adb" shell input keyevent 4
+sleep 1;ui_dump
+garage_after="$(garage_row_bounds)"
+[[ "$garage_after" == "$garage_before" ]]
+"$adb" exec-out screencap -p > "$visual_dir/garage-list-after-object.png"
+"$adb" shell input keyevent 4
+ui_dump;nav_action assert 'Главная'
+echo 'Actual narrow garage list viewport restored exactly after opening object and Back PASS.'
 city_modal_open
 "$adb" exec-out screencap -p > "$visual_dir/city-modal-large-font.png"
 modal_nav_contrast city-large-font

@@ -21,6 +21,8 @@ final class WorldPane {
     private WorldRegistry registry;
     private LinearLayout content;
     private ScrollView scroll;
+    private int listScroll,requestedScroll=-1;
+    private final WorldViewportState.Epoch viewportEpoch=new WorldViewportState.Epoch();
     private boolean invalid;
     private KaretaModal vehicleChoice;
     private KaretaFormDialog formDialog;
@@ -38,20 +40,47 @@ final class WorldPane {
     View create(){
         scroll=new ScrollView(host);scroll.setFillViewport(true);scroll.setBackgroundColor(ThemeStore.background(scroll.getContext(),BACK));
         content=new LinearLayout(host);content.setOrientation(LinearLayout.VERTICAL);pad(content,16,8);scroll.addView(content);
-        render();return scroll;
+        renderAt(0);return scroll;
     }
     View view(){return scroll;}
     void dismissVehicleChoice(){if(vehicleChoice!=null)vehicleChoice.dismiss();if(formDialog!=null)formDialog.dismiss();}
-    boolean back(){if(selected==null)return false;selected=null;render();return true;}
+    private int viewportY(){return requestedScroll>=0?requestedScroll:scroll==null?0:scroll.getScrollY();}
+    WorldViewportState viewportState(){return new WorldViewportState(category,selected,viewportY(),selected==null?viewportY():listScroll);}
+    void restoreViewport(WorldViewportState state){
+        if(state==null)return;
+        listScroll=state.listFor(category);
+        scheduleScroll(state.currentFor(category,selected));
+    }
+    private void scheduleScroll(int y){
+        if(scroll==null)return;
+        int ticket=viewportEpoch.advance();
+        final ScrollView view=scroll;final String expected=selected;
+        requestedScroll=Math.max(0,y);
+        android.view.ViewTreeObserver.OnGlobalLayoutListener listener=new android.view.ViewTreeObserver.OnGlobalLayoutListener(){
+            private boolean finished;
+            @Override public void onGlobalLayout(){
+                if(finished)return;
+                boolean stale=!viewportEpoch.current(ticket)||view!=scroll||!java.util.Objects.equals(expected,selected)||host.isDestroyed();
+                if(!stale&&(!view.isShown()||view.getHeight()<=0||view.isLayoutRequested()))return;
+                finished=true;
+                if(view.getViewTreeObserver().isAlive())view.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                if(!stale){view.scrollTo(0,requestedScroll);requestedScroll=-1;}
+            }
+        };
+        view.getViewTreeObserver().addOnGlobalLayoutListener(listener);
+        view.post(listener::onGlobalLayout);
+    }
+    boolean back(){if(selected==null)return false;selected=null;renderAt(listScroll);return true;}
     private TextView action(String caption,Runnable run){
         TextView t=label(host,caption,15,ACCENT,true);pad(t,14,12);t.setMinHeight(dp(host,48));DashboardSurface.badge(t,16,true);
         t.setGravity(android.view.Gravity.CENTER);t.setFocusable(true);t.setOnClickListener(v->run.run());return t;
     }
-    private void render(){
+    private void render(){renderAt(0);}
+    private void renderAt(int target){
         content.removeAllViews();WorldRegistry.Item item=registry.get(selected);
-        if(item==null||!category.equals(item.category)){selected=null;item=null;}
+        if(item==null||!category.equals(item.category)){if(selected!=null)target=0;selected=null;item=null;}
         add(content,sectionHeader(host,title(),item==null?"Личные объекты":"Объект и обслуживание",()->{if(!back())exit.run();}),0);
-        if(invalid){add(content,label(host,"Не удалось прочитать сохранённые данные. Они не изменены.",14,WARNING,true),12);return;}
+        if(invalid){add(content,label(host,"Не удалось прочитать сохранённые данные. Они не изменены.",14,WARNING,true),12);scheduleScroll(0);return;}
         if(item==null){
             add(content,summaryRow(WorldSummary.of(registry,category,java.time.LocalDate.now())),8);
             add(content,action("+ Добавить "+objectName(),()->edit(false)),10);
@@ -64,7 +93,7 @@ final class WorldPane {
                 row.addView(new HomeStyle.Icon(host,icon(),BRAND),new LinearLayout.LayoutParams(dp(host,30),dp(host,30)));
                 LinearLayout labels=new LinearLayout(host);labels.setOrientation(LinearLayout.VERTICAL);pad(labels,10,2);
                 add(labels,label(host,o.title,16,INK,true),0);if(!o.detail.isEmpty())add(labels,label(host,o.detail,13,MUTED,false),3);if(o.reminder!=null)add(labels,label(host,o.reminder.status(java.time.LocalDate.now())+" · "+o.reminder.day,12,ACCENT,true),3);
-                row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));row.setFocusable(true);row.setOnClickListener(v->{selected=o.id;render();});add(content,row,8);
+                row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));row.setFocusable(true);row.setOnClickListener(v->{listScroll=viewportY();selected=o.id;renderAt(0);});add(content,row,8);
             }
             if(n==0)add(content,label(host,"Здесь будут ваши личные объекты и их история. Добавьте "+objectName()+".",14,MUTED,false),12);
         }else{
@@ -96,7 +125,7 @@ final class WorldPane {
                 add(entry,label(host,stamp,12,MUTED,false),0);add(entry,label(host,note.text,14,INK,false),4);add(content,entry,8);}
             add(content,label(host,"Личные записи на устройстве. Не являются подтверждёнными заказами.",12,MUTED,false),12);
         }
-        scroll.post(()->scroll.scrollTo(0,0));
+        scheduleScroll(target);
     }
     private View summaryRow(WorldSummary s){
         LinearLayout row=new LinearLayout(host);row.setGravity(android.view.Gravity.CENTER);row.setClipChildren(false);

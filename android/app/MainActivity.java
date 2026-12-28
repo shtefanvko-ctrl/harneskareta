@@ -291,7 +291,11 @@ public final class MainActivity extends ThemedActivity {
             int savedTab=MainTabModel.restore(savedInstanceState.getInt("main_tab",savedInstanceState.getBoolean("community_visible")?COMMUNITY_TAB:HOME_TAB));
             if(savedTab!=HOME_TAB){int restoredHome=homeScroll;showTab(savedTab);homeScroll=restoredHome;}
             else sectionScroll.post(()->sectionScroll.scrollTo(0,homeScroll));
-            if(savedInstanceState.getString("world_category")!=null)openWorld(savedInstanceState.getString("world_category"),savedInstanceState.getString("world_object"));
+            if(savedInstanceState.getString("world_category")!=null){
+                String wc=savedInstanceState.getString("world_category"),wo=savedInstanceState.getString("world_object");
+                openWorld(wc,wo);
+                if(worldPane!=null)worldPane.restoreViewport(new WorldViewportState(wc,wo,savedInstanceState.getInt("world_scroll"),savedInstanceState.getInt("world_list_scroll")));
+            }
             else if(savedInstanceState.getBoolean("shops_open"))openShops();
             if(savedInstanceState.getBundle("catalog_pane")!=null)showCatalogPane("",-1,savedInstanceState.getBundle("catalog_pane"));
             if(savedInstanceState.getBundle("archive_pane")!=null)openArchive(ArchiveCatalog.SERVICES,savedInstanceState.getBundle("archive_pane"));
@@ -812,7 +816,7 @@ public final class MainActivity extends ThemedActivity {
         state.putInt("account_scroll",currentTab==ACCOUNT_TAB&&accountScrollView!=null?accountScrollView.getScrollY():accountScroll);
         state.putBoolean("map_open",mapVisible);state.putBoolean("contacts_open",contactsPane!=null);
         if(servicesTabPane!=null)state.putBundle("services_tab",servicesTabPane.saveState());else if(servicesTabState!=null)state.putBundle("services_tab",servicesTabState);
-        if(worldPane!=null){state.putString("world_category",worldPane.category);state.putString("world_object",worldPane.selected);}
+        if(worldPane!=null){WorldViewportState w=worldPane.viewportState();state.putString("world_category",w.category);state.putString("world_object",w.object);state.putInt("world_scroll",w.current);state.putInt("world_list_scroll",w.list);}
         state.putBoolean("shops_open",shopsVisible);
         if(catalogPane!=null)state.putBundle("catalog_pane",catalogPane.saveState());
         if(archivePane!=null)state.putBundle("archive_pane",archivePane.saveState());
