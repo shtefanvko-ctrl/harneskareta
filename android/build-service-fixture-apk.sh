@@ -12,7 +12,7 @@ tools="$sdk/build-tools/35.0.0";android="$sdk/platforms/android-35/android.jar"
 test -f "$android" && test -x "$tools/aapt2" && test -x "$tools/d8" && test -x "$tools/apksigner"
 work=$(mktemp -d);trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work/classes" "$work/dex" "$work/data"
-bash android/fetch-pinned-jars.sh "${KARETA_ANDROID_JAR_CACHE:-target/pinned-android-jars}"
+bash android/fetch-pinned-jars.sh "${KARETA_ANDROID_JAR_CACHE:-target/pinned-android-jars}" "${KARETA_ANDROID_JAR_MODE:-}"
 jar_cache=$(realpath "${KARETA_ANDROID_JAR_CACHE:-target/pinned-android-jars}")
 zxing="$jar_cache/zxing-core-3.5.3.jar";pires="$jar_cache/obd-java-api-1.0.jar"
 production_pin=$(sha256sum android/app/CatalogSeedReader.java|cut -d' ' -f1)

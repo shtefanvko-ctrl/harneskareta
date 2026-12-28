@@ -141,6 +141,17 @@ jobs:
           key: android-pinned-jars-${{ hashFiles('android/fetch-pinned-jars.sh') }}
       - name: Build and verify test APK
         run: bash android/build-lab-apk.sh
+      - name: Retain exact verified jars for this workflow's UI fixture
+        run: bash android/fetch-pinned-jars.sh target/pinned-android-jars --offline
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MicroCore-verified-android-jars
+          path: |
+            target/pinned-android-jars/zxing-core-3.5.3.jar
+            target/pinned-android-jars/obd-java-api-1.0.jar
+            target/pinned-android-jars/json-20250517.jar
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: MicroCore-Test-arm64
@@ -160,9 +171,17 @@ jobs:
         with:
           name: MicroCore-Test-arm64
           path: target/android-ui-smoke
+      - uses: actions/download-artifact@v4
+        with:
+          name: MicroCore-verified-android-jars
+          path: target/pinned-android-jars
+      - name: Refuse missing or modified jars before emulator setup
+        run: bash android/fetch-pinned-jars.sh target/pinned-android-jars --offline
       - name: Open the actual Java UI in Android emulator
         env:
           KARETA_UI_SCREENSHOTS: ${{ runner.temp }}/kareta-ui-screenshots
+          KARETA_ANDROID_JAR_CACHE: target/pinned-android-jars
+          KARETA_ANDROID_JAR_MODE: --offline
         run: bash android/ui-launch-smoke.sh target/android-ui-smoke/MicroCore-Test.apk
       - uses: actions/upload-artifact@v4
         if: always()
