@@ -299,7 +299,9 @@ public final class MainActivity extends ThemedActivity {
             else if(savedInstanceState.getBoolean("shops_open"))openShops();
             if(savedInstanceState.getBundle("catalog_pane")!=null)showCatalogPane("",-1,savedInstanceState.getBundle("catalog_pane"));
             if(savedInstanceState.getBundle("archive_pane")!=null)openArchive(ArchiveCatalog.SERVICES,savedInstanceState.getBundle("archive_pane"));
-            else if(savedInstanceState.getBoolean("map_open"))openMap(routeRequested);
+            else if(savedInstanceState.getBoolean("map_open")){
+                if(currentTab==MASTERS_TAB)openMasterMap();else openMap(routeRequested);
+            }
             else if(savedInstanceState.getBoolean("contacts_open")&&currentTab==ACCOUNT_TAB)chooseContact();
             setHermesVisible(savedInstanceState.getBoolean("hermes_shown",true));
         }
@@ -735,7 +737,7 @@ public final class MainActivity extends ThemedActivity {
             final int y=tab==HOME_TAB?homeScroll:communityScroll;
             sectionScroll.post(()->{if(currentTab==tab)sectionScroll.scrollTo(0,y);});
         }else if(tab==MASTERS_TAB){
-            if(masterPane==null){masterPane=new MasterPane(this,masterSavedState,false,()->openArchive(ArchiveCatalog.WORKSHOPS,null),()->openChat(false));content=masterPane.create();masterSavedState=null;}
+            if(masterPane==null){masterPane=new MasterPane(this,masterSavedState,false,()->openArchive(ArchiveCatalog.WORKSHOPS,null),()->openChat(false)).withMap(this::openMasterMap);content=masterPane.create();masterSavedState=null;}
             else content=masterPane.view();
         }else if(tab==SERVICES_TAB){
             servicesTabPane=new ArchivePane(this,ArchiveCatalog.SERVICES,servicesTabState,()->showTab(HOME_TAB),null,true);content=servicesTabPane.create();servicesTabState=null;
@@ -1153,9 +1155,16 @@ public final class MainActivity extends ThemedActivity {
         return tile;
     }
 
+    private void openMasterMap(){
+        if(currentTab!=MASTERS_TAB||masterPane==null||masterPane.inDetail()||worldPane!=null||archivePane!=null||catalogPane!=null||organizationPane!=null||contactsPane!=null||shopsVisible)return;
+        showMapWithinOrigin(false);
+    }
     private void openMap(boolean route) {
         if(currentTab!=HOME_TAB||worldPane!=null||archivePane!=null||catalogPane!=null||organizationPane!=null||contactsPane!=null)showTab(HOME_TAB);
-        if(!mapVisible)homeScroll=sectionScroll.getScrollY();
+        showMapWithinOrigin(route);
+    }
+    private void showMapWithinOrigin(boolean route){
+        if(!mapVisible&&currentTab==HOME_TAB)homeScroll=sectionScroll.getScrollY();
         mapVisible=true;routeRequested=route;
         View map;
         if(mapPane==null){mapPane=new CityMapPane(this);map=mapPane.create(route,mapSavedState);mapSavedState=null;}

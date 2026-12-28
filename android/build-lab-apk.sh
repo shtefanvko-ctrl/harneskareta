@@ -72,6 +72,8 @@ java -cp "$work/tests:$json" org.microcore.genesis.lab.KatoGeoScopeTest android/
 java -cp "$work/tests:$json" org.microcore.genesis.lab.ServiceDraftTest
 javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/WorldViewportState{,Test}.java
 java -cp "$work/tests" org.microcore.genesis.lab.WorldViewportStateTest
+javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/MasterMapViewport{,Test}.java
+java -cp "$work/tests" org.microcore.genesis.lab.MasterMapViewportTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.WorldRegistryTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.WorldReferenceRouteTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.CityBoundaryTest
