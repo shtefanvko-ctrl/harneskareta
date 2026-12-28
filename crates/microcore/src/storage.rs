@@ -13,6 +13,26 @@ pub enum Delivery {
     AlreadyStored,
 }
 
+// Bounded lab audit only. Both checkpoints must come from independent trusted
+// state, never from the SQLite snapshot itself. No key rotation or storage of
+// the trusted checkpoint is established by this read-only API.
+pub const MAX_AUTHORITY_LAB_EVENTS: usize = 256;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AuthorityLabCheckpoint {
+    pub count: usize,
+    pub event_id: [u8; 32],
+}
+
+impl AuthorityLabCheckpoint {
+    pub const EMPTY: Self = Self { count: 0, event_id: [0; 32] };
+
+    fn valid(self) -> bool {
+        self.count <= MAX_AUTHORITY_LAB_EVENTS
+            && ((self.count == 0) == (self.event_id == [0; 32]))
+    }
+}
+
 const SCHEMA_VERSION: i64 = 1;
 const SCHEMA: &str = "
 CREATE TABLE events (
@@ -426,6 +446,69 @@ impl SqliteJournal {
         .transpose()
     }
 
+    /// Read one fixed authority lane and verify the exact old and new external
+    /// checkpoints in a single SQLite read snapshot. Returns canonical events,
+    /// not a business authorization or review rating. A caller must establish
+    /// the trusted authority device/actor/subject and both pins independently;
+    /// validate business payloads and store verified progress atomically.
+    /// This bounded lab path is not a replacement for incremental production
+    /// replay, key rotation, or a trusted rollback-resistant pin store.
+    pub fn verify_authority_lab_extension(
+        &mut self,
+        author: &VerifyingKey,
+        subject: crate::model::EntityRef,
+        actor: crate::model::EntityId,
+        old: AuthorityLabCheckpoint,
+        new: AuthorityLabCheckpoint,
+    ) -> Result<Vec<Event>, StorageError> {
+        if !old.valid() || !new.valid() || old.count > new.count {
+            return Err(StorageError::InvalidLimit);
+        }
+        let scope = crate::protocol::entity_scope(subject);
+        let tx = self.conn.transaction()?;
+        let events = {
+            let mut statement = tx.prepare(
+                "SELECT id, author, scope, sequence, previous, payload, signature
+                 FROM events WHERE author = ?1 AND scope = ?2
+                 ORDER BY sequence LIMIT ?3",
+            )?;
+            let mut rows = statement.query(params![
+                author.as_bytes().as_slice(),
+                scope.as_slice(),
+                (MAX_AUTHORITY_LAB_EVENTS + 1) as u32
+            ])?;
+            let mut events = Vec::with_capacity(new.count);
+            let mut head = None;
+            while let Some(row) = rows.next()? {
+                if events.len() >= new.count {
+                    return Err(StorageError::Corrupt("authority history exceeds trusted pin".into()));
+                }
+                let (id, event) = Self::checked(row)?;
+                crate::validate_successor(head, &event).map_err(StorageError::Rejected)?;
+                let decoded = crate::protocol::EntityEvent::from_scoped_payload(&event)
+                    .map_err(|_| StorageError::Corrupt("invalid authority entity event".into()))?;
+                if decoded.subject != subject || decoded.actor != actor || decoded.schema.get() != 1
+                    || &event.author() != author {
+                    return Err(StorageError::Corrupt("authority scope or identity mismatch".into()));
+                }
+                head = Some((event.sequence(), id));
+                events.push(event);
+            }
+            if events.len() != new.count {
+                return Err(StorageError::Corrupt("authority history shorter than trusted pin".into()));
+            }
+            for pin in [old, new] {
+                let actual = if pin.count == 0 { [0; 32] } else { events[pin.count - 1].id() };
+                if actual != pin.event_id {
+                    return Err(StorageError::Corrupt("authority checkpoint divergence".into()));
+                }
+            }
+            events
+        };
+        tx.commit()?;
+        Ok(events)
+    }
+
     pub fn append(&mut self, event: &Event) -> Result<(), StorageError> {
         self.append_batch(std::slice::from_ref(event))
     }
@@ -514,5 +597,86 @@ impl SqliteJournal {
         }
         tx.commit()?;
         Ok(result)
+    }
+}
+
+
+#[cfg(test)]
+mod authority_lab_checkpoint_tests {
+    use super::*;
+    use crate::{Identity, model::{EntityId, EntityRef, NamespaceId, SchemaVersion}, protocol::{EntityEvent, EventKind, WritePolicy}};
+
+    fn make_event(key: &Identity, subject: EntityRef, actor: EntityId, sequence: u64,
+                  previous: [u8; 32], body: &[u8]) -> Event {
+        EntityEvent { actor, subject, schema: SchemaVersion::new(1).unwrap(),
+            kind: EventKind::Change, causes: vec![], body: body.to_vec() }
+            .sign(key, sequence, previous).unwrap()
+    }
+
+    #[test]
+    fn fixed_authority_lane_exact_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = SqliteJournal::open(dir.path().join("events.sqlite")).unwrap();
+        let key = Identity::generate();
+        let author = key.public_key();
+        let subject = EntityRef { namespace: NamespaceId::from_bytes([1;32]).unwrap(), entity: EntityId::from_bytes([2;32]).unwrap() };
+        let actor = EntityId::from_bytes([3;32]).unwrap();
+        let other_actor = EntityId::from_bytes([4;32]).unwrap();
+        let first=make_event(&key,subject,actor,0,[0;32],b"synthetic grant");
+        let second=make_event(&key,subject,actor,1,first.id(),b"synthetic completion");
+        let old=AuthorityLabCheckpoint { count:1,event_id:first.id() };
+        let new=AuthorityLabCheckpoint { count:2,event_id:second.id() };
+        let mut policy=WritePolicy::default(); policy.allow(subject,actor,author.clone(),EventKind::Change);
+        policy.ingest(&mut db,&first).unwrap();
+        policy.ingest(&mut db,&second).unwrap();
+        assert_eq!(db.verify_authority_lab_extension(&author,subject,actor,old,new).unwrap().len(),2);
+        assert!(db.verify_authority_lab_extension(&author,subject,actor,new,old).is_err());
+        assert!(db.verify_authority_lab_extension(&author,subject,actor,old,old).is_err());
+        assert!(db.verify_authority_lab_extension(&author,subject,other_actor,old,new).is_err());
+        let fork=AuthorityLabCheckpoint {count:1,event_id:[9;32]};
+        assert!(db.verify_authority_lab_extension(&author,subject,actor,fork,new).is_err());
+        let third=make_event(&key,subject,other_actor,2,second.id(),b"not the pinned actor");
+        db.append(&third).unwrap(); // Valid signature alone is insufficient.
+        assert!(db.verify_authority_lab_extension(&author,subject,actor,new,AuthorityLabCheckpoint{count:3,event_id:third.id()}).is_err());
+    }
+
+    #[test]
+    fn empty_and_invalid_checkpoint_bounds() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = SqliteJournal::open(dir.path().join("events.sqlite")).unwrap();
+        let key = Identity::generate();
+        let subject = EntityRef {
+            namespace: NamespaceId::from_bytes([1; 32]).unwrap(),
+            entity: EntityId::from_bytes([2; 32]).unwrap(),
+        };
+        let actor = EntityId::from_bytes([3; 32]).unwrap();
+        let empty = AuthorityLabCheckpoint::EMPTY;
+        assert!(db.verify_authority_lab_extension(&key.public_key(), subject, actor, empty, empty)
+            .unwrap().is_empty());
+        for invalid in [
+            AuthorityLabCheckpoint { count: 0, event_id: [1; 32] },
+            AuthorityLabCheckpoint { count: 1, event_id: [0; 32] },
+            AuthorityLabCheckpoint { count: MAX_AUTHORITY_LAB_EVENTS + 1, event_id: [1; 32] },
+        ] {
+            assert!(matches!(
+                db.verify_authority_lab_extension(&key.public_key(), subject, actor, empty, invalid),
+                Err(StorageError::InvalidLimit)
+            ));
+        }
+        let first = make_event(&key, subject, actor, 0, [0; 32], b"synthetic");
+        let pin = AuthorityLabCheckpoint { count: 1, event_id: first.id() };
+        assert!(db.verify_authority_lab_extension(&key.public_key(), subject, actor, empty, pin).is_err());
+        db.append(&first).unwrap();
+        assert!(db.verify_authority_lab_extension(&key.public_key(), subject, actor, empty, empty).is_err());
+        assert_eq!(db.verify_authority_lab_extension(&key.public_key(), subject, actor, empty, pin).unwrap()[0].id(), first.id());
+        assert!(db.verify_authority_lab_extension(&Identity::generate().public_key(), subject, actor, empty, pin).is_err());
+        // Unrelated valid lanes must not alter the scoped result.
+        let other = Identity::generate();
+        db.append(&make_event(&other, subject, actor, 0, [0; 32], b"unrelated")).unwrap();
+        assert_eq!(db.verify_authority_lab_extension(&key.public_key(), subject, actor, pin, pin).unwrap().len(), 1);
+        // Corruption after open: cannot rely on open-time verification.
+        db.conn.execute("UPDATE events SET signature = zeroblob(64) WHERE id = ?1",
+            params![first.id().as_slice()]).unwrap();
+        assert!(db.verify_authority_lab_extension(&key.public_key(), subject, actor, empty, pin).is_err());
     }
 }
