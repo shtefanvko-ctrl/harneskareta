@@ -88,8 +88,9 @@ final class LaunchIntroDialog {
         opened.setContentView(root);opened.setOnDismissListener(d->{if(dialog==opened){dialog=null;stop();}});dialog=opened;
         try{
             opened.show();Window w=opened.getWindow();if(w!=null){
-                w.setBackgroundDrawable(new ColorDrawable(DARK));w.setLayout(-1,-1);w.setStatusBarColor(DARK);w.setNavigationBarColor(DARK);w.getDecorView().setSystemUiVisibility(0);
-                if(Build.VERSION.SDK_INT>=30){w.setDecorFitsSystemWindows(true);if(w.getInsetsController()!=null)w.getInsetsController().setSystemBarsAppearance(0,android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);}
+                w.setBackgroundDrawable(new ColorDrawable(DARK));w.setLayout(-1,-1);
+                ThemeStore.initialPresentationBars(w,host);
+                root.post(()->{if(dialog==opened&&opened.isShowing())ThemeStore.initialPresentationBars(w,host);});
             }
         }catch(android.view.WindowManager.BadTokenException e){dialog=null;stop();return;}
         if(ValueAnimator.areAnimatorsEnabled())for(int i=0;i<letters.size();i++){

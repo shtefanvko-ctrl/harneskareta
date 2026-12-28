@@ -91,8 +91,9 @@ final class FirstAccessDialog {
                 window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
                 window.setDimAmount(ThemeStore.dialogDim(host));window.setGravity(Gravity.CENTER);
                 if(initial){
-                    window.setLayout(-1,-1);window.setStatusBarColor(DARK);window.setNavigationBarColor(DARK);window.getDecorView().setSystemUiVisibility(0);
-                    if(android.os.Build.VERSION.SDK_INT>=30){window.setDecorFitsSystemWindows(true);if(window.getInsetsController()!=null)window.getInsetsController().setSystemBarsAppearance(0,android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);}
+                    window.setLayout(-1,-1);
+                    ThemeStore.initialPresentationBars(window,host);
+                    surround.post(()->{if(dialog==opened&&opened.isShowing())ThemeStore.initialPresentationBars(window,host);});
                 }else{window.setLayout(safe[0],safe[1]);ThemeStore.dialogBars(window,host);
                     surround.post(()->{if(dialog==opened&&opened.isShowing())ThemeStore.dialogBars(window,host);});}
             }

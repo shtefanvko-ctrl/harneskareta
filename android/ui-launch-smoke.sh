@@ -238,7 +238,13 @@ n=[n for n in a if n.get('text')=='Начать' and n.get('clickable')=='true' 
 assert len(n)==1,n
 l,t,r,b=map(int,re.findall(r'\d+',n[0]['bounds']));assert b-t>=48 and r-l>=48,n
 PYINTRO
+initial_bars_receipt(){
+  local tag="$1"
+  "$adb" exec-out screencap > "$smoke/$tag.raw"
+  python3 android/tests/check-initial-system-bars.py "$smoke/$tag.raw"
+}
 "$adb" exec-out screencap -p > "$visual_dir/first-launch-intro.png"
+initial_bars_receipt first-launch-intro
 "$adb" shell am force-stop org.microcore.genesis.kareta
 "$adb" shell settings put global animator_duration_scale 0
 "$adb" shell settings put system font_scale 1.30
@@ -247,6 +253,7 @@ sleep 2;ui_dump
 grep -Fq 'Начать' "$smoke/ui.xml"
 grep -Fq 'Полный контроль вашего авто и дома' "$smoke/ui.xml"
 "$adb" exec-out screencap -p > "$visual_dir/first-launch-reduced-motion.png"
+initial_bars_receipt first-launch-reduced-motion
 tap_label 'Начать';ui_dump
 "$adb" shell settings put global animator_duration_scale 1
 grep -Fq 'Доступы Кареты' "$smoke/ui.xml"
@@ -254,6 +261,7 @@ grep -Fq 'Настроить доступы'  "$smoke/ui.xml"
 grep -Fq 'Не сейчас' "$smoke/ui.xml"
 grep -Fq 'Официальные правила пока готовятся.' "$smoke/ui.xml"
 "$adb" exec-out screencap -p > "$visual_dir/first-access-initial.png"
+initial_bars_receipt first-access-initial
 "$adb" exec-out screencap > "$smoke/first-access-raw.bin"
 python3 - "$smoke/first-access-raw.bin" "$smoke/ui.xml" <<'PYINTROICONS'
 import struct,sys,re,xml.etree.ElementTree as E
