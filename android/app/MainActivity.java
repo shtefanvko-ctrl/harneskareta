@@ -90,6 +90,7 @@ public final class MainActivity extends ThemedActivity {
     private boolean themeRebuild;
     private ThemeChooserDialog themeChooser;
     private FirstAccessDialog firstAccessDialog;
+    private LaunchIntroDialog launchIntro;
     private android.app.Dialog menuDialog,platformsDialog;
     private KaretaModal burgerModal,appSettingsModal,mapSettingsModal,rulesModal,qrModal,platformRemoveModal;
     private CityPicker cityPicker;
@@ -299,7 +300,11 @@ public final class MainActivity extends ThemedActivity {
         }
         refresh(false);
         if(savedInstanceState==null||!savedInstanceState.getBoolean("theme_rebuild"))CatalogStore.get(this).refreshKareta(false, null);
-        if(!cityPrefs().getBoolean("first_access_v2",false))showFirstAccess();
+        FirstLaunchPolicy.Step initial=FirstLaunchPolicy.decide(cityPrefs().getBoolean("first_intro_v1",false),cityPrefs().getBoolean("first_access_v2",false));
+        if(initial==FirstLaunchPolicy.Step.INTRO){
+            launchIntro=new LaunchIntroDialog(this);
+            launchIntro.show(()->{cityPrefs().edit().putBoolean("first_intro_v1",true).commit();showFirstAccess(true);});
+        }else if(initial==FirstLaunchPolicy.Step.ACCESS)showFirstAccess(true);
     }
 
     private View buildLowerBack(){
@@ -413,7 +418,8 @@ public final class MainActivity extends ThemedActivity {
         add(column,hermesBar,0);
     }
 
-    private void showFirstAccess(){
+    private void showFirstAccess(){showFirstAccess(false);}
+    private void showFirstAccess(boolean initial){
         if(firstAccessDialog==null)firstAccessDialog=new FirstAccessDialog(this);
         firstAccessDialog.show(()->{
                 cityPrefs().edit().putBoolean("first_access_v2",true).apply();
@@ -421,7 +427,7 @@ public final class MainActivity extends ThemedActivity {
                 for(String permission:new String[]{Manifest.permission.CAMERA,Manifest.permission.READ_CONTACTS,Manifest.permission.ACCESS_COARSE_LOCATION})if(checkSelfPermission(permission)!=PackageManager.PERMISSION_GRANTED)missing.add(permission);
                 if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)missing.add(Manifest.permission.POST_NOTIFICATIONS);
                 if(missing.isEmpty())afterFirstAccess();else requestPermissions(missing.toArray(new String[0]),FIRST_ACCESS);
-            },()->cityPrefs().edit().putBoolean("first_access_v2",true).apply());
+            },()->cityPrefs().edit().putBoolean("first_access_v2",true).apply(),initial);
     }
     private void afterFirstAccess(){
         if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED){cityPrefs().edit().putBoolean("city_auto",true).apply();detectCity();}
@@ -803,6 +809,7 @@ public final class MainActivity extends ThemedActivity {
     @Override protected void onDestroy(){
         cancelHermesAnimation();
         if(sectionHost!=null&&sectionHost.getViewTreeObserver().isAlive())sectionHost.getViewTreeObserver().removeOnGlobalLayoutListener(sectionBackLayout);
+        if(launchIntro!=null){launchIntro.dismiss();launchIntro=null;}
         if(firstAccessDialog!=null){firstAccessDialog.dismiss();firstAccessDialog=null;}
         if(themeChooser!=null){themeChooser.dismiss();themeChooser=null;}
         if(worldPane!=null)worldPane.dismissVehicleChoice();

@@ -37,6 +37,8 @@ pires="$jar_cache/obd-java-api-1.0.jar"
 json="$jar_cache/json-20250517.jar"
 mkdir -p "$work/tests" "$work/payload/assets"
 
+javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/FirstLaunchPolicy.java android/app/FirstLaunchPolicyTest.java
+java -cp "$work/tests" org.microcore.genesis.lab.FirstLaunchPolicyTest
 javac --release 8 -encoding UTF-8 -cp "$json" -d "$work/tests" android/app/KatoCityIndex.java android/app/KatoCityIndexTest.java
 java -cp "$work/tests:$json" org.microcore.genesis.lab.KatoCityIndexTest android/assets/kz-cities-kato-20261217.json
 
@@ -138,6 +140,12 @@ cp android/zxing-LICENSE.txt "$work/payload/assets/zxing-LICENSE.txt"
 cp android/licenses/{pires-obd-java-api-LICENSE.txt,Tomiwa-obd-LICENSE.txt,Tomiwa-obd-NOTICE.txt,Google-Material-Symbols-LICENSE.txt} "$work/payload/assets/"
 cp android/assets/osk-overview.png "$work/payload/assets/osk-overview.png"
 cp android/assets/kz-cities-kato-20261217.json "$work/payload/assets/kz-cities-kato-20261217.json"
+echo "2ba02e68b152868aef9ba28e24b3648c7d457fe6f25c761f2c2c53fb61a73fc8  android/assets/fonts/fredoka.ttf" | sha256sum -c
+echo "5c9e7eee5c6b25f4b05b8d53b2e470ea4962f9ced742d044a98f7d95d1375bab  android/licenses/Fredoka-LICENSE.txt" | sha256sum -c
+mkdir -p "$work/payload/assets/fonts"
+cp android/assets/fonts/fredoka.ttf "$work/payload/assets/fonts/fredoka.ttf"
+cp android/licenses/Fredoka-LICENSE.txt "$work/payload/assets/"
+
 # Package only the approved local artwork. The app never fetches branding at runtime.
 brand=android/assets/brand
 manifest=android/app/AndroidManifest.xml
@@ -169,7 +177,7 @@ if [[ -n ${MICROCORE_REFERENCE_ART_DIR:-} ]]; then
     res+=(-R "$work/reference.zip")
 fi
 "$tools/aapt2" link -I "$android" --manifest "$manifest" -o "$work/raw.apk" "${res[@]}"
-(cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt assets/osk-overview.png assets/pires-obd-java-api-LICENSE.txt assets/Tomiwa-obd-LICENSE.txt assets/Tomiwa-obd-NOTICE.txt assets/Google-Material-Symbols-LICENSE.txt assets/kz-cities-kato-20261217.json)
+(cd "$work/payload" && zip -q -0 "$work/raw.apk" classes.dex lib/arm64-v8a/libmicrocore_android.so assets/zxing-LICENSE.txt assets/osk-overview.png assets/pires-obd-java-api-LICENSE.txt assets/Tomiwa-obd-LICENSE.txt assets/Tomiwa-obd-NOTICE.txt assets/Google-Material-Symbols-LICENSE.txt assets/kz-cities-kato-20261217.json assets/fonts/fredoka.ttf assets/Fredoka-LICENSE.txt)
 "$tools/zipalign" -f -P 16 4 "$work/raw.apk" "$work/aligned.apk"
 
 # Explicitly lab-only signing key. Keep this file to update an installed lab APK

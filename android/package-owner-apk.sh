@@ -37,9 +37,12 @@ python3 - "$lab" "$work/raw.apk" "$art" <<'PY'
 import sys,zipfile,pathlib,hashlib
 base,out,art=sys.argv[1:];p=pathlib.Path(art)
 with zipfile.ZipFile(base) as z,zipfile.ZipFile(out,'a') as w:
- expected={'classes.dex','lib/arm64-v8a/libmicrocore_android.so','assets/zxing-LICENSE.txt','assets/osk-overview.png','assets/pires-obd-java-api-LICENSE.txt','assets/Tomiwa-obd-LICENSE.txt','assets/Tomiwa-obd-NOTICE.txt','assets/Google-Material-Symbols-LICENSE.txt','assets/kz-cities-kato-20261217.json'}
+ expected={'classes.dex','lib/arm64-v8a/libmicrocore_android.so','assets/zxing-LICENSE.txt','assets/osk-overview.png','assets/pires-obd-java-api-LICENSE.txt','assets/Tomiwa-obd-LICENSE.txt','assets/Tomiwa-obd-NOTICE.txt','assets/Google-Material-Symbols-LICENSE.txt','assets/kz-cities-kato-20261217.json','assets/fonts/fredoka.ttf','assets/Fredoka-LICENSE.txt'}
  actual={n for n in z.namelist() if n.startswith(('assets/','lib/')) or n.endswith('.dex')};assert actual==expected and z.testzip() is None,'unexpected CI payload';assert not actual.intersection(w.namelist())
  assert z.read('assets/Google-Material-Symbols-LICENSE.txt')==pathlib.Path('android/licenses/Google-Material-Symbols-LICENSE.txt').read_bytes(),'icon license mismatch'
+ font=z.read('assets/fonts/fredoka.ttf');license=z.read('assets/Fredoka-LICENSE.txt')
+ assert hashlib.sha256(font).hexdigest()=='2ba02e68b152868aef9ba28e24b3648c7d457fe6f25c761f2c2c53fb61a73fc8' and font==pathlib.Path('android/assets/fonts/fredoka.ttf').read_bytes(),'Fredoka source mismatch'
+ assert hashlib.sha256(license).hexdigest()=='5c9e7eee5c6b25f4b05b8d53b2e470ea4962f9ced742d044a98f7d95d1375bab' and license==pathlib.Path('android/licenses/Fredoka-LICENSE.txt').read_bytes(),'Fredoka license mismatch'
  kato=z.read('assets/kz-cities-kato-20261217.json');assert len(kato)==14688 and hashlib.sha256(kato).hexdigest()=='4152e1d92ef2575fb7e5bdb53f9a3f8b201141c4fac59c6c0b25c7be976e1927' and kato==pathlib.Path('android/assets/kz-cities-kato-20261217.json').read_bytes(),'official city asset mismatch'
  for n in sorted(expected):w.writestr(n,z.read(n),compress_type=zipfile.ZIP_STORED)
  w.writestr('assets/kareta-offline-seed.json',(p/'kareta-offline-seed.json').read_bytes(),compress_type=zipfile.ZIP_DEFLATED)

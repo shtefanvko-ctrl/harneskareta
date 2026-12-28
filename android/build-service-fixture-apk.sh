@@ -47,6 +47,7 @@ out,dex,seed=map(Path,sys.argv[1:])
 with zipfile.ZipFile(out,'a') as z:
  z.write(dex,'classes.dex',compress_type=zipfile.ZIP_STORED)
  z.write(seed,'assets/kareta-offline-seed.json',compress_type=zipfile.ZIP_DEFLATED)
+ z.write('android/assets/fonts/fredoka.ttf','assets/fonts/fredoka.ttf',compress_type=zipfile.ZIP_STORED)
  for p in [Path('android/assets/kz-cities-kato-20261217.json'),Path('android/assets/osk-overview.png'),Path('android/zxing-LICENSE.txt'),*sorted(Path('android/licenses').glob('*LICENSE.txt'))]:
   z.write(p,'assets/'+p.name,compress_type=zipfile.ZIP_STORED)
 PY

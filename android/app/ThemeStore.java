@@ -100,6 +100,20 @@ final class ThemeStore {
             decor.setSystemUiVisibility(flags|(p.dark?0:status|nav));
         }
     }
+    // Initial full-screen content is dark, but the host may own the actual
+    // system insets on API 35. Do not dim those insets or force the wrong glyph
+    // polarity. Keep the host's verified system-bar appearance independent of
+    // the dark presentation. No effect on ordinary floating dialogs or IME.
+    static void initialPresentationBars(android.view.Window window,Activity host){
+        if(window==null||host.isDestroyed())return;
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        window.setDimAmount(0f);
+        ThemePalette p=palette(host);
+        window.setStatusBarColor(p.background);
+        window.setNavigationBarColor(threeButtonProtection(p,host.getWindow().getDecorView().getRootWindowInsets())?NAV_PROTECTION:p.background);
+        if(android.os.Build.VERSION.SDK_INT>=30)window.setDecorFitsSystemWindows(true);
+        dialogBars(window,host);
+    }
     static void bars(Activity activity){
         ThemePalette p=palette(activity);
         View decor=activity.getWindow().getDecorView();
