@@ -81,7 +81,7 @@ public final class MainActivity extends ThemedActivity {
     private View cityControl;
     private HermesRevealLayout hermesBar;
     private android.animation.ValueAnimator hermesAnimator;
-    private boolean hermesShown=true,hermesSwipe,tabSwipe,hermesDragging;
+    private boolean hermesShown=true,hermesHomeContext=true,hermesSwipe,tabSwipe,hermesDragging;
     private float hermesX,hermesY,hermesStart;
     private SharedPreferences cityPrefs(){return getPreferences(MODE_PRIVATE);}
     private LinearLayout menuContent;
@@ -329,6 +329,7 @@ public final class MainActivity extends ThemedActivity {
         for(int i=0;i<group.getChildCount();i++)collectSectionBack(group.getChildAt(i),result);
     }
     private void syncSectionBack(){
+        syncHermesContext();
         if(sectionHost==null||sharedNavigation==null||lowerBack==null)return;
         java.util.ArrayList<View> actions=new java.util.ArrayList<>();
         collectSectionBack(sectionHost,actions);
@@ -437,13 +438,28 @@ public final class MainActivity extends ThemedActivity {
     private void cancelHermesAnimation(){
         if(hermesAnimator!=null){hermesAnimator.cancel();hermesAnimator=null;}
     }
+    private boolean innerSurface(){
+        return worldPane!=null||shopsVisible||organizationPane!=null||catalogPane!=null||archivePane!=null||mapVisible||contactsPane!=null;
+    }
+    private boolean hermesAvailable(){
+        return MainTabModel.hermesAvailable(currentTab,innerSurface());
+    }
+    private void syncHermesContext(){
+        boolean next=hermesAvailable();
+        if(next==hermesHomeContext)return;
+        hermesHomeContext=next;
+        cancelHermesAnimation();
+        hermesSwipe=false;tabSwipe=false;hermesDragging=false;
+        if(hermesBar!=null)hermesBar.setReveal(next&&hermesShown?1f:0f);
+    }
     private void setHermesVisible(boolean show){
         cancelHermesAnimation();
-        hermesShown=show;
-        if(hermesBar!=null)hermesBar.setReveal(show?1f:0f);
+        hermesShown=show;hermesHomeContext=hermesAvailable();
+        if(hermesBar!=null)hermesBar.setReveal(hermesHomeContext&&show?1f:0f);
     }
     private void settleHermes(boolean show){
         cancelHermesAnimation();
+        if(!hermesAvailable()){syncHermesContext();return;}
         hermesShown=show;
         if(hermesBar==null)return;
         float target=show?1f:0f;
@@ -461,18 +477,20 @@ public final class MainActivity extends ThemedActivity {
             android.view.accessibility.AccessibilityManager accessibility=(android.view.accessibility.AccessibilityManager)getSystemService(ACCESSIBILITY_SERVICE);
             hermesX=event.getRawX();hermesY=event.getRawY();
             hermesDragging=false;
-            hermesSwipe=sectionHost!=null&&!mapVisible&&!(getCurrentFocus() instanceof EditText)
+            boolean safeTouch=sectionHost!=null&&!innerSurface()&&!(getCurrentFocus() instanceof EditText)
                 &&(accessibility==null||!accessibility.isTouchExplorationEnabled())
                 &&sectionHost.getGlobalVisibleRect(bounds)&&bounds.contains((int)hermesX,(int)hermesY)
                 &&!horizontalChild(sectionHost,(int)hermesX,(int)hermesY);
-            tabSwipe=hermesSwipe&&worldPane==null&&archivePane==null&&catalogPane==null&&organizationPane==null&&contactsPane==null;
+            hermesSwipe=safeTouch&&hermesAvailable();
+            tabSwipe=MainTabModel.tabSwipeAvailable(currentTab,innerSurface(),safeTouch);
         }else if(action==android.view.MotionEvent.ACTION_POINTER_DOWN||action==android.view.MotionEvent.ACTION_CANCEL){
             if(hermesDragging)settleHermes(hermesShown);
             hermesSwipe=false;tabSwipe=false;hermesDragging=false;
         }
         boolean handled=super.dispatchTouchEvent(event);
         float dx=(event.getRawX()-hermesX)/d,dy=(event.getRawY()-hermesY)/d;
-        if(action==android.view.MotionEvent.ACTION_MOVE&&hermesSwipe&&!mapVisible&&hermesBar!=null){
+        if(action==android.view.MotionEvent.ACTION_MOVE&&tabSwipe&&HermesGesture.vertical(dx,dy))tabSwipe=false;
+        if(action==android.view.MotionEvent.ACTION_MOVE&&hermesSwipe&&hermesAvailable()&&hermesBar!=null){
             if(!hermesDragging){
                 if(HermesGesture.horizontal(dx,dy))hermesSwipe=false;
                 else if(HermesGesture.vertical(dx,dy)){
@@ -484,8 +502,8 @@ public final class MainActivity extends ThemedActivity {
                 hermesBar.setReveal(HermesGesture.progress(hermesStart,dy,hermesBar.fullHeight()/d));
             }
         }else if(action==android.view.MotionEvent.ACTION_UP){
-            boolean next=HermesGesture.visible(hermesShown,dx,dy,hermesSwipe&&!mapVisible);
-            int tab=MainTabModel.swipe(currentTab,dx,dy,tabSwipe&&!mapVisible);
+            boolean next=HermesGesture.visible(hermesShown,dx,dy,hermesSwipe&&hermesAvailable());
+            int tab=MainTabModel.swipe(currentTab,dx,dy,tabSwipe&&!innerSurface());
             if(tab!=currentTab)showTab(tab);
             else if(hermesDragging||next!=hermesShown)settleHermes(next);
             hermesSwipe=false;tabSwipe=false;hermesDragging=false;
@@ -496,7 +514,7 @@ public final class MainActivity extends ThemedActivity {
     private boolean horizontalChild(View view,int x,int y){
         android.graphics.Rect bounds=new android.graphics.Rect();
         if(view==null||!view.getGlobalVisibleRect(bounds)||!bounds.contains(x,y))return false;
-        if(view instanceof android.widget.HorizontalScrollView||view.canScrollHorizontally(-1)||view.canScrollHorizontally(1))return true;
+        if(view instanceof CatalogMapPreview||view instanceof android.widget.HorizontalScrollView||view.canScrollHorizontally(-1)||view.canScrollHorizontally(1))return true;
         if(view instanceof android.view.ViewGroup){android.view.ViewGroup group=(android.view.ViewGroup)view;
             for(int i=0;i<group.getChildCount();i++)if(horizontalChild(group.getChildAt(i),x,y))return true;}
         return false;
@@ -566,6 +584,7 @@ public final class MainActivity extends ThemedActivity {
         add(body,AccountSurface.pair(this,
             AccountSurface.tile(this,"people","Контакты","Локальная адресная книга",this::chooseContact),
             AccountSurface.tile(this,"pin","Город","Выбор или автоопределение",this::showCityChoice)),10);
+        add(body,AccountSurface.setting(this,"chat","Чаты Гермеса","Внутри Кареты",()->openChat(false)),3);
         TextView settings=label(this,"Настройки",16,INK,true);settings.setAccessibilityHeading(true);add(body,settings,16);
         add(body,AccountSurface.setting(this,"activity","Доступы приложения","Камера, контакты, геолокация, уведомления",this::showFirstAccess),6);
         add(body,AccountSurface.setting(this,"grid","Настройки приложения","Темы, связь и диагностика",this::openMenu),3);
@@ -687,9 +706,9 @@ public final class MainActivity extends ThemedActivity {
 
     private void showTab(int tab){
         if(sectionHost==null||!MainTabModel.valid(tab))return;
-        setHermesVisible(true);
+        if(tab==HOME_TAB)hermesShown=true;
         boolean overlay=worldPane!=null||shopsVisible||organizationPane!=null||catalogPane!=null||archivePane!=null||mapVisible||contactsPane!=null;
-        if(currentTab==tab&&!overlay)return;
+        if(currentTab==tab&&!overlay){if(tab==HOME_TAB)setHermesVisible(true);else syncHermesContext();return;}
         if(currentTab==ACCOUNT_TAB&&!overlay&&accountScrollView!=null)accountScroll=accountScrollView.getScrollY();
         if(worldPane!=null)worldPane.dismissVehicleChoice();
         worldPane=null;shopsVisible=false;mapVisible=false;
@@ -720,6 +739,7 @@ public final class MainActivity extends ThemedActivity {
             content=accountContent();
         }
         sectionHost.addView(content,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        if(tab==HOME_TAB)setHermesVisible(true);else syncHermesContext();
         selectNav();
     }
 
@@ -729,7 +749,7 @@ public final class MainActivity extends ThemedActivity {
         shopsVisible=false;
         worldPane=new WorldPane(this,category,objectId,()->showTab(HOME_TAB),this::openWorldReference);
         sectionHost.removeAllViews();
-        sectionHost.addView(worldPane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));
+        sectionHost.addView(worldPane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));syncHermesContext();
     }
     private void openWorldReference(WorldRegistry.Item item){
         // Explicit local reference lookup uses only the object title, never notes or details.
@@ -747,7 +767,7 @@ public final class MainActivity extends ThemedActivity {
         if(organizationPane!=null)return;
         if(currentTab==COMMUNITY_TAB)communityScroll=sectionScroll.getScrollY();
         organizationPane=new MasterPane(this,null,true,()->openArchive(ArchiveCatalog.WORKSHOPS,null));
-        sectionHost.removeAllViews();sectionHost.addView(organizationPane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));
+        sectionHost.removeAllViews();sectionHost.addView(organizationPane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));syncHermesContext();
     }
     private void openUnifiedSearch(){Bundle state=new Bundle();state.putBoolean("unified",true);openArchive(ArchiveCatalog.SERVICES,state);}
     private void openCatalogDirectory(){Bundle state=new Bundle();state.putBoolean("directory",true);openArchive(ArchiveCatalog.SERVICES,state);}
@@ -764,13 +784,13 @@ public final class MainActivity extends ThemedActivity {
         archiveReturnOrganization=organizationPane!=null;
         archiveReturnMaster=currentTab==MASTERS_TAB&&masterPane!=null&&!archiveReturnCatalog&&!archiveReturnOrganization;
         archivePane=new ArchivePane(this,kind,state,this::closeArchive,q->showCatalogPane(q,-1,null));
-        sectionHost.removeAllViews();sectionHost.addView(archivePane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));
+        sectionHost.removeAllViews();sectionHost.addView(archivePane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));syncHermesContext();
     }
     private void closeArchive(){
         if(archivePane==null)return;
         View prior=archiveReturnWorld&&worldPane!=null?worldPane.view():archiveReturnCatalog&&catalogPane!=null?catalogPane.view():archiveReturnOrganization&&organizationPane!=null?organizationPane.view():archiveReturnMaster&&masterPane!=null?masterPane.view():null;
         if(prior==null){showTab(currentTab);return;}
-        archivePane.close();archivePane=null;sectionHost.removeAllViews();sectionHost.addView(prior,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        archivePane.close();archivePane=null;sectionHost.removeAllViews();sectionHost.addView(prior,new android.widget.FrameLayout.LayoutParams(-1,-1));syncHermesContext();
     }
 
     @Override public void onBackPressed(){
@@ -1136,7 +1156,7 @@ public final class MainActivity extends ThemedActivity {
         View map;
         if(mapPane==null){mapPane=new CityMapPane(this);map=mapPane.create(route,mapSavedState);mapSavedState=null;}
         else {mapPane.setRoute(route);map=mapPane.view();}
-        sectionHost.removeAllViews();sectionHost.addView(map,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        sectionHost.removeAllViews();sectionHost.addView(map,new android.widget.FrameLayout.LayoutParams(-1,-1));syncHermesContext();
     }
 
     private static String themeLabel(ThemePalette.Theme theme){
@@ -1236,7 +1256,7 @@ public final class MainActivity extends ThemedActivity {
     private void chooseContact() {
         if(currentTab!=ACCOUNT_TAB||mapVisible||archivePane!=null||catalogPane!=null)showTab(ACCOUNT_TAB);
         if(contactsPane!=null)return;
-        contactsPane=new ContactsPane(this);sectionHost.removeAllViews();sectionHost.addView(contactsPane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));contactsPane.refresh();
+        contactsPane=new ContactsPane(this);sectionHost.removeAllViews();sectionHost.addView(contactsPane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));syncHermesContext();contactsPane.refresh();
     }
 
     private LinearLayout.LayoutParams tileParams(boolean gutter) {
@@ -1278,7 +1298,7 @@ public final class MainActivity extends ThemedActivity {
         if(organizationPane!=null){organizationPane.close();organizationPane=null;}
         if(currentTab==ACCOUNT_TAB&&contactsPane!=null){contactsPane.close();contactsPane=null;}
         catalogPane=new CatalogPane(this,query,section,state,()->showTab(currentTab),()->{Bundle a=new Bundle();a.putString("kind",ArchiveCatalog.SERVICES);a.putString("query",catalogPane.currentQuery());a.putBoolean("directory",true);openArchive(ArchiveCatalog.SERVICES,a);});
-        sectionHost.removeAllViews();sectionHost.addView(catalogPane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));
+        sectionHost.removeAllViews();sectionHost.addView(catalogPane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));syncHermesContext();
     }
 
     private void expandDiagnostics(boolean expanded) {
@@ -1539,7 +1559,7 @@ public final class MainActivity extends ThemedActivity {
         if(archivePane!=null&&archivePane.view()!=null&&archivePane.view().getParent()==sectionHost){
             Bundle state=archivePane.saveState();archivePane.close();sectionHost.removeAllViews();
             archivePane=new ArchivePane(this,state.getString("kind",ArchiveCatalog.SERVICES),state,this::closeArchive,q->showCatalogPane(q,-1,null));
-            sectionHost.addView(archivePane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));
+            sectionHost.addView(archivePane.create(),new android.widget.FrameLayout.LayoutParams(-1,-1));syncHermesContext();
         }else if(servicesTabPane!=null&&servicesTabPane.view()!=null&&servicesTabPane.view().getParent()==sectionHost){
             Bundle state=servicesTabPane.saveState();servicesTabPane.close();sectionHost.removeAllViews();
             servicesTabPane=new ArchivePane(this,state.getString("kind",ArchiveCatalog.SERVICES),state,()->showTab(HOME_TAB),null,true);

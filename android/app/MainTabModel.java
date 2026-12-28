@@ -10,6 +10,8 @@ final class MainTabModel {
     static String name(int tab){return NAMES[restore(tab)];}
     static String icon(int tab){return ICONS[restore(tab)];}
     static boolean backToHome(int tab){return valid(tab)&&tab!=HOME;}
+    static boolean hermesAvailable(int tab,boolean inner){return tab==HOME&&!inner;}
+    static boolean tabSwipeAvailable(int tab,boolean inner,boolean safeTouch){return valid(tab)&&!inner&&safeTouch;}
     static int swipe(int tab,float dxDp,float dyDp,boolean allowed){
         if(!valid(tab)||!allowed||Math.abs(dxDp)<72f||Math.abs(dxDp)<Math.abs(dyDp)*1.5f)return restore(tab);
         return Math.max(HOME,Math.min(COUNT-1,tab+(dxDp<0?1:-1)));
