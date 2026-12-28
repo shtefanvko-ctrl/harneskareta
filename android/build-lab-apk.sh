@@ -77,7 +77,7 @@ java -cp "$work/tests:$json" org.microcore.genesis.lab.WorldReferenceRouteTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.CityBoundaryTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.CityPickerQueryTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.CatalogPaneStateTest
-javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/TsbPackedLinks{,Test}.java android/app/ReferenceCacheInspector{,Test}.java android/app/RegistryQueryEpoch{,Test}.java android/app/CatalogRefreshState{,Test}.java android/app/ContactDiscoveryConsent{,Test}.java android/app/ContactDiscoveryBatch{,Test}.java android/app/ContactDiscoveryResult{,Test}.java android/app/ContactDiscoveryProgress{,Test}.java android/app/ContactDiscoveryDelta{,Test}.java android/app/ContactDiscoverySession{,Test}.java android/app/MainTabModel{,Test}.java android/app/ShellMetrics{,Test}.java android/app/CityDialogMetrics{,Test}.java android/app/HermesGesture{,Test}.java android/app/HomePalette{,Test}.java android/app/ThemePalette{,Test}.java android/app/ThemeRoles{,Test}.java android/app/ThemeSelection{,Test}.java android/app/DashboardTones{,Test}.java
+javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/TsbPackedLinks{,Test}.java android/app/ReferenceCacheInspector{,Test}.java android/app/RegistryQueryEpoch{,Test}.java android/app/CatalogRefreshState{,Test}.java android/app/ContactDiscoveryConsent{,Test}.java android/app/ContactDiscoveryBatch{,Test}.java android/app/ContactDiscoveryResult{,Test}.java android/app/ContactDiscoveryProgress{,Test}.java android/app/ContactDiscoveryDelta{,Test}.java android/app/ContactDiscoverySession{,Test}.java android/app/MainTabModel{,Test}.java android/app/ShellMetrics{,Test}.java android/app/CityDialogMetrics{,Test}.java android/app/HermesGesture{,Test}.java android/app/HomePalette{,Test}.java android/app/ThemePalette{,Test}.java android/app/ThemeRoles{,Test}.java android/app/ThemeSelection{,Test}.java android/app/DashboardTones{,Test}.java android/app/FlatContentTokens{,Test}.java
 java -cp "$work/tests" org.microcore.genesis.lab.RegistryQueryEpochTest
 java -cp "$work/tests" org.microcore.genesis.lab.ReferenceCacheInspectorTest
 java -cp "$work/tests" org.microcore.genesis.lab.TsbPackedLinksTest
@@ -97,6 +97,7 @@ java -cp "$work/tests" org.microcore.genesis.lab.ThemePaletteTest
 java -cp "$work/tests" org.microcore.genesis.lab.ThemeRolesTest
 java -cp "$work/tests" org.microcore.genesis.lab.ThemeSelectionTest
 java -cp "$work/tests" org.microcore.genesis.lab.DashboardTonesTest
+java -cp "$work/tests" org.microcore.genesis.lab.FlatContentTokensTest
 javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/ServiceTileDesign{,Test}.java
 java -cp "$work/tests" org.microcore.genesis.lab.ServiceTileDesignTest
 javac --release 8 -encoding UTF-8 -cp "$work/tests" -d "$work/tests" android/app/ServiceDomain{,Test}.java android/app/ProfessionTileDesign{,Test}.java
