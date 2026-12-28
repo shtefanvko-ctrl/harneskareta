@@ -11,7 +11,8 @@ import static org.microcore.genesis.lab.HomeStyle.*;
 final class CommunityFeedSurface {
     private CommunityFeedSurface(){}
     static final String CHAT_TITLE="Чаты сообщества";
-    static final String UNAVAILABLE_TITLE="Публикации пока не загружены";
+    static final String REPAIR_UNAVAILABLE_TITLE="Работы пока не загружены";
+    static final String QUESTIONS_UNAVAILABLE_TITLE="Вопросы пока не загружены";
     static final String CHAT_SUBTITLE="Внутри Кареты";
     static final String UNAVAILABLE_SUBTITLE="Лента появится после подключения источника.";
     private static LinearLayout row(Context c,String glyph,String title,String subtitle,boolean active){
@@ -34,8 +35,8 @@ final class CommunityFeedSurface {
         card.setContentDescription(CHAT_TITLE);card.setFocusable(true);
         card.setOnClickListener(v->action.run());return card;
     }
-    static View unavailable(Context c){
+    static View unavailable(Context c,boolean questions){
         // No fictitious person, post, timestamp, counter or engagement action.
-        return row(c,"grid",UNAVAILABLE_TITLE,UNAVAILABLE_SUBTITLE,false);
+        return row(c,"grid",questions?QUESTIONS_UNAVAILABLE_TITLE:REPAIR_UNAVAILABLE_TITLE,UNAVAILABLE_SUBTITLE,false);
     }
 }

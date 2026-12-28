@@ -942,7 +942,7 @@ public final class MainActivity extends ThemedActivity {
         title.setAccessibilityHeading(true);
         add(communityCards,title,0);
         add(communityCards,CommunityFeedSurface.chats(this,()->openChat(true)),8);
-        add(communityCards,CommunityFeedSurface.unavailable(this),8);
+        add(communityCards,CommunityFeedSurface.unavailable(this,communityFilter==2),8);
     }
 
     private View homeLink(String icon, String caption, String detail, Runnable action) {
