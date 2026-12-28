@@ -22,6 +22,8 @@ final class MasterPane {
     private final CatalogStore store;
     private final boolean organizations;
     private final Runnable directory,assistance,returnToProfessions;
+    private Runnable mapEntry;
+    MasterPane withMap(Runnable entry){mapEntry=entry;return this;}
     private String section(){return organizations?CatalogSnapshot.STATIONS:CatalogSnapshot.MASTERS;}
     private final ArrayList<CatalogSnapshot.Card> shown=new ArrayList<>();
     private CatalogSnapshot snapshot;
@@ -122,9 +124,29 @@ final class MasterPane {
                 return row;
             }
         };
+        if(mapEntry!=null&&!organizations&&returnToProfessions==null){
+            LinearLayout mapHeader=new LinearLayout(host);mapHeader.setOrientation(LinearLayout.VERTICAL);pad(mapHeader,0,4);
+            CatalogMapPreview preview=new CatalogMapPreview(host,null,null);
+            surface(preview,SOFT,12,0,false);preview.setClipToOutline(true);
+            preview.setContentDescription("Увеличить карту мастерских");preview.setFocusable(true);
+            preview.setOnClickListener(v->mapEntry.run());
+            mapHeader.addView(preview,new LinearLayout.LayoutParams(-1,dp(host,120)));
+            TextView source=label(host,"Источник карты · адреса мастеров не подтверждены",12,MUTED,false);
+            pad(source,6,4);source.setMinHeight(dp(host,48));source.setGravity(Gravity.CENTER_VERTICAL);
+            source.setFocusable(true);source.setOnClickListener(v->preview.showSource());add(mapHeader,source,0);
+            list.addHeaderView(mapHeader,null,false);
+            list.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+                if(b-t==ob-ot)return;
+                int available=b-t-list.getPaddingTop()-list.getPaddingBottom();
+                int height=MasterMapViewport.height(available,dp(host,48),dp(host,120),dp(host,320));
+                ViewGroup.LayoutParams lp=preview.getLayoutParams();
+                if(lp.height!=height){lp.height=height;preview.setLayoutParams(lp);}
+            });
+        }
         list.setAdapter(adapter);
         list.setOnItemClickListener((parent,row,i,id)->{
-            if(i>=shown.size())return;
+            i-=list.getHeaderViewsCount();
+            if(i<0||i>=shown.size())return;
             CatalogSnapshot.Card item=shown.get(i);
             openDetail(item.id);
         });
@@ -140,7 +162,7 @@ final class MasterPane {
             snapshot=value;reading=false;paint();
             if(restore!=null){
                 int position=restore.getInt("position",0), offset=restore.getInt("offset",0);
-                if(position>=0&&position<shown.size())list.setSelectionFromTop(position,offset);
+                if(position>=0&&position<list.getCount())list.setSelectionFromTop(position,offset);
                 String selected=restore.getString("detail");
                 restore=null;
                 if(selected!=null)openDetail(selected);
@@ -150,6 +172,7 @@ final class MasterPane {
         paint();return frame;
     }
     View view(){return frame;}
+    boolean inDetail(){return detailVisible;}
 
     boolean back(){
         if(!detailVisible)return false;

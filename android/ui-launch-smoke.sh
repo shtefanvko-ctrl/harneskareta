@@ -1303,6 +1303,20 @@ nav_action tap 'Мастера'
 ui_dump
 grep -Fq 'text="CIQA"' "$smoke/ui.xml"
 "$adb" exec-out screencap -p > "$visual_dir/masters-search-state.png"
+# Explicit map entry is inside Masters, not a tab redirect. The separate master
+# directory action remains intact. Preserve the typed query on Back.
+nav_action assert 'Мастера'
+tap_label 'Увеличить карту мастерских'
+ui_dump
+nav_action assert 'Мастера'
+grep -Fq 'Действия с точкой' "$smoke/ui.xml"
+"$adb" exec-out screencap -p > "$visual_dir/masters-map-open.png"
+"$adb" shell input keyevent 4
+ui_dump
+nav_action assert 'Мастера'
+grep -Fq 'text="CIQA"' "$smoke/ui.xml"
+"$adb" exec-out screencap -p > "$visual_dir/masters-map-return.png"
+echo 'Actual Masters explicit map and query return PASS'
 tap_label 'CIQA'
 "$adb" shell input keyevent 123
 "$adb" shell input keyevent 67 67 67 67
