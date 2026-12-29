@@ -2,7 +2,7 @@
 """Raw framebuffer + hierarchy acceptance for the owner icon-only shell."""
 import re,struct,sys,xml.etree.ElementTree as E
 NAMES=('Главная','Мастера','Услуги','Сообщество','Мой аккаунт')
-COLORS={'brand':'b44203','graphite':'e99760','ceramic':'ac5013','malachite':'0e7a58','violet':'b915bc','480':'b44203','large-font':'b44203'}
+COLORS={'brand':'b44203','graphite':'ff6b0c','ceramic':'ac5013','malachite':'0e7a58','violet':'b915bc','480':'b44203','large-font':'b44203'}
 def require(ok,msg):
  if not ok:raise ValueError(msg)
 def bounds(n):

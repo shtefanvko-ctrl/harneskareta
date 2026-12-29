@@ -39,7 +39,7 @@ public final class MainActivity extends ThemedActivity {
     private LinearLayout labReceipt;
     private LinearLayout homeColumn, communityColumn;
     private ScrollView sectionScroll;
-    private View sharedNavigation,lowerBack;
+    private View sharedNavigation,lowerBack,liveRoot;
     private Runnable activeLowerBack;
     private final android.view.ViewTreeObserver.OnGlobalLayoutListener sectionBackLayout=this::syncSectionBack;
     private android.widget.FrameLayout sectionHost;
@@ -76,7 +76,7 @@ public final class MainActivity extends ThemedActivity {
     private LinearLayout platforms;
     private static final int SCAN = 40;
     private static final int CAMERA = 41;
-    private static final int FIRST_ACCESS=42, CITY_ACCESS=43, SCAN_SERVER=44, CAMERA_SERVER=45, CHAT_SCREEN=46;
+    private static final int FIRST_ACCESS=42, CITY_ACCESS=43, SCAN_SERVER=44, CAMERA_SERVER=45, CHAT_SCREEN=46, HERMES_INTAKE=47;
     private CityLocation cityLocation;
     private View cityControl;
     private HermesRevealLayout hermesBar;
@@ -92,6 +92,7 @@ public final class MainActivity extends ThemedActivity {
     private BodyFontDialog bodyFontDialog;
     private FirstAccessDialog firstAccessDialog;
     private LaunchIntroDialog launchIntro;
+    private FirstSetupDialog firstSetup;
     private android.app.Dialog menuDialog,platformsDialog;
     private KaretaModal burgerModal,appSettingsModal,mapSettingsModal,rulesModal,qrModal,platformRemoveModal;
     private CityPicker cityPicker;
@@ -132,14 +133,14 @@ public final class MainActivity extends ThemedActivity {
         column.setPadding(dp(this,16),dp(this,6),dp(this,16),dp(this,14));
         column.setClipChildren(false);
         column.setClipToPadding(false);
-        column.setBackgroundColor(ThemeStore.background(column.getContext(),BACK));
+        LivePalette.fill(column,BACK);
 
         homeColumn = column;
         LinearLayout sharedHead = new LinearLayout(this);
         sharedHead.setOrientation(LinearLayout.VERTICAL);
         pad(sharedHead, metrics.outer, 4);
         sharedHead.setElevation(dp(this,2));
-        sharedHead.setBackgroundColor(ThemeStore.background(sharedHead.getContext(),BACK));
+        LivePalette.fill(sharedHead,BACK);
         sharedHead.setClipChildren(false);
         sharedHead.setClipToPadding(false);
         renderSharedHeader(sharedHead);
@@ -165,7 +166,7 @@ public final class MainActivity extends ThemedActivity {
         probeEvidence = label(this, "", 13, MUTED, false);
         probeEvidence.setVisibility(View.GONE);
         add(connectionCard, probeEvidence, 6);
-        checkConnection = new Button(this);
+        checkConnection = new Button(this);LivePalette.nativeButton(checkConnection);
         checkConnection.setText("Проверить тестовую связь");
         checkConnection.setEnabled(false);
         checkConnection.setOnClickListener(v -> {
@@ -191,11 +192,11 @@ public final class MainActivity extends ThemedActivity {
         add(menuContent, diagnostics, 8);
         diagnostics.setVisibility(View.GONE);
 
-        status = new TextView(this);
+        status = new TextView(this);LivePalette.text(status,INK);
         status.setTextIsSelectable(true);
         status.setPadding(0, dp(this,8), 0, dp(this,8));
         diagnostics.addView(status);
-        add = new Button(this);
+        add = new Button(this);LivePalette.nativeButton(add);
         add.setText("Записать тестовое событие");
         add.setOnClickListener(view -> refresh(true));
         diagnostics.addView(add);
@@ -204,25 +205,25 @@ public final class MainActivity extends ThemedActivity {
         address = field("IPv4 и UDP-порт, например 192.168.1.10:9933", 21);
         diagnostics.addView(peer);
         diagnostics.addView(address);
-        networkStatus = new TextView(this);
-        pull = new Button(this);
+        networkStatus = new TextView(this);LivePalette.text(networkStatus,INK);
+        pull = new Button(this);LivePalette.nativeButton(pull);
         pull.setText("Получить тестовое событие");
         pull.setOnClickListener(view -> exchange(false));
         diagnostics.addView(pull);
-        send = new Button(this);
+        send = new Button(this);LivePalette.nativeButton(send);
         send.setText("Отправить тестовое событие");
         send.setOnClickListener(view -> exchange(true));
         diagnostics.addView(send);
         diagnostics.addView(networkStatus);
-        trust = new Button(this);
+        trust = new Button(this);LivePalette.nativeButton(trust);
         trust.setText("Доверять узлу и подключаться автоматически");
         trust.setOnClickListener(view -> saveTrust());
         diagnostics.addView(trust);
-        forget = new Button(this);
+        forget = new Button(this);LivePalette.nativeButton(forget);
         forget.setText("Отключить автоподключение");
         forget.setOnClickListener(view -> clearTrust());
         diagnostics.addView(forget);
-        Button catalogRoute = new Button(this);
+        Button catalogRoute = new Button(this);LivePalette.nativeButton(catalogRoute);
         catalogRoute.setText("Разрешить загрузку справочников (пилот)");
         catalogRoute.setOnClickListener(view -> openCatalogSetup());
         diagnostics.addView(catalogRoute);
@@ -234,12 +235,12 @@ public final class MainActivity extends ThemedActivity {
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setClipToPadding(true);
         scroll.setClipChildren(true);
-        scroll.setBackgroundColor(ThemeStore.background(scroll.getContext(),BACK));
+        LivePalette.fill(scroll,BACK);
         scroll.addView(column);
         sectionScroll = scroll;
         LinearLayout screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
-        screen.setBackgroundColor(ThemeStore.background(screen.getContext(),BACK));
+        LivePalette.fill(screen,BACK);
         screen.setClipChildren(false);
         screen.setClipToPadding(false);
         screen.addView(sharedHead,new LinearLayout.LayoutParams(-1,-2));
@@ -277,7 +278,7 @@ public final class MainActivity extends ThemedActivity {
             view.setPadding(left,top,right,bottom);
             return insets.consumeSystemWindowInsets();
         });
-        setContentView(screen);
+        liveRoot=screen;setContentView(screen);
         screen.requestApplyInsets();
         if(savedInstanceState!=null){
             communityFilter=savedInstanceState.getInt("community_filter")>=2?2:1;
@@ -307,11 +308,10 @@ public final class MainActivity extends ThemedActivity {
         }
         refresh(false);
         if(savedInstanceState==null||!savedInstanceState.getBoolean("theme_rebuild"))CatalogStore.get(this).refreshKareta(false, null);
-        FirstLaunchPolicy.Step initial=FirstLaunchPolicy.decide(cityPrefs().getBoolean("first_intro_v1",false),cityPrefs().getBoolean("first_access_v2",false));
-        if(initial==FirstLaunchPolicy.Step.INTRO){
-            launchIntro=new LaunchIntroDialog(this);
-            launchIntro.show(()->{cityPrefs().edit().putBoolean("first_intro_v1",true).commit();showFirstAccess(true);});
-        }else if(initial==FirstLaunchPolicy.Step.ACCESS)showFirstAccess(true);
+        FirstLaunchPolicy.Step initial=FirstLaunchPolicy.decide(cityPrefs().getBoolean("first_intro_v1",false),cityPrefs().getBoolean("first_access_v2",false),ThemeStore.setupRole(this));
+        if(initial==FirstLaunchPolicy.Step.INTRO)showLaunchIntro();
+        else if(initial==FirstLaunchPolicy.Step.SETUP)showFirstSetup(savedInstanceState==null?null:savedInstanceState.getBundle("first_setup_draft"));
+        else if(initial==FirstLaunchPolicy.Step.ACCESS)showFirstAccess(true);
     }
 
     private View buildLowerBack(){
@@ -387,9 +387,9 @@ public final class MainActivity extends ThemedActivity {
         // Approved transparent logo includes dark graphite lettering. Keep its
         // exact bitmap unchanged and provide a deliberately light brand plaque
         // in graphite mode rather than tinting or losing the lettering.
-        if(ThemeStore.palette(this).dark){
-            logo.setBackground(new CeramicDrawable(this,12,0xfffaf9f7,0xffefeeeb,0xffddd9d4,0xffffffff));
-        }
+        LivePalette.bind(logo,"background",v->{if(ThemeStore.palette(v.getContext()).dark)
+            v.setBackground(new CeramicDrawable(v.getContext(),12,0xfffaf9f7,0xffefeeeb,0xffddd9d4,0xffffffff));
+            else v.setBackground(null);});
         logo.setContentDescription("KARETA.KZ. Главная");
         logo.setOnClickListener(v->showTab(HOME_TAB));
         logo.setFocusable(true);
@@ -426,6 +426,25 @@ public final class MainActivity extends ThemedActivity {
         add(column,hermesBar,0);
     }
 
+    private void showLaunchIntro(){
+        launchIntro=new LaunchIntroDialog(this);
+        launchIntro.show(()->{
+            if(!cityPrefs().edit().putBoolean("first_intro_v1",true).commit()){
+                Toast.makeText(this,"Не удалось сохранить начало. Повторите после перезапуска.",Toast.LENGTH_LONG).show();
+                showLaunchIntro();return;
+            }
+            showFirstSetup(null);
+        });
+    }
+    private void showFirstSetup(Bundle restored){
+        firstSetup=new FirstSetupDialog(this,restored);
+        firstSetup.show(choice->{
+            ThemeStore.Change result=ThemeStore.completeSetup(this,choice);
+            if(result==ThemeStore.Change.FAILED)return false;
+            // First-run visual/font initialization precedes Main use; never changes authority.
+            themeRebuild=true;handler.post(()->{if(!isFinishing()&&!isDestroyed())recreate();});return true;
+        },this::showLaunchIntro);
+    }
     private void showFirstAccess(){showFirstAccess(false);}
     private void showFirstAccess(boolean initial){
         if(firstAccessDialog==null)firstAccessDialog=new FirstAccessDialog(this);
@@ -591,6 +610,7 @@ public final class MainActivity extends ThemedActivity {
             AccountSurface.tile(this,"people","Контакты","Локальная адресная книга",this::chooseContact),
             AccountSurface.tile(this,"pin","Город","Выбор или автоопределение",this::showCityChoice)),10);
         add(body,AccountSurface.setting(this,"chat","Чаты Гермеса","Внутри Кареты",()->openChat(false)),3);
+        add(body,AccountSurface.setting(this,"tools","Демо-кабинет мастера","Локальные услуги и график",()->startActivity(new Intent(this,MasterSettingsActivity.class))),3);
         TextView settings=label(this,"Настройки",16,INK,true);settings.setAccessibilityHeading(true);add(body,settings,16);
         add(body,AccountSurface.setting(this,"activity","Доступы приложения","Камера, контакты, геолокация, уведомления",this::showFirstAccess),6);
         add(body,AccountSurface.setting(this,"grid","Настройки приложения","Темы, связь и диагностика",this::openMenu),3);
@@ -813,6 +833,7 @@ public final class MainActivity extends ThemedActivity {
     }
 
     @Override protected void onSaveInstanceState(Bundle state){
+        if(firstSetup!=null&&ThemeStore.setupRole(this)<0)state.putBundle("first_setup_draft",firstSetup.state());
         state.putInt("main_tab",currentTab);state.putBoolean("hermes_shown",hermesShown);
         state.putBoolean("theme_rebuild",themeRebuild);
         state.putInt("account_scroll",currentTab==ACCOUNT_TAB&&accountScrollView!=null?accountScrollView.getScrollY():accountScroll);
@@ -834,8 +855,9 @@ public final class MainActivity extends ThemedActivity {
     }
 
     @Override protected void onDestroy(){
-        cancelHermesAnimation();
+        liveRoot=null;ThemeStore.cancelPreview(this);cancelHermesAnimation();
         if(sectionHost!=null&&sectionHost.getViewTreeObserver().isAlive())sectionHost.getViewTreeObserver().removeOnGlobalLayoutListener(sectionBackLayout);
+        if(firstSetup!=null){firstSetup.dismiss();firstSetup=null;}
         if(launchIntro!=null){launchIntro.dismiss();launchIntro=null;}
         if(firstAccessDialog!=null){firstAccessDialog.dismiss();firstAccessDialog=null;}
         if(themeChooser!=null){themeChooser.dismiss();themeChooser=null;}
@@ -903,7 +925,7 @@ public final class MainActivity extends ThemedActivity {
         // One quiet accent surface, without an elevated card for every filter.
         surface(chip,selected?TINT:PAPER,10,0,true);
         chip.setElevation(0);
-        chip.setTextColor(ThemeStore.foreground(chip.getContext(),selected?ACCENT:INK));
+        LivePalette.text(chip,selected?ACCENT:INK);
         chip.setSelected(selected);
     }
 
@@ -996,7 +1018,7 @@ public final class MainActivity extends ThemedActivity {
         if(chat)row.addView(new HomeStyle.Icon(this,"chevron",MUTED),new LinearLayout.LayoutParams(dp(this,18),dp(this,18)));
         row.setContentDescription(caption);
         row.setFocusable(true);
-        row.setOnClickListener(v -> openUnifiedSearch());
+        row.setOnClickListener(v -> {if(chat)startActivityForResult(new Intent(this,HermesIntakeActivity.class),HERMES_INTAKE);else openUnifiedSearch();});
         return row;
     }
 
@@ -1186,14 +1208,23 @@ public final class MainActivity extends ThemedActivity {
         ThemePalette.Theme[] themes=ThemePalette.Theme.values();String[] labels=new String[themes.length];
         for(int i=0;i<themes.length;i++)labels[i]=themeLabel(themes[i]);
         if(themeChooser==null)themeChooser=new ThemeChooserDialog(this);
-        themeChooser.show(labels,next->{
-                if(next==ThemeStore.current(this))return;
+        themeChooser.show(labels,next->{if(ThemeStore.preview(this,next))repaintTheme();},next->{
                 // Never interrupt an active pairing/local write for a cosmetic change.
-                if(busy){Toast.makeText(this,"Дождитесь завершения текущей операции",Toast.LENGTH_SHORT).show();return;}
+                if(busy){Toast.makeText(this,"Дождитесь завершения текущей операции",Toast.LENGTH_SHORT).show();return false;}
                 ThemeStore.Change result=ThemeStore.select(this,next);
-                if(result==ThemeStore.Change.SAVED){themeRebuild=true;recreate();}
-                else if(result==ThemeStore.Change.FAILED)Toast.makeText(this,"Не удалось сохранить тему",Toast.LENGTH_SHORT).show();
-            });
+                if(result==ThemeStore.Change.FAILED){Toast.makeText(this,"Сохранение темы не подтверждено. Перезапустите приложение.",Toast.LENGTH_LONG).show();return false;}
+                ThemeStore.cancelPreview(this);repaintTheme();return true;
+            },()->{if(ThemeStore.cancelPreview(this))repaintTheme();});
+    }
+    private void repaintTheme(){
+        if(liveRoot==null||isFinishing()||isDestroyed())return;
+        LivePalette.refresh(liveRoot,sectionScroll,homeColumn,communityColumn,menuContent,platforms,accountScrollView,
+            masterPane==null?null:masterPane.view(),worldPane==null?null:worldPane.view(),
+            organizationPane==null?null:organizationPane.view(),catalogPane==null?null:catalogPane.view(),
+            archivePane==null?null:archivePane.view(),servicesTabPane==null?null:servicesTabPane.view(),
+            mapPane==null?null:mapPane.view());
+        ThemeStore.protectNavigation(liveRoot,liveRoot.getRootWindowInsets());
+        ThemeStore.bars(this);
     }
 
     private void openBodyFontChooser(){
@@ -1334,7 +1365,7 @@ public final class MainActivity extends ThemedActivity {
 
     private void connection(String title, int color, String detail) {
         connectionTitle.setText(title);
-        connectionTitle.setTextColor(ThemeStore.foreground(connectionTitle.getContext(),color));
+        LivePalette.text(connectionTitle,color);
         autoStatus.setText(detail);
         renderProbeEvidence();
     }
@@ -1363,7 +1394,7 @@ public final class MainActivity extends ThemedActivity {
     }
 
     private EditText field(String hint, int length) {
-        EditText field = new EditText(this);
+        EditText field = new EditText(this);LivePalette.text(field,INK);LivePalette.hint(field,MUTED);DashboardSurface.card(field,14,false);
         field.setSingleLine(true);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         field.setFilters(new InputFilter[] {new InputFilter.LengthFilter(length)});
@@ -1452,6 +1483,13 @@ public final class MainActivity extends ThemedActivity {
 
     @Override public void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if(code==HERMES_INTAKE){
+            if(result==RESULT_OK&&data!=null){
+                String action=data.getStringExtra("hermes_action");
+                if("search".equals(action))openUnifiedSearch();else if("garage".equals(action))openWorld("garage",null);
+            }
+            return;
+        }
         if(code==CHAT_SCREEN){
             if(result==RESULT_OK&&data!=null){
                 String action=data.getStringExtra("chat_action");
@@ -1606,6 +1644,7 @@ public final class MainActivity extends ThemedActivity {
 
     @Override
     protected void onStop() {
+        if(themeChooser!=null)themeChooser.dismiss();if(ThemeStore.cancelPreview(this))repaintTheme();
         visible = false;refreshReferencesAfterStop=true;catalogGuideEpoch.advance();
         if(cityLocation!=null)cityLocation.cancel();
         generation++;

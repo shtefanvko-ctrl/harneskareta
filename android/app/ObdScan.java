@@ -43,23 +43,26 @@ final class ObdScan {
   if(cancel.cancelled())return new Report(ObdPilot.Kind.CANCELLED,"","Отменено");
   String reset=l.read(ElmWire.Cmd.RESET_ADAPTER);
   if(ElmWire.classify(reset)!=ObdPilot.Kind.OK||reset.length()>160)return new Report(ObdPilot.Kind.CONNECTION,"","Адаптер не ответил на инициализацию");
-  for(ElmWire.Cmd c:new ElmWire.Cmd[]{ElmWire.Cmd.NO_ECHO,ElmWire.Cmd.NO_LINEFEEDS,ElmWire.Cmd.SPACES,ElmWire.Cmd.NO_HEADERS,ElmWire.Cmd.AUTO_PROTOCOL}){
+  for(ElmWire.Cmd c:new ElmWire.Cmd[]{ElmWire.Cmd.NO_ECHO,ElmWire.Cmd.NO_LINEFEEDS,ElmWire.Cmd.SPACES,ElmWire.Cmd.NO_HEADERS,ElmWire.Cmd.MEMORY_OFF,ElmWire.Cmd.AUTO_PROTOCOL}){
    if(cancel.cancelled())return new Report(ObdPilot.Kind.CANCELLED,"","Отменено");
    if(!ElmWire.setupOk(c,l.read(c)))return new Report(ObdPilot.Kind.CONNECTION,"","Адаптер не принял автоматическую настройку");
   }
+  if(cancel.cancelled())return new Report(ObdPilot.Kind.CANCELLED,"","Отменено");
   String mask=l.read(ElmWire.Cmd.SUPPORTED);ObdPilot.Kind k=ElmWire.classify(mask);
   if(k!=ObdPilot.Kind.OK)return new Report(k,"","ЭБУ не подтвердил доступные параметры");
   int[] supported;try{supported=ObdDecode.frame(mask,0x41,0,6);}catch(RuntimeException e){return new Report(ObdPilot.Kind.PARSE,"","Не удалось разобрать список поддерживаемых PID");}
+  if((supported[2]|supported[3]|supported[4]|supported[5])==0)return new Report(ObdPilot.Kind.UNSUPPORTED,"","ЭБУ не подтвердил поддерживаемые PID");
+  if(cancel.cancelled())return new Report(ObdPilot.Kind.CANCELLED,"","Отменено");
   String protocol=l.read(ElmWire.Cmd.DESCRIBE_PROTOCOL);
-  if(ElmWire.classify(protocol)!=ObdPilot.Kind.OK||!protocol.matches("[A-Za-z0-9 (),./+_-]{1,100}"))return new Report(ObdPilot.Kind.PARSE,"","Адаптер не указал распознанный протокол");
-  String upper=protocol.toUpperCase(Locale.ROOT);
-  boolean can=upper.contains("CAN"),legacy=upper.contains("J1850")||upper.contains("9141")||upper.contains("14230")||upper.contains("KWP");
+  if(cancel.cancelled())return new Report(ObdPilot.Kind.CANCELLED,"","Отменено");
+  int protocolNumber=ElmWire.confirmedProtocol(protocol,l.read(ElmWire.Cmd.PROTOCOL_NUMBER));
+  if(protocolNumber==0)return new Report(ObdPilot.Kind.PARSE,"","Описание и номер протокола ELM не подтверждены");
+  boolean can=protocolNumber>=6;
   StringBuilder out=new StringBuilder("Протокол: "+protocol+"\n");
   out.append(reserve?"Повторный сеанс, резервный декодер\n":"Автоматический сеанс\n");
   List<Code> observed=new ArrayList<>();
   out.append("\nОшибки двигателя (OBD-II)\n");
-  if(can||legacy){
-   for(ElmWire.Cmd c:new ElmWire.Cmd[]{ElmWire.Cmd.CURRENT,ElmWire.Cmd.PENDING,ElmWire.Cmd.PERMANENT}){
+  for(ElmWire.Cmd c:new ElmWire.Cmd[]{ElmWire.Cmd.CURRENT,ElmWire.Cmd.PENDING,ElmWire.Cmd.PERMANENT}){
     if(cancel.cancelled())return new Report(ObdPilot.Kind.CANCELLED,protocol,"Отменено");
     ObdDecode.Decoded d=ObdDecode.dtcs(c,l.read(c),can,reserve);
     DtcMode mode=c==ElmWire.Cmd.CURRENT?DtcMode.CURRENT:c==ElmWire.Cmd.PENDING?DtcMode.PENDING:DtcMode.PERMANENT;
@@ -69,7 +72,6 @@ final class ObdScan {
     }
     append(out,c==ElmWire.Cmd.CURRENT?"Сохранённые (03)":c==ElmWire.Cmd.PENDING?"Ожидающие (07)":"Постоянные (0A)",d,"0 кодов в подтверждённом ответе");
    }
-  }else out.append("Формат кодов этого протокола пока не подтверждён.\n");
   out.append("\nПоказатели\n");
   for(ElmWire.Cmd c:new ElmWire.Cmd[]{ElmWire.Cmd.RPM,ElmWire.Cmd.SPEED,ElmWire.Cmd.COOLANT}){
    if(cancel.cancelled())return new Report(ObdPilot.Kind.CANCELLED,protocol,"Отменено");

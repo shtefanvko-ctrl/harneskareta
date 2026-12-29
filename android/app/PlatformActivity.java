@@ -23,7 +23,7 @@ public final class PlatformActivity extends ThemedActivity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));
+        LivePalette.fill(root,BACK);
         pad(root,16,12);
         add(root,sectionHeader(this,host,"Источник данных MicroCore",this::finish),0);
         LinearLayout card = new LinearLayout(this);

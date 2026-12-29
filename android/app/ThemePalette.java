@@ -20,13 +20,13 @@ final class ThemePalette {
  private static ThemePalette create(Theme t){
   if(t==Theme.BRAND)return new ThemePalette(false,HomePalette.BACK,HomePalette.PAPER,HomePalette.INK,HomePalette.MUTED,HomePalette.BORDER,HomePalette.TINT,HomePalette.ACCENT,HomePalette.ACCENT,HomePalette.GRAPHITE,0xffffffff,0xffc5cdd6);
   boolean dark=t==Theme.GRAPHITE;
-  int bg=dark?0xff282c31:t==Theme.BRAND?HomePalette.BACK:0xffe9edf1;
-  int paper=dark?0xff353b42:t==Theme.BRAND?HomePalette.PAPER:0xfff6f8fa;
+  int bg=dark?0xff191c20:t==Theme.BRAND?HomePalette.BACK:0xffe9edf1;
+  int paper=dark?0xff25292d:t==Theme.BRAND?HomePalette.PAPER:0xfff6f8fa;
   int ink=dark?0xfff3f5f7:0xff30343a,muted=dark?0xffbcc5ce:0xff57616c;
-  int border=dark?0xff5d646f:0xffd1d6dc;
+  int border=dark?0xff343b40:0xffd1d6dc;
   double hue=24.0+(t==Theme.HARMONY_1?GOLDEN_ANGLE:t==Theme.HARMONY_2?2*GOLDEN_ANGLE:0);hue%=360;
-  int tint=dark?0xff3b4048:hsl(hue,.70,.94);
-  int text=dark?accent(hue,.76,true,bg,paper,tint):accent(hue,.80,false,bg,paper,tint);
+  int tint=dark?0xff2b3035:hsl(hue,.70,.94);
+  int text=dark?0xffff6b0c:accent(hue,.80,false,bg,paper,tint);
   int fill=accent(hue,.80,false,0xffffffff);
   int icon=dark?0xfff0f3f6:0xff464c52;
   return new ThemePalette(dark,bg,paper,ink,muted,border,tint,text,fill,icon,dark?0xff515861:0xffffffff,dark?0xff1d2025:0xffc5cdd6);

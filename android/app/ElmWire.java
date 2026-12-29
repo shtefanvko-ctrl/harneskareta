@@ -7,7 +7,7 @@ import java.util.Locale;
 final class ElmWire {
  enum Cmd {
   RESET_ADAPTER("ATZ"), NO_ECHO("ATE0"), NO_LINEFEEDS("ATL0"), SPACES("ATS1"), NO_HEADERS("ATH0"),
-  AUTO_PROTOCOL("ATSP0"), DESCRIBE_PROTOCOL("ATDP"), SUPPORTED("0100"), SUPPORTED_21_40("0120"), SUPPORTED_41_60("0140"),
+  MEMORY_OFF("ATM0"), AUTO_PROTOCOL("ATTP0"), DESCRIBE_PROTOCOL("ATDP"), PROTOCOL_NUMBER("ATDPN"), SUPPORTED("0100"), SUPPORTED_21_40("0120"), SUPPORTED_41_60("0140"),
   CURRENT("03"), PENDING("07"), PERMANENT("0A"), RPM("010C"), SPEED("010D"), COOLANT("0105"), LOAD("0104"), MODULE_VOLTAGE("0142");
   private final String text;
   Cmd(String text){this.text=text;}
@@ -34,6 +34,19 @@ final class ElmWire {
   if(n.contains("UNABLE TO CONNECT")||n.contains("BUS INIT ERROR")||n.contains("BUS ERROR")||n.contains("CAN ERROR")||n.contains("STOPPED"))return ObdPilot.Kind.CONNECTION;
   if(n.contains("BUFFER FULL")||n.contains("DATA ERROR"))return ObdPilot.Kind.PARSE;
   return ObdPilot.Kind.OK;
+ }
+ // DP is human-readable and DPN is numeric. Require both to agree exactly.
+ // Only the nine standard OBD-II protocol families are supported by these decoders.
+ static int confirmedProtocol(String description,String number){
+  if(description==null||number==null||description.length()>100||number.length()>8)return 0;
+  String dp=description.trim().toUpperCase(Locale.ROOT),dpn=number.trim().toUpperCase(Locale.ROOT);
+  if(!dpn.matches("A?[1-9]"))return 0;
+  boolean automatic=dp.startsWith("AUTO, ");
+  if(automatic)dp=dp.substring(6);
+  if(automatic!=(dpn.length()==2))return 0;
+  int n=dpn.charAt(dpn.length()-1)-'0';
+  String[] names={"","SAE J1850 PWM","SAE J1850 VPW","ISO 9141-2","ISO 14230-4 (KWP 5BAUD)","ISO 14230-4 (KWP FAST)","ISO 15765-4 (CAN 11/500)","ISO 15765-4 (CAN 29/500)","ISO 15765-4 (CAN 11/250)","ISO 15765-4 (CAN 29/250)"};
+  return dp.equals(names[n])?n:0;
  }
  static boolean setupOk(Cmd cmd,String reply){
   if(reply==null)return false;

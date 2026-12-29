@@ -15,7 +15,7 @@ public final class KaretaChatActivity extends ThemedActivity {
         boolean community="community".equals(getIntent().getStringExtra("chat_scope"));
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);pad(body,16,12);
-        body.setClipChildren(false);body.setClipToPadding(false);body.setBackgroundColor(ThemeStore.background(this,BACK));scroll.addView(body);
+        body.setClipChildren(false);body.setClipToPadding(false);LivePalette.fill(body,BACK);scroll.addView(body);
         add(body,sectionHeader(this,community?"Чаты сообщества":"Чаты Гермеса","KARETA",this::finish),0);
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setGravity(Gravity.CENTER_HORIZONTAL);
         DashboardSurface.card(panel,24,false);pad(panel,16,24);

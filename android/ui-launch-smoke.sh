@@ -256,6 +256,71 @@ grep -Fq 'Полный контроль вашего авто и дома' "$smo
 initial_bars_receipt first-launch-reduced-motion
 tap_label 'Начать';ui_dump
 "$adb" shell settings put global animator_duration_scale 1
+# First run uses an explicit local preference; no authorization or permission.
+setup_tap(){
+  local target="$1"
+  for attempt in $(seq 1 9);do
+    ui_dump
+    if tap_label "$target";then ui_dump;return 0;fi
+    ui_swipe up
+  done
+  echo "First setup target unavailable: $target";return 1
+}
+setup_roles_check(){
+  local found="$smoke/setup-roles.txt";: > "$found"
+  for attempt in $(seq 1 8);do
+    ui_dump
+    python3 - "$smoke/ui.xml" "$found" <<'PYROLE'
+import sys,re,xml.etree.ElementTree as E
+roles=['Клиент. Мой автомобиль','Мастер. Заказы и расписание','Автосервис. Команда и заявки','Магазин. Товары и склад']
+nodes=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+for name in roles:
+ hits=[n for n in nodes if n.get('content-desc')==name and n.get('clickable')=='true' and n.get('enabled')=='true']
+ assert len(hits)<=1,(name,hits)
+ if hits:
+  l,t,r,b=map(int,re.findall(r'\d+',hits[0]['bounds']))
+  if r-l>=48 and b-t>=80:
+   with open(sys.argv[2],'a') as f:f.write(name+'\n')
+PYROLE
+    if [[ "$(sort -u "$found" | wc -l)" -eq 4 ]];then break;fi
+    ui_swipe up
+  done
+  [[ "$(sort -u "$found" | wc -l)" -eq 4 ]]
+}
+grep -Fq 'КТО ВЫ?' "$smoke/ui.xml"
+"$adb" exec-out screencap -p > "$visual_dir/first-setup-role.png"
+setup_roles_check
+setup_tap 'Магазин. Товары и склад'
+python3 - "$smoke/ui.xml" <<'PYROLESELECT'
+import sys,xml.etree.ElementTree as E
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+assert any(n.get('content-desc')=='Магазин. Товары и склад' and n.get('selected')=='true' for n in a)
+PYROLESELECT
+# Restart from the unconfirmed role stage: no role/theme/font or permission saved.
+"$adb" shell am force-stop org.microcore.genesis.kareta
+"$adb" shell am start -W -n org.microcore.genesis.kareta/org.microcore.genesis.lab.MainActivity >/dev/null
+sleep 2;ui_dump
+grep -Fq 'КТО ВЫ?' "$smoke/ui.xml"
+python3 - "$smoke/ui.xml" <<'PYROLEDEFAULT'
+import sys,xml.etree.ElementTree as E
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+assert any(n.get('content-desc')=='Клиент. Мой автомобиль' and n.get('selected')=='true' for n in a)
+PYROLEDEFAULT
+setup_tap 'Продолжить'
+grep -Fq 'ОФОРМЛЕНИЕ' "$smoke/ui.xml"
+"$adb" exec-out screencap -p > "$visual_dir/first-setup-theme-graphite.png"
+# Explicitly pick brand for the previously pinned brand/other-theme test matrix.
+setup_tap 'Фирменная Карета'
+"$adb" exec-out screencap -p > "$visual_dir/first-setup-theme-brand.png"
+setup_tap 'Назад'
+grep -Fq 'КТО ВЫ?' "$smoke/ui.xml"
+setup_tap 'Продолжить';setup_tap 'Фирменная Карета';setup_tap 'Продолжить'
+grep -Fq 'ШРИФТ' "$smoke/ui.xml"
+"$adb" exec-out screencap -p > "$visual_dir/first-setup-font.png"
+setup_tap 'IBM Plex Sans'
+setup_tap 'К разрешениям'
+sleep 2;ui_dump
+echo 'Actual first setup: four nonzero role cards, restart prior to confirmation, back, explicit brand/font before optional access PASS.'
 grep -Fq 'Доступы Кареты' "$smoke/ui.xml"
 grep -Fq 'Настроить доступы'  "$smoke/ui.xml"
 grep -Fq 'Не сейчас' "$smoke/ui.xml"
@@ -881,10 +946,9 @@ x,y,r,b=map(int,re.findall(r'\d+',hits[0]['bounds']));assert 0<=x<r<=w and 0<=y<
 def px(a,c):
  i=off+(c*w+a)*4
  return tuple(raw[i:i+3])
-# This public synthetic fixture uses ThemePalette.GRAPHITE paper #353B42,
-# not the separate private preview palette. Probe near both edges as well as
+# Canonical graphite paper #25292D; probe near both edges as well as
 # the interior: the former ceramic rim can otherwise escape interior samples.
-paper=(53,59,66)
+paper=(37,41,45)
 for xfrac in (.20,.80):
  for yfrac in (.04,.16,.28,.50,.72,.84,.96):
   actual=px(x+int((r-x)*xfrac),y+int((b-y)*yfrac))
@@ -1345,7 +1409,7 @@ echo 'Master search edit and tab continuity, map directory entry PASS.'
 
 
 # Theme selection on actual views, a real process cold restart, and same-theme
-# confirmation. The same route must survive the cosmetic Activity recreation.
+# confirmation. The same route must survive the in-place cosmetic update.
 # Actual system three-button bar on the pinned 320x640 x86 fixture.
 # Verify pixels rather than treating palette unit tests as system-bar evidence.
 
@@ -1385,6 +1449,29 @@ theme_select(){
   tap_label "$1"
   ui_dump
   theme_assert "$1"
+  # The modal must already show the selected graphite before Apply. This
+  # checks real pixels while the host's saved theme has not yet changed.
+  if [[ "$1" == 'Тёмный графит' ]];then
+    "$adb" exec-out screencap > "$smoke/theme-preview-before-apply.raw"
+    python3 - "$smoke/theme-preview-before-apply.raw" "$smoke/ui.xml" <<'PYPREVIEW'
+import struct,sys,re,xml.etree.ElementTree as E
+raw=open(sys.argv[1],'rb').read();w,h,fmt=struct.unpack_from('<III',raw);off=len(raw)-w*h*4
+assert fmt in (1,2) and off in (12,16),(w,h,fmt,off)
+nodes=[n.attrib for n in E.parse(sys.argv[2]).getroot().iter('node')]
+hits=[n for n in nodes if n.get('text')=='Отмена' and n.get('clickable')=='true' and n.get('enabled')=='true']
+assert len(hits)==1,hits
+x,y,r,b=map(int,re.findall(r'\d+',hits[0]['bounds']))
+assert 0<=x<r<=w and 0<=y<b<=h and r-x>=48 and b-y>=44,hits
+paper=(37,41,45)
+for xf in (.18,.82):
+ for yf in (.25,.72):
+  i=off+((y+int((b-y)*yf))*w+x+int((r-x)*xf))*4
+  v=raw[i:i+3]
+  assert max(abs(v[k]-paper[k]) for k in range(3))<=4,(v,paper,xf,yf)
+print('Actual staged graphite inside chooser before Apply PASS')
+PYPREVIEW
+    "$adb" exec-out screencap -p > "$visual_dir/theme-graphite-preview-before-apply.png"
+  fi
   tap_label 'Применить'
   sleep 2
   ui_dump
@@ -1737,6 +1824,18 @@ tap_scrolled(){
 ui_dump
 tap_label 'Главная'
 ui_dump
+# Hermes first opens local observation, not catalog nor hardware; empty garage remains honest.
+tap_scrolled 'Расскажите Гермесу';ui_dump
+"$adb" shell dumpsys activity activities > "$smoke/hermes-intake-empty-activity.txt"
+grep -E 'topResumedActivity|mResumedActivity' "$smoke/hermes-intake-empty-activity.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.HermesIntakeActivity'
+grep -Fq 'Гермес · диагностика' "$smoke/ui.xml"
+"$adb" exec-out screencap -p > "$visual_dir/hermes-intake-empty.png"
+tap_scrolled 'Подключить ELM327 · выбрать автомобиль';ui_dump
+grep -Fq 'Для ELM нужен автомобиль' "$smoke/ui.xml"
+"$adb" exec-out screencap -p > "$visual_dir/hermes-evidence-no-car.png"
+tap_label 'Закрыть';ui_dump
+"$adb" shell input keyevent 4;sleep 1;ui_dump
+nav_action assert 'Главная'
 # The home tab intentionally retains scroll position. The connection guide now
 # sits below main content; returning from it can leave the garage above the viewport.
 # Scroll back to find and actually open the same garage entry, never bypass it via adb.
@@ -1865,10 +1964,78 @@ for label in ['Начать проверку','Живые графики · до
  matches=[n.attrib for n in nodes if n.attrib.get('text','').casefold()==label.casefold()]
  if matches:assert all(n.get('class')=='android.widget.Button' and n.get('enabled')=='false' for n in matches),matches
 PYOBD
-"$adb" exec-out screencap -p > "$visual_dir/elm-tactile-idle.png"
+ "$adb" exec-out screencap -p > "$visual_dir/elm-tactile-idle.png"
 "$adb" shell input keyevent 4
 sleep 1
 ui_dump
+# Real local observation handoff to the existing car. No permission,
+# actual ECU operation, fictitious DTC or history mutation.
+tap_label 'Главная';ui_dump
+tap_scrolled 'Расскажите Гермесу';ui_dump
+tap_scrolled 'Описание проблемы для Гермеса'
+"$adb" shell input text 'CI-P0300'
+"$adb" shell dumpsys input_method > "$smoke/hermes-intake-ime.txt"
+if grep -Eq 'mInputShown=true|mIsInputViewShown=true|mShowRequested=true' "$smoke/hermes-intake-ime.txt";then "$adb" shell input keyevent 4;fi
+sleep 1;ui_dump
+tap_scrolled 'Троит двигатель';ui_dump
+tap_scrolled 'Проблема с торможением';ui_dump
+selected_brake=0
+for attempt in $(seq 1 5);do
+ ui_dump
+ if python3 - "$smoke/ui.xml" <<'PYHERMESSEL'
+import xml.etree.ElementTree as E,sys
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+sys.exit(0 if any(n.get('content-desc')=='Проблема с торможением' and n.get('selected')=='true' for n in a) else 1)
+PYHERMESSEL
+ then selected_brake=1;break;fi
+ ui_swipe up
+done
+[[ "$selected_brake" == 1 ]]
+# The warning is located before the grid and must be reachable without an ECU.
+found=0
+for attempt in $(seq 1 9);do
+ ui_dump
+ if grep -Fq 'не продолжай движение' "$smoke/ui.xml";then found=1;break;fi
+ ui_swipe down
+done
+[[ "$found" == 1 ]]
+"$adb" exec-out screencap -p > "$visual_dir/hermes-urgent-observation.png"
+tap_scrolled 'На холодную';ui_dump
+tap_scrolled 'Подключить ELM327 · выбрать автомобиль';ui_dump
+grep -Fq 'Выберите автомобиль' "$smoke/ui.xml"
+tap_scrolled 'CI-Test-Car';ui_dump
+"$adb" shell dumpsys activity activities > "$smoke/hermes-intake-obd-activity.txt"
+grep -E 'topResumedActivity|mResumedActivity' "$smoke/hermes-intake-obd-activity.txt" | grep -F 'org.microcore.genesis.kareta/org.microcore.genesis.lab.ObdActivity'
+grep -Fq 'Наблюдения водителя · не показания ЭБУ' "$smoke/ui.xml"
+"$adb" exec-out screencap -p > "$visual_dir/hermes-obd-observations.png"
+hermes_observed="$smoke/hermes-observed-labels.txt";: > "$hermes_observed"
+for attempt in $(seq 1 8);do
+ ui_dump
+ python3 - "$smoke/ui.xml" <<'PYHERMESMEASURE' >> "$hermes_observed"
+import xml.etree.ElementTree as E,sys
+a=[n.attrib for n in E.parse(sys.argv[1]).getroot().iter('node')]
+checks={'CI-P0300':'typed','Троит двигатель':'rough','Проблема с торможением':'brake','На холодную':'timing','Результат проверки ещё не получен':'unmeasured','Нет сохранённых диагностик':'history-empty'}
+for n in a:
+ t=n.get('text','')
+ for label,key in checks.items():
+  if label in t:print(key)
+ if t in ('Начать проверку','Сохранить отчёт в историю автомобиля','Карта ошибок · условная'):
+  assert n.get('enabled')=='false',(t,n)
+  print(t)
+ if 'Связь с ЭБУ подтверждена' in t:raise AssertionError('Unrequested ECU connection')
+PYHERMESMEASURE
+ if [[ "$(sort -u "$hermes_observed" | wc -l)" -eq 9 ]];then break;fi
+ ui_swipe up
+done
+for name in typed rough brake timing unmeasured history-empty 'Начать проверку' 'Сохранить отчёт в историю автомобиля' 'Карта ошибок · условная';do grep -Fxq "$name" "$hermes_observed";done
+"$adb" shell dumpsys package org.microcore.genesis.kareta > "$smoke/hermes-no-bluetooth-grant.txt"
+if grep -E 'android.permission.BLUETOOTH_CONNECT: granted=true' "$smoke/hermes-no-bluetooth-grant.txt";then exit 1;fi
+"$adb" shell input keyevent 4;sleep 1;ui_dump
+tap_scrolled 'Очистить выбор';ui_dump
+"$adb" shell input keyevent 4;sleep 1;ui_dump
+nav_action assert 'Главная'
+tap_scrolled 'Мой гараж';ui_dump
+echo 'Actual Hermes: no-car state, typed symptoms, warning, separate non-measured OBD card, disabled scan/map/save, no Bluetooth grant or history mutation PASS.'
 # Enter and verify a real local odometer reading, including history; no ECU claim.
 # Three new summary tiles can place the existing car below the viewport.
 tap_scrolled 'CI-Test-Car'
@@ -2368,6 +2535,9 @@ community_surface_capture large-font
 "$adb" shell settings put system font_scale 1.00
 "$adb" shell wm size reset
 echo 'Responsive dashboard: 480dp and narrow 1.30 font-scale five-control checks PASS.'
+
+# Strict native app/view identity and live preview state, beyond screen pixels.
+source android/tests/live-theme-native-ui.sh
 
 # Additional synthetic seeded UI gate; normal missing-seed smoke above stays mandatory.
 source android/tests/service-fixture-ui.sh

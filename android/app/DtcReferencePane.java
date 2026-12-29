@@ -23,12 +23,12 @@ final class DtcReferencePane{
  Bundle save(){Bundle b=new Bundle();b.putString("query",query);b.putInt("page",page);b.putBoolean("pid_mode",pidMode);return b;}
  void close(){closed=true;epoch.advance();}
  View create(){
-  ScrollView scroll=new ScrollView(host);scroll.setFillViewport(true);scroll.setClipToPadding(true);scroll.setBackgroundColor(ThemeStore.background(host,BACK));
-  LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,10);root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));root.setFocusableInTouchMode(true);root.setClipChildren(false);root.setClipToPadding(false);
+  ScrollView scroll=new ScrollView(host);scroll.setFillViewport(true);scroll.setClipToPadding(true);LivePalette.fill(scroll,BACK);
+  LinearLayout root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);pad(root,16,10);LivePalette.fill(root,BACK);root.setFocusableInTouchMode(true);root.setClipChildren(false);root.setClipToPadding(false);
   LinearLayout heading=sectionHeader(host,"Коды неисправностей OBD-II","OBD-II · справочный источник",exit);DashboardSurface.card(heading,20,false);add(root,heading,0);
   add(root,label(host,"Описания издателя на EN/DE, а не диагноз или цена Кареты. Марочные расшифровки уточняются по документации автомобиля.",13,MUTED,false),6);
   Button mode=referenceButton(pidMode?"Параметры PID · перейти к ошибкам":"Коды ошибок · перейти к PID","activity",true);mode.setOnClickListener(v->{pidMode=!pidMode;query="";page=0;input.setText("");input.setHint(pidMode?"01 0D или текст":"P0300 или текст");mode.setText(pidMode?"Параметры PID · перейти к ошибкам":"Коды ошибок · перейти к PID");load();});add(root,mode,4);
-  input=new EditText(host);input.setText(query);input.setHint(pidMode?"01 0D или текст":"P0300 или текст");input.setSingleLine(true);input.setTextSize(15);input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(60)});input.setMinHeight(dp(host,48));input.setTextColor(ThemeStore.foreground(host,INK));input.setHintTextColor(ThemeStore.foreground(host,MUTED));DashboardSurface.card(input,16,false);pad(input,12,9);icon(input,"search",ThemeStore.foreground(host,MUTED));add(root,input,6);
+  input=new EditText(host);input.setText(query);input.setHint(pidMode?"01 0D или текст":"P0300 или текст");input.setSingleLine(true);input.setTextSize(15);input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(60)});input.setMinHeight(dp(host,48));LivePalette.text(input,INK);LivePalette.hint(input,MUTED);DashboardSurface.card(input,16,false);pad(input,12,9);icon(input,"search",MUTED);add(root,input,6);
   Button find=referenceButton("Найти код","search",true);find.setOnClickListener(v->{query=DtcReferenceQuery.normalize(input.getText().toString());page=0;load();});add(root,find,3);
   provenance=label(host,"Источник проверяется…",13,MUTED,true);DashboardSurface.card(provenance,16,false);pad(provenance,12,9);add(root,provenance,6);
   Button info=referenceButton("Источник и лицензия","orders",false);add(root,info,3);
@@ -51,16 +51,14 @@ final class DtcReferencePane{
  private Button referenceButton(String text,String symbol,boolean primary){
   Button button=new Button(host);button.setAllCaps(false);button.setText(text);button.setTextSize(15);
   button.setMinHeight(dp(host,48));button.setSingleLine(false);button.setGravity(Gravity.CENTER);
-  int active=ThemeStore.foreground(host,primary?ACCENT:INK),inactive=ThemeStore.foreground(host,MUTED);
-  android.content.res.ColorStateList colors=new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{inactive,active});
-  button.setTextColor(colors);DashboardSurface.card(button,16,true);pad(button,10,9);
+  LivePalette.stateText(button,primary?ACCENT:INK,MUTED);DashboardSurface.card(button,16,true);pad(button,10,9);
   if(!symbol.isEmpty()){int id=host.getResources().getIdentifier("ms_"+symbol,"drawable",host.getPackageName());
-   if(id!=0){android.graphics.drawable.Drawable mark=host.getDrawable(id).mutate();mark.setTintList(colors);mark.setBounds(0,0,dp(host,20),dp(host,20));button.setCompoundDrawablesRelative(mark,null,null,null);button.setCompoundDrawablePadding(dp(host,8));}}
+   if(id!=0){android.graphics.drawable.Drawable mark=host.getDrawable(id).mutate();mark.setBounds(0,0,dp(host,20),dp(host,20));button.setCompoundDrawablesRelative(mark,null,null,null);LivePalette.stateTint(button,primary?ACCENT:INK,MUTED);button.setCompoundDrawablePadding(dp(host,8));}}
   return button;
  }
  private void icon(TextView view,String symbol,int color){
   int id=host.getResources().getIdentifier("ms_"+symbol,"drawable",host.getPackageName());
-  if(id!=0){android.graphics.drawable.Drawable mark=host.getDrawable(id).mutate();mark.setTint(color);mark.setBounds(0,0,dp(host,20),dp(host,20));view.setCompoundDrawablesRelative(mark,null,null,null);view.setCompoundDrawablePadding(dp(host,8));}
+  if(id!=0){android.graphics.drawable.Drawable mark=host.getDrawable(id).mutate();mark.setBounds(0,0,dp(host,20),dp(host,20));view.setCompoundDrawablesRelative(mark,null,null,null);LivePalette.tint(view,color);view.setCompoundDrawablePadding(dp(host,8));}
  }
  private File file()throws Exception{return CatalogSealedArchive.open(host,BASE,SIZE,DIGEST);}
  private String readText(CatalogReadSelection.Selected chosen,String id)throws IOException{

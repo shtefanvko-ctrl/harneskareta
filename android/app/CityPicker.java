@@ -46,7 +46,7 @@ final class CityPicker {
         if(initial!=null&&!initial.isEmpty())add(content,label(host,"Выбран: "+initial,12,MUTED,false),2);
         LinearLayout search=new LinearLayout(host);search.setGravity(Gravity.CENTER_VERTICAL);DashboardSurface.card(search,18,false);pad(search,8,0);
         search.addView(new HomeStyle.Icon(host,"search",MUTED),new LinearLayout.LayoutParams(dp(host,26),dp(host,26)));
-        input=new EditText(host);input.setSingleLine(true);input.setTextSize(15);input.setTextColor(ThemeStore.foreground(host,INK));input.setHintTextColor(ThemeStore.foreground(host,MUTED));input.setHint("Город или регион");
+        input=new EditText(host);input.setSingleLine(true);input.setTextSize(15);LivePalette.text(input,INK);LivePalette.hint(input,MUTED);input.setHint("Город или регион");
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(80)});input.setBackgroundColor(android.graphics.Color.TRANSPARENT);input.setMinHeight(dp(host,48));
         search.addView(input,new LinearLayout.LayoutParams(0,-2,1));add(content,search,8);
         LinearLayout modes=new LinearLayout(host);modes.setClipChildren(false);modes.setClipToPadding(false);
@@ -138,7 +138,7 @@ final class CityPicker {
             CityDialogMetrics.extent(height,top,bottom,dp(host,16),dp(host,680))};
     }
     private TextView mode(String text,Runnable change){TextView t=label(host,text,14,INK,true);t.setGravity(Gravity.CENTER);t.setMinHeight(dp(host,44));t.setFocusable(true);t.setOnClickListener(v->change.run());return t;}
-    private void paintModes(){for(TextView v:new TextView[]{citiesMode,placesMode}){boolean selected=v==(allPlaces?placesMode:citiesMode);v.setSelected(selected);v.setTextColor(ThemeStore.foreground(host,selected?ACCENT:INK));if(selected)DashboardSurface.badge(v,14,true);else DashboardSurface.card(v,14,true);}}
+    private void paintModes(){for(TextView v:new TextView[]{citiesMode,placesMode}){boolean selected=v==(allPlaces?placesMode:citiesMode);v.setSelected(selected);LivePalette.text(v,selected?ACCENT:INK);if(selected)DashboardSurface.badge(v,14,true);else DashboardSurface.card(v,14,true);}}
     private void switchMode(boolean value){if(value==allPlaces)return;allPlaces=value;showSource=false;epoch.advance();if(pending!=null)ui.removeCallbacks(pending);paintModes();if(value)load();else renderKato();}
     private View choiceRow(String icon,String title,String detail,Runnable action){
         LinearLayout r=new LinearLayout(host);r.setGravity(Gravity.CENTER_VERTICAL);r.setMinimumHeight(dp(host,48));pad(r,8,6);DashboardSurface.card(r,15,true);

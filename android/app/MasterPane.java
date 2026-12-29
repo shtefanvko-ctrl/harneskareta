@@ -59,7 +59,7 @@ final class MasterPane {
             header.addView(refresh);add(root,header,0);
         }else add(root,top,0);
         query=new EditText(host);query.setSingleLine(true);query.setTextSize(14);query.setHint(organizations?"Название, город":"Мастер, профессия, город");
-        query.setContentDescription(organizations?"Поиск организации":"Поиск мастера");query.setTextColor(ThemeStore.foreground(query.getContext(),INK));query.setHintTextColor(ThemeStore.foreground(query.getContext(),MUTED));
+        query.setContentDescription(organizations?"Поиск организации":"Поиск мастера");LivePalette.text(query,INK);LivePalette.hint(query,MUTED);
         query.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         query.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         query.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});

@@ -41,6 +41,8 @@ javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/FirstLaunchPolicy
 java -cp "$work/tests" org.microcore.genesis.lab.FirstLaunchPolicyTest
 javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/BodyFont.java android/app/BodyFontTest.java
 java -cp "$work/tests" org.microcore.genesis.lab.BodyFontTest
+javac --release 8 -encoding UTF-8 -cp "$json" -d "$work/tests" android/app/OfflineRoadGraph.java android/app/OfflineViewport.java android/app/OfflineRoadRenderIndex.java android/app/OfflinePlaces.java android/app/OfflineRoadNames.java android/app/OfflineMapStaticData.java android/app/MapMarkerClusters.java android/app/OfflinePublicCoreTest.java
+java -cp "$work/tests:$json" org.microcore.genesis.lab.OfflinePublicCoreTest
 javac --release 8 -encoding UTF-8 -cp "$json" -d "$work/tests" android/app/KatoCityIndex.java android/app/KatoCityIndexTest.java
 java -cp "$work/tests:$json" org.microcore.genesis.lab.KatoCityIndexTest android/assets/kz-cities-kato-20261217.json
 
@@ -79,7 +81,7 @@ java -cp "$work/tests:$json" org.microcore.genesis.lab.WorldReferenceRouteTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.CityBoundaryTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.CityPickerQueryTest
 java -cp "$work/tests:$json" org.microcore.genesis.lab.CatalogPaneStateTest
-javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/TsbPackedLinks{,Test}.java android/app/ReferenceCacheInspector{,Test}.java android/app/RegistryQueryEpoch{,Test}.java android/app/CatalogRefreshState{,Test}.java android/app/ContactDiscoveryConsent{,Test}.java android/app/ContactDiscoveryBatch{,Test}.java android/app/ContactDiscoveryResult{,Test}.java android/app/ContactDiscoveryProgress{,Test}.java android/app/ContactDiscoveryDelta{,Test}.java android/app/ContactDiscoverySession{,Test}.java android/app/MainTabModel{,Test}.java android/app/ShellMetrics{,Test}.java android/app/CityDialogMetrics{,Test}.java android/app/HermesGesture{,Test}.java android/app/HomePalette{,Test}.java android/app/ThemePalette{,Test}.java android/app/ThemeRoles{,Test}.java android/app/ThemeSelection{,Test}.java android/app/DashboardTones{,Test}.java android/app/FlatContentTokens{,Test}.java
+javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/TsbPackedLinks{,Test}.java android/app/ReferenceCacheInspector{,Test}.java android/app/RegistryQueryEpoch{,Test}.java android/app/CatalogRefreshState{,Test}.java android/app/ContactDiscoveryConsent{,Test}.java android/app/ContactDiscoveryBatch{,Test}.java android/app/ContactDiscoveryResult{,Test}.java android/app/ContactDiscoveryProgress{,Test}.java android/app/ContactDiscoveryDelta{,Test}.java android/app/ContactDiscoverySession{,Test}.java android/app/MainTabModel{,Test}.java android/app/ShellMetrics{,Test}.java android/app/CityDialogMetrics{,Test}.java android/app/HermesGesture{,Test}.java android/app/HermesSymptoms{,Test}.java android/app/HermesTiming{,Test}.java android/app/HermesIntakeText{,Test}.java android/app/HermesObservation{,Test}.java android/app/HomePalette{,Test}.java android/app/ThemePalette{,Test}.java android/app/ThemeRoles{,Test}.java android/app/ThemeSelection{,Test}.java android/app/ThemeChoiceDraft{,Test}.java android/app/BodyFont.java android/app/FirstSetupFlow{,Test}.java android/app/FirstSetupLayout.java android/app/VisualPreferenceState{,Test}.java android/app/PaintBindings{,Test}.java android/app/ScopedThemePreview{,Test}.java android/app/DashboardTones{,Test}.java android/app/FlatContentTokens{,Test}.java
 java -cp "$work/tests" org.microcore.genesis.lab.RegistryQueryEpochTest
 java -cp "$work/tests" org.microcore.genesis.lab.ReferenceCacheInspectorTest
 java -cp "$work/tests" org.microcore.genesis.lab.TsbPackedLinksTest
@@ -94,10 +96,16 @@ java -cp "$work/tests" org.microcore.genesis.lab.MainTabModelTest
 java -cp "$work/tests" org.microcore.genesis.lab.ShellMetricsTest
 java -cp "$work/tests" org.microcore.genesis.lab.CityDialogMetricsTest
 java -cp "$work/tests" org.microcore.genesis.lab.HermesGestureTest
+for check in HermesSymptomsTest HermesTimingTest HermesIntakeTextTest HermesObservationTest; do java -cp "$work/tests" "org.microcore.genesis.lab.$check"; done
 java -cp "$work/tests" org.microcore.genesis.lab.HomePaletteTest
 java -cp "$work/tests" org.microcore.genesis.lab.ThemePaletteTest
 java -cp "$work/tests" org.microcore.genesis.lab.ThemeRolesTest
 java -cp "$work/tests" org.microcore.genesis.lab.ThemeSelectionTest
+java -cp "$work/tests" org.microcore.genesis.lab.ThemeChoiceDraftTest
+java -cp "$work/tests" org.microcore.genesis.lab.VisualPreferenceStateTest
+java -cp "$work/tests" org.microcore.genesis.lab.FirstSetupFlowTest
+java -cp "$work/tests" org.microcore.genesis.lab.PaintBindingsTest
+java -cp "$work/tests" org.microcore.genesis.lab.ScopedThemePreviewTest
 java -cp "$work/tests" org.microcore.genesis.lab.DashboardTonesTest
 java -cp "$work/tests" org.microcore.genesis.lab.FlatContentTokensTest
 javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/ServiceTileDesign{,Test}.java
@@ -140,6 +148,16 @@ for test_name in "${pilot_tests[@]}"; do pilot_sources+=("android/app/$test_name
 javac --release 8 -encoding UTF-8 -cp "$work/classes:$android:$json" -d "$work/pilot-tests" "${pilot_sources[@]}"
 for test_name in "${pilot_tests[@]}"; do
     java -cp "$work/pilot-tests:$work/classes:$json" "org.microcore.genesis.lab.$test_name"
+done
+# Local demo role settings are isolated from the live account. SharedPreferences
+# tests use only the Android interface via a contract double, not Android runtime.
+mkdir -p "$work/master-tests"
+master_tests=(MasterOfferCatalogScopeTest MasterPublicSettingsTest MasterCalendarTest MasterExchangeDemoTest DemoSessionStateTest DemoSessionStoreTest)
+master_sources=()
+for test_name in "${master_tests[@]}"; do master_sources+=("android/app/$test_name.java"); done
+javac --release 8 -encoding UTF-8 -cp "$work/classes:$android:$json" -d "$work/master-tests" "${master_sources[@]}"
+for test_name in "${master_tests[@]}"; do
+    java -cp "$work/master-tests:$work/classes:$json:$android" "org.microcore.genesis.lab.$test_name"
 done
 mapfile -d '' classes < <(find "$work/classes" -type f -name '*.class' -print0)
 "$tools/d8" --min-api 28 --lib "$android" --output "$work/payload" "$zxing" "$pires" "${classes[@]}"
