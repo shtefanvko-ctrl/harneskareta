@@ -41,6 +41,8 @@ javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/FirstLaunchPolicy
 java -cp "$work/tests" org.microcore.genesis.lab.FirstLaunchPolicyTest
 javac --release 8 -encoding UTF-8 -d "$work/tests" android/app/BodyFont.java android/app/BodyFontTest.java
 java -cp "$work/tests" org.microcore.genesis.lab.BodyFontTest
+javac --release 8 -encoding UTF-8 -cp "$json" -d "$work/tests" android/app/OfflineRoadGraph.java android/app/OfflineViewport.java android/app/OfflineRoadRenderIndex.java android/app/OfflinePlaces.java android/app/OfflineRoadNames.java android/app/OfflineMapStaticData.java android/app/MapMarkerClusters.java android/app/OfflinePublicCoreTest.java
+java -cp "$work/tests:$json" org.microcore.genesis.lab.OfflinePublicCoreTest
 javac --release 8 -encoding UTF-8 -cp "$json" -d "$work/tests" android/app/KatoCityIndex.java android/app/KatoCityIndexTest.java
 java -cp "$work/tests:$json" org.microcore.genesis.lab.KatoCityIndexTest android/assets/kz-cities-kato-20261217.json
 
