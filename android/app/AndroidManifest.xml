@@ -27,6 +27,7 @@
         <activity android:name="org.microcore.genesis.lab.WhatsAppActivationActivity" android:exported="false" />
         <activity android:name="org.microcore.genesis.lab.DtcReferenceActivity" android:exported="false" />
         <activity android:name="org.microcore.genesis.lab.IgnitionPreviewActivity" android:exported="false" />
+        <activity android:name="org.microcore.genesis.lab.HermesIntakeActivity" android:exported="false" />
         <activity android:name="org.microcore.genesis.lab.ObdActivity" android:exported="false" />
         <activity android:name="org.microcore.genesis.lab.PlatformActivity" android:exported="false" />
         <activity android:name="org.microcore.genesis.lab.OrderLabActivity" android:exported="false" />

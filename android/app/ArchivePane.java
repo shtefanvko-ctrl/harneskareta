@@ -69,13 +69,13 @@ final class ArchivePane {
             serviceDomain=ServiceDomain.restore(restored.getString("domain_key"));
             if(domainLanding||!ArchiveCatalog.SERVICES.equals(kind)||directory||unified)serviceDomain=null;
         }
-        frame=new FrameLayout(host);root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);root.setClipChildren(true);root.setClipToPadding(true);pad(root,16,7);root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));root.setFocusableInTouchMode(true);
+        frame=new FrameLayout(host);root=new LinearLayout(host);root.setOrientation(LinearLayout.VERTICAL);root.setClipChildren(true);root.setClipToPadding(true);pad(root,16,7);LivePalette.fill(root,BACK);root.setFocusableInTouchMode(true);
         add(root,sectionHeader(host,"Каталоги","Архив и открытые данные",()->{if(!back())exit.run();}),0);
         // Keep controls and results in one scrollable column so a short display cannot allocate zero result height.
         LinearLayout scrollBody=new LinearLayout(host);scrollBody.setOrientation(LinearLayout.VERTICAL);scrollBody.setClipChildren(false);scrollBody.setClipToPadding(false);
         filters=new LinearLayout(host);filters.setGravity(Gravity.CENTER_VERTICAL);
         HorizontalScrollView tabs=new HorizontalScrollView(host);tabs.setHorizontalScrollBarEnabled(false);tabs.setFillViewport(true);tabs.addView(filters);add(scrollBody,tabs,6);
-        input=new EditText(host);input.setSingleLine(true);input.setTextSize(14);input.setTextColor(ThemeStore.foreground(input.getContext(),INK));input.setHint(unified?"Что нужно найти?":"Поиск в выбранном источнике");input.setHintTextColor(ThemeStore.foreground(input.getContext(),MUTED));input.setText(query);
+        input=new EditText(host);input.setSingleLine(true);input.setTextSize(14);LivePalette.text(input,INK);input.setHint(unified?"Что нужно найти?":"Поиск в выбранном источнике");LivePalette.hint(input,MUTED);input.setText(query);
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(120)});input.setMinHeight(dp(host,48));pad(input,6,7);input.setBackgroundColor(Color.TRANSPARENT);
         searchRow=new LinearLayout(host);searchRow.setGravity(Gravity.CENTER_VERTICAL);pad(searchRow,10,0);
         DashboardSurface.card(searchRow,20,false);
@@ -84,8 +84,8 @@ final class ArchivePane {
         input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH|android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         TextView find=label(host,"Найти",14,ACCENT,true);find.setGravity(Gravity.CENTER);pad(find,12,8);find.setMinHeight(dp(host,48));find.setFocusable(true);
         // White on the contrast-checked accent; outline, elevation and ripple remain tactile.
-        android.graphics.drawable.GradientDrawable fill=new android.graphics.drawable.GradientDrawable();fill.setCornerRadius(dp(host,14));fill.setColor(ThemeStore.palette(host).accentFill);
-        find.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33ffffff),fill,null));find.setTextColor(Color.WHITE);
+        LivePalette.bind(find,"background",w->{android.graphics.drawable.GradientDrawable fill=new android.graphics.drawable.GradientDrawable();fill.setCornerRadius(dp(w.getContext(),14));fill.setColor(ThemeStore.palette(w.getContext()).accentFill);
+            w.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33ffffff),fill,null));});LivePalette.fixedText(find,Color.WHITE);
         find.setElevation(dp(host,2));find.setOnClickListener(v->finishSearch());
         searchRow.addView(find,new LinearLayout.LayoutParams(-2,-2));
         input.setOnEditorActionListener((v,id,event)->{if(id!=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)return false;finishSearch();return true;});
@@ -155,7 +155,7 @@ final class ArchivePane {
             categoryButton.setEnabled(categoryReady);
             if(categoryReady)DashboardSurface.badge(categoryButton,16,true);
             else DashboardSurface.card(categoryButton,16,false);
-            categoryButton.setTextColor(ThemeStore.foreground(categoryButton.getContext(),categoryReady?ACCENT:MUTED));categoryButton.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(ThemeStore.foreground(host,categoryReady?ACCENT:MUTED)));
+            LivePalette.text(categoryButton,categoryReady?ACCENT:MUTED);LivePalette.tint(categoryButton,categoryReady?ACCENT:MUTED);
         }
         moreReference.setVisibility(group?View.VISIBLE:View.GONE);
         if(group){
@@ -312,8 +312,7 @@ final class ArchivePane {
         LinearLayout tile=new LinearLayout(host);tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);pad(tile,10,12);tile.setMinimumHeight(dp(host,100));
         DashboardSurface.card(tile,16,true);
-        int accent=ThemeStore.palette(host).accentText;
-        View glyph=ServiceTileDesign.specialIcon(category)?new ServiceCategoryGlyph(host,category,accent):new HomeStyle.Icon(host,ServiceTileDesign.icon(category),ACCENT);
+        View glyph=ServiceTileDesign.specialIcon(category)?new ServiceCategoryGlyph(host,category,ACCENT):new HomeStyle.Icon(host,ServiceTileDesign.icon(category),ACCENT);
         tile.addView(glyph,new LinearLayout.LayoutParams(dp(host,32),dp(host,32)));
         TextView caption=label(host,title,15,INK,false);caption.setGravity(Gravity.CENTER);caption.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY);
         add(tile,caption,8);
@@ -488,7 +487,7 @@ final class ArchivePane {
     private void actionIcon(TextView view,String icon){
         int id=host.getResources().getIdentifier("ms_"+icon,"drawable",host.getPackageName());
         if(id==0)return;android.graphics.drawable.Drawable d=host.getDrawable(id).mutate();d.setBounds(0,0,dp(host,22),dp(host,22));
-        view.setCompoundDrawablesRelative(d,null,null,null);view.setCompoundDrawablePadding(dp(host,6));view.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(ThemeStore.foreground(host,ACCENT)));
+        view.setCompoundDrawablesRelative(d,null,null,null);view.setCompoundDrawablePadding(dp(host,6));LivePalette.tint(view,ACCENT);
     }
     private TextView action(String text,Runnable run){TextView t=label(host,text,14,ACCENT,true);pad(t,12,12);t.setGravity(Gravity.CENTER);t.setMinHeight(dp(host,48));DashboardSurface.badge(t,16,true);t.setFocusable(true);t.setOnClickListener(v->run.run());return t;}
     private void detail(ArchiveCatalog.Item x){

@@ -8,12 +8,32 @@ import android.view.View;
 /** Local visual preference only. No catalog, authentication or business side effects. */
 final class ThemeStore {
     private ThemeStore(){}
-    static final String PREFS="kareta_visual_theme_v1", KEY="theme";
-    private static SharedPreferences prefs(Context context){return context.getApplicationContext().getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
-    static ThemePalette.Theme current(Context context){
-        try{return ThemeSelection.restore(prefs(context).getString(KEY,null)).active;}
-        catch(ClassCastException invalid){return ThemePalette.Theme.BRAND;}
+    static final String PREFS="kareta_visual_theme_v1", KEY=VisualPreferenceState.THEME;
+    private static final VisualPreferenceState confirmed=new VisualPreferenceState();
+    private static final ScopedThemePreview preview=new ScopedThemePreview();
+    private static Activity owner(Context c){
+        while(c!=null){if(c instanceof Activity)return (Activity)c;
+            if(!(c instanceof android.content.ContextWrapper))return null;
+            Context next=((android.content.ContextWrapper)c).getBaseContext();if(next==c)return null;c=next;}
+        return null;
     }
+    static boolean preview(Activity host,ThemePalette.Theme next){return preview.choose(host,saved(host),next);}
+    static boolean cancelPreview(Activity host){return preview.cancel(host);}
+    static ThemePalette.Theme saved(Context c){return confirmed.theme(backend(c));}
+    private static VisualPreferenceState.Backend backend(Context context){
+        final Context app=context.getApplicationContext();
+        return new VisualPreferenceState.Backend(){
+            private SharedPreferences prefs(){return app.getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
+            @Override public String read(String key){return prefs().getString(key,null);}
+            @Override public boolean write(String key,String value){return prefs().edit().putString(key,value).commit();}
+            @Override public boolean writeSetup(String theme,String font,String role){return prefs().edit().putString(VisualPreferenceState.THEME,theme).putString(VisualPreferenceState.FONT,font).putString(VisualPreferenceState.ROLE,role).commit();}
+        };
+    }
+    static int setupRole(Context c){return confirmed.setupRole(backend(c));}
+    static Change completeSetup(Context c,FirstSetupFlow choice){return Change.valueOf(confirmed.completeSetup(backend(c),choice).name());}
+    static ThemePalette.Theme current(Context context){return preview.visible(owner(context),saved(context));}
+    static BodyFont currentFont(Context context){return confirmed.font(backend(context));}
+    static Change selectFont(Context context,BodyFont font){return Change.valueOf(confirmed.selectFont(backend(context),font).name());}
     static ThemePalette palette(Context context){return ThemePalette.select(current(context));}
     // Android 15 dims the host's light three-button protection surface too.
     // Keep a floating graphite dialog's system glyphs readable without changing
@@ -23,10 +43,7 @@ final class ThemeStore {
     static int foreground(Context context,int token){return ThemeRoles.foreground(current(context),token);}
     enum Change { UNCHANGED, SAVED, FAILED }
     static Change select(Context context,ThemePalette.Theme requested){
-        ThemeSelection prior=ThemeSelection.restore(current(context).name());
-        ThemeSelection next=prior.choose(requested);
-        if(next==prior)return Change.UNCHANGED; // no write for repeated selection
-        return prefs(context).edit().putString(KEY,next.stored()).commit()?Change.SAVED:Change.FAILED;
+        return Change.valueOf(confirmed.selectTheme(backend(context),requested).name());
     }
     private static final int NAV_PROTECTION=0xffeceff2;
     private static boolean threeButtonProtection(ThemePalette palette,android.view.WindowInsets insets){
@@ -113,6 +130,25 @@ final class ThemeStore {
         window.setNavigationBarColor(threeButtonProtection(p,host.getWindow().getDecorView().getRootWindowInsets())?NAV_PROTECTION:p.background);
         if(android.os.Build.VERSION.SDK_INT>=30)window.setDecorFitsSystemWindows(true);
         dialogBars(window,host);
+    }
+    /** Full-screen first-setup uses the staged palette, not the last saved theme. */
+    static void presentationBars(android.view.Window window,Activity host,ThemePalette p){
+        if(window==null||host.isDestroyed()||p==null)return;
+        View decor=window.getDecorView();
+        android.view.WindowInsets insets=decor.getRootWindowInsets();
+        if(insets==null)insets=host.getWindow().getDecorView().getRootWindowInsets();
+        boolean protectedBar=threeButtonProtection(p,insets);
+        window.setStatusBarColor(p.background);
+        window.setNavigationBarColor(protectedBar?NAV_PROTECTION:p.background);
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            window.setDecorFitsSystemWindows(true);
+            android.view.WindowInsetsController controller=window.getInsetsController();
+            if(controller!=null)applyAppearance(controller,p,protectedBar,imeVisible(insets));
+        }else{
+            int mask=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            int flags=decor.getSystemUiVisibility();
+            decor.setSystemUiVisibility(p.dark?flags&~mask:flags|mask);
+        }
     }
     static void bars(Activity activity){
         ThemePalette p=palette(activity);

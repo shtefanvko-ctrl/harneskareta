@@ -16,19 +16,17 @@ import android.widget.LinearLayout;
 final class MenuSurface {
     private enum Appearance { ACTIVE, INACTIVE }
     static void flatControl(View view){
-        Context c=view.getContext();ThemePalette p=ThemeStore.palette(c);
         view.setElevation(0);
-        view.setBackground(new RippleDrawable(ColorStateList.valueOf((p.accentText&0xffffff)|0x18000000),null,HomeStyle.shape(c,HomePalette.PAPER,12,0)));
+        LivePalette.bind(view,"background",w->{Context c=w.getContext();ThemePalette p=ThemeStore.palette(c);w.setBackground(new RippleDrawable(ColorStateList.valueOf((p.accentText&0xffffff)|0x18000000),null,HomeStyle.shape(c,HomePalette.PAPER,12,0)));});
     }
     static void apply(LinearLayout tile,boolean selected){
         Appearance next=selected?Appearance.ACTIVE:Appearance.INACTIVE;
         if(tile.getTag()==next)return;
-        Context c=tile.getContext();ThemePalette p=ThemeStore.palette(c);
         if(tile.getChildCount()!=1||!(tile.getChildAt(0) instanceof HomeStyle.Icon))throw new IllegalStateException("Icon-only menu structure");
-        ((HomeStyle.Icon)tile.getChildAt(0)).setMenuColor(selected?p.accentText:p.icon);
+        ((HomeStyle.Icon)tile.getChildAt(0)).setMenuRole(selected);
         tile.setSelected(selected);tile.setElevation(0);
-        Drawable marker=selected?new Underline(c,p.accentText):null;
-        tile.setBackground(new RippleDrawable(ColorStateList.valueOf((p.accentText&0xffffff)|0x22000000),marker,HomeStyle.shape(c,HomePalette.PAPER,12,0)));
+        LivePalette.bind(tile,"background",w->{Context c=w.getContext();ThemePalette p=ThemeStore.palette(c);Drawable marker=selected?new Underline(c,p.accentText):null;
+            w.setBackground(new RippleDrawable(ColorStateList.valueOf((p.accentText&0xffffff)|0x22000000),marker,HomeStyle.shape(c,HomePalette.PAPER,12,0)));});
         tile.setTag(next);
     }
     private static final class Underline extends Drawable {

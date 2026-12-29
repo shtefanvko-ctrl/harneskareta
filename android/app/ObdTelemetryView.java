@@ -4,12 +4,11 @@ import static org.microcore.genesis.lab.HomeStyle.*;
 /** One graph; no synthetic readings, and no joins across missing data. */
 final class ObdTelemetryView extends View {
  private final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
- private final int paper,ink,muted,axis,trace;
  private List<ObdTelemetry.Sample> samples=Collections.emptyList();
  private ObdTelemetry.Channel channel=ObdTelemetry.Channel.RPM;
- ObdTelemetryView(Context c){super(c);ThemePalette palette=ThemeStore.palette(c);paper=palette.paper;ink=palette.ink;muted=palette.muted;axis=ThemeStore.current(c)==ThemePalette.Theme.BRAND?BORDER:palette.muted;trace=palette.accentText;setContentDescription("Показания OBD-II");}
+ ObdTelemetryView(Context c){super(c);setContentDescription("Показания OBD-II");}
  void show(ObdTelemetry.Channel ch,List<ObdTelemetry.Sample> items){channel=ch;samples=new ArrayList<>(items);ObdTelemetry.Sample last=items.isEmpty()?null:items.get(items.size()-1);setContentDescription(ch.title+(last==null||last.value==null?": нет актуального показания":": "+ObdDecode.format(last.value)+" "+ch.unit));invalidate();}
- @Override protected void onDraw(Canvas g){super.onDraw(g);float scale=getResources().getDisplayMetrics().density;float left=12*scale,right=getWidth()-12*scale,top=32*scale,bottom=getHeight()-24*scale;g.drawColor(paper);pen.setTextSize(14*scale);pen.setColor(ink);
+ @Override protected void onDraw(Canvas g){super.onDraw(g);ThemePalette palette=ThemeStore.palette(getContext());int paper=palette.paper,ink=palette.ink,muted=palette.muted,axis=ThemeStore.current(getContext())==ThemePalette.Theme.BRAND?BORDER:palette.muted,trace=palette.accentText;float scale=getResources().getDisplayMetrics().density;float left=12*scale,right=getWidth()-12*scale,top=32*scale,bottom=getHeight()-24*scale;g.drawColor(paper);pen.setTextSize(14*scale);pen.setColor(ink);
   g.drawText(channel.title+" · "+channel.unit,left,20*scale,pen);
   ObdTelemetryPlot.Plot p=ObdTelemetryPlot.project(samples);
   if(!p.hasData||right<=left||bottom<=top){pen.setColor(muted);g.drawText("Нет подтверждённых показаний",left,54*scale,pen);return;}

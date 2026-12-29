@@ -4,7 +4,7 @@ final class DashboardTones {
     final int top,bottom,edge,glint,iconTop,iconBottom,iconEdge,iconGlint;
     private DashboardTones(ThemePalette p){
         top=checked(p,p.paper,p.highlight,p.dark?.28:.65,false);
-        bottom=checked(p,p.paper,p.dark?0xff171b20:0xffcfd5db,p.dark?.24:.28,false);
+        bottom=checked(p,p.paper,p.dark?0xff101317:0xffcfd5db,p.dark?.46:.28,false);
         edge=mix(p.border,p.shadow,.28);
         glint=mix(p.highlight,p.paper,.04);
         iconTop=checked(p,p.tint,p.highlight,.25,true);

@@ -37,7 +37,7 @@ public final class CatalogRouteActivity extends ThemedActivity {
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   geoEntry=getIntent().getBooleanExtra("entry_geo",false);
-  LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setClipChildren(false);box.setClipToPadding(false);pad(box,16,12);box.setBackgroundColor(ThemeStore.background(box.getContext(),BACK));
+  LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setClipChildren(false);box.setClipToPadding(false);pad(box,16,12);LivePalette.fill(box,BACK);
   add(box,sectionHeader(this,geoEntry?"Карты офлайн":"Справочники Linux",geoEntry?"География и карта":"Защищённая загрузка",this::finish),0);
   LinearLayout intro=new LinearLayout(this);intro.setOrientation(LinearLayout.VERTICAL);pad(intro,12,10);DashboardSurface.card(intro,20,false);
   LinearLayout iconRow=new LinearLayout(this);iconRow.setGravity(android.view.Gravity.CENTER_VERTICAL);iconRow.addView(new HomeStyle.Icon(this,geoEntry?"pin":"chip",ACCENT),new LinearLayout.LayoutParams(dp(this,30),dp(this,30)));
@@ -55,7 +55,7 @@ public final class CatalogRouteActivity extends ThemedActivity {
   challenge=label(this,"",12,MUTED,false);challenge.setTextIsSelectable(true);add(box,challenge,5);
   copy=button(box,"Скопировать запрос для Linux",v->copyChallenge());
   grant=new EditText(this);grant.setHint("Подписанный ответ Linux (352 hex-символа)");grant.setSingleLine(false);
-  grant.setFilters(new InputFilter[]{new InputFilter.LengthFilter(352)});grant.setSaveEnabled(false);grant.setTextColor(ThemeStore.foreground(this,INK));grant.setHintTextColor(ThemeStore.foreground(this,MUTED));DashboardSurface.card(grant,16,false);pad(grant,10,8);add(box,grant,5);
+  grant.setFilters(new InputFilter[]{new InputFilter.LengthFilter(352)});grant.setSaveEnabled(false);LivePalette.text(grant,INK);LivePalette.hint(grant,MUTED);DashboardSurface.card(grant,16,false);pad(grant,10,8);add(box,grant,5);
   review=button(box,"Проверить ответ",v->{
    try{Bundle b=new Bundle();b.putByteArray("grant",decode(grant.getText().toString()));send(CatalogRouteService.REVIEW,b);}
    catch(IOException e){status.setText("Нужны ровно 352 символа 0–9, a–f.");}
@@ -71,9 +71,9 @@ public final class CatalogRouteActivity extends ThemedActivity {
   payload=button(box,"Разрешить загрузку полного снимка",v->consent(CatalogPayloadScope.FULL));
   progress=label(this,"",14,INK,true);add(box,progress,6);
   close=button(box,"Остановить и закрыть сеанс",v->requestClose());
-  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(ThemeStore.background(scroll.getContext(),BACK));scroll.addView(box);setContentView(scroll);controls();
+  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);LivePalette.fill(scroll,BACK);scroll.addView(box);setContentView(scroll);controls();
  }
- private Button button(LinearLayout box,String text,View.OnClickListener l){Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextSize(14);b.setMinHeight(dp(this,48));b.setTextColor(new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{ThemeStore.foreground(this,MUTED),ThemeStore.foreground(this,ACCENT)}));DashboardSurface.card(b,16,true);pad(b,12,8);b.setOnClickListener(l);add(box,b,6);return b;}
+ private Button button(LinearLayout box,String text,View.OnClickListener l){Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextSize(14);b.setMinHeight(dp(this,48));LivePalette.stateText(b,ACCENT,MUTED);DashboardSurface.card(b,16,true);pad(b,12,8);b.setOnClickListener(l);add(box,b,6);return b;}
  private boolean running(){return flow.phase()==CatalogTransferUiPolicy.Phase.METADATA||flow.phase()==CatalogTransferUiPolicy.Phase.PAYLOAD;}
  private boolean approved(){return connection!=null&&gate.state()==CatalogRouteReplyGate.State.APPROVED&&approvedRoute!=null;}
  private void controls(){

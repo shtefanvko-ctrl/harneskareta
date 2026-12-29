@@ -19,9 +19,9 @@ final class AccountSurface {
         LinearLayout hero=new LinearLayout(c);hero.setOrientation(LinearLayout.VERTICAL);hero.setGravity(Gravity.CENTER_HORIZONTAL);
         hero.setClipChildren(false);hero.setClipToPadding(false);pad(hero,2,2);
         FrameLayout artwork=new FrameLayout(c);artwork.setClipChildren(false);artwork.setClipToPadding(false);
-        View banner=new View(c);ThemePalette palette=ThemeStore.palette(c);boolean brand=ThemeStore.current(c)==ThemePalette.Theme.BRAND;
-        GradientDrawable gradient=new GradientDrawable(GradientDrawable.Orientation.TL_BR,brand?new int[]{0xffffd4bf,0xffffecd5,0xfff6d9d0}
-            :new int[]{palette.tint,palette.paper,palette.border});gradient.setCornerRadius(dp(c,24));banner.setBackground(gradient);
+        View banner=new View(c);LivePalette.bind(banner,"background",w->{Context context=w.getContext();ThemePalette palette=ThemeStore.palette(context);boolean brand=ThemeStore.current(context)==ThemePalette.Theme.BRAND;
+            GradientDrawable gradient=new GradientDrawable(GradientDrawable.Orientation.TL_BR,brand?new int[]{0xffffd4bf,0xffffecd5,0xfff6d9d0}
+                :new int[]{palette.tint,palette.paper,palette.border});gradient.setCornerRadius(dp(context,24));w.setBackground(gradient);});
         artwork.addView(banner,new FrameLayout.LayoutParams(-1,dp(c,72)));
         LinearLayout badge=new LinearLayout(c);badge.setGravity(Gravity.CENTER);ceramic(badge,28,false);
         badge.addView(new HomeStyle.Icon(c,"person",ACCENT),new LinearLayout.LayoutParams(dp(c,36),dp(c,36)));
@@ -29,6 +29,7 @@ final class AccountSurface {
         hero.addView(artwork,new LinearLayout.LayoutParams(-1,dp(c,100)));
         TextView title=label(c,"Мой аккаунт",23,INK,true);title.setGravity(Gravity.CENTER);title.setAccessibilityHeading(true);add(hero,title,2);
         TextView detail=label(c,"Локальный профиль KARETA",13,MUTED,false);detail.setGravity(Gravity.CENTER);add(hero,detail,3);
+        int preference=ThemeStore.setupRole(c);if(FirstSetupFlow.validRole(preference)&&preference!=FirstSetupFlow.CLIENT){TextView local=label(c,"Предпочтение: "+FirstSetupFlow.ROLES[preference]+" · клиентский интерфейс",12,MUTED,false);local.setGravity(Gravity.CENTER);add(hero,local,3);}
         return hero;
     }
     // Two compact columns when available; a full-width horizontal card when

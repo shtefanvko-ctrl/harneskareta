@@ -6,11 +6,11 @@ import static org.microcore.genesis.lab.HomeStyle.*;
 public final class IgnitionPreviewActivity extends ThemedActivity{
  private final ExecutorService io=Executors.newSingleThreadExecutor();private TextView status,rpmValue;private Button check;private RpmDial dial;
  private volatile boolean closed;
- @Override public void onCreate(Bundle b){super.onCreate(b);ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(ThemeStore.background(scroll.getContext(),BACK));
+ @Override public void onCreate(Bundle b){super.onCreate(b);ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);LivePalette.fill(scroll,BACK);
   LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setClipChildren(false);content.setClipToPadding(false);pad(content,16,12);scroll.addView(content);
   LinearLayout heading=sectionHeader(this,"Стенд катушек","KARETA · ESP32",this::finish);DashboardSurface.card(heading,20,false);add(content,heading,0);
   TextView warning=label(this,"Режим проверки интерфейса. Силовое питание и катушка должны быть отключены. Управление выходами недоступно.",14,INK,true);
-  DashboardSurface.card(warning,16,false);pad(warning,12,10);icon(warning,"bell",ThemeStore.foreground(this,WARNING));add(content,warning,12);
+  DashboardSurface.card(warning,16,false);pad(warning,12,10);icon(warning,"bell",WARNING);add(content,warning,12);
   TextView network=label(this,"Подключите Wi-Fi KARETA-ESP32 в настройках телефона. Интернет не нужен.",14,MUTED,false);
   DashboardSurface.card(network,16,false);pad(network,12,10);add(content,network,8);
   Button wifi=tactileButton("Настройки Wi-Fi","tools",false);wifi.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS)));add(content,wifi,6);
@@ -21,7 +21,7 @@ public final class IgnitionPreviewActivity extends ThemedActivity{
   dial=new RpmDial(this);preview.addView(dial,new LinearLayout.LayoutParams(-1,dp(this,108)));
   rpmValue=label(this,"",16,INK,true);rpmValue.setGravity(Gravity.CENTER);add(preview,rpmValue,6);
   SeekBar rpm=new SeekBar(this);rpm.setMax(59);rpm.setProgress(9);rpm.setMinHeight(dp(this,48));rpm.setContentDescription("Расчётные обороты, от 100 до 6000 в минуту; стендом не управляет");add(preview,rpm,8);
-  rpm.setProgressTintList(ColorStateList.valueOf(ThemeStore.foreground(this,ACCENT)));rpm.setThumbTintList(ColorStateList.valueOf(ThemeStore.foreground(this,ACCENT)));
+  LivePalette.bind(rpm,"seekTint",v->{ColorStateList c=ColorStateList.valueOf(ThemeStore.foreground(v.getContext(),ACCENT));((SeekBar)v).setProgressTintList(c);((SeekBar)v).setThumbTintList(c);});
   rpm.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean user){renderRpm(100+n*100);}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
   add(content,preview,16);
   scroll.setClipToPadding(true);scroll.setOnApplyWindowInsetsListener((view,insets)->{
@@ -34,12 +34,11 @@ public final class IgnitionPreviewActivity extends ThemedActivity{
  }
  private Button tactileButton(String text,String symbol,boolean primary){
   Button button=new Button(this);button.setAllCaps(false);button.setText(text);button.setTextSize(15);button.setMinHeight(dp(this,48));button.setSingleLine(false);button.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-  ColorStateList colors=new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{ThemeStore.foreground(this,MUTED),ThemeStore.foreground(this,primary?ACCENT:INK)});
-  button.setTextColor(colors);DashboardSurface.card(button,16,true);pad(button,12,9);
-  int id=getResources().getIdentifier("ms_"+symbol,"drawable",getPackageName());if(id!=0){android.graphics.drawable.Drawable mark=getDrawable(id).mutate();mark.setTintList(colors);mark.setBounds(0,0,dp(this,22),dp(this,22));button.setCompoundDrawablesRelative(mark,null,null,null);button.setCompoundDrawablePadding(dp(this,10));}return button;
+  LivePalette.stateText(button,primary?ACCENT:INK,MUTED);DashboardSurface.card(button,16,true);pad(button,12,9);
+  int id=getResources().getIdentifier("ms_"+symbol,"drawable",getPackageName());if(id!=0){android.graphics.drawable.Drawable mark=getDrawable(id).mutate();mark.setBounds(0,0,dp(this,22),dp(this,22));button.setCompoundDrawablesRelative(mark,null,null,null);LivePalette.stateTint(button,primary?ACCENT:INK,MUTED);button.setCompoundDrawablePadding(dp(this,10));}return button;
  }
  private void icon(TextView view,String symbol,int color){
-  int id=getResources().getIdentifier("ms_"+symbol,"drawable",getPackageName());if(id!=0){android.graphics.drawable.Drawable mark=getDrawable(id).mutate();mark.setTint(color);mark.setBounds(0,0,dp(this,22),dp(this,22));view.setCompoundDrawablesRelative(mark,null,null,null);view.setCompoundDrawablePadding(dp(this,10));}
+  int id=getResources().getIdentifier("ms_"+symbol,"drawable",getPackageName());if(id!=0){android.graphics.drawable.Drawable mark=getDrawable(id).mutate();mark.setBounds(0,0,dp(this,22),dp(this,22));view.setCompoundDrawablesRelative(mark,null,null,null);LivePalette.tint(view,color);view.setCompoundDrawablePadding(dp(this,10));}
  }
  /** Decorative arc only; the unchanged native SeekBar remains the calculation control. */
  private static final class RpmDial extends View{

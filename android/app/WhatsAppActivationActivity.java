@@ -39,7 +39,7 @@ public final class WhatsAppActivationActivity extends ThemedActivity {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);LinearLayout body=new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);body.setBackgroundColor(ThemeStore.background(body.getContext(),BACK));body.setClipChildren(false);body.setClipToPadding(false);pad(body,14,12);scroll.addView(body);
+        body.setOrientation(LinearLayout.VERTICAL);LivePalette.fill(body,BACK);body.setClipChildren(false);body.setClipToPadding(false);pad(body,14,12);scroll.addView(body);
         add(body,HomeStyle.sectionHeader(this,"Активация аккаунта","WhatsApp",this::finish),0);
         LinearLayout hero=new LinearLayout(this);hero.setGravity(Gravity.CENTER_VERTICAL);pad(hero,12,12);DashboardSurface.card(hero,22,false);
         FrameLayout badge=new FrameLayout(this);DashboardSurface.badge(badge,18,false);
@@ -77,14 +77,14 @@ public final class WhatsAppActivationActivity extends ThemedActivity {
         add(block,head,0);add(body,block,12);return block;
     }
     private void field(EditText e){
-        e.setTextSize(16);e.setTextColor(ThemeStore.foreground(this,INK));e.setHintTextColor(ThemeStore.foreground(this,MUTED));e.setMinHeight(dp(this,52));
+        e.setTextSize(16);LivePalette.text(e,INK);LivePalette.hint(e,MUTED);e.setMinHeight(dp(this,52));
         DashboardSurface.card(e,16,false);pad(e,12,10);e.setSingleLine(true);
     }
     private Button button(LinearLayout body,String icon,String text,Runnable action,boolean primary){
         Button b=new Button(this);b.setText(text);b.setAllCaps(false);b.setTextSize(14);b.setMinHeight(dp(this,52));b.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
         int normal=ThemeStore.foreground(this,primary?ACCENT:INK),muted=ThemeStore.foreground(this,MUTED);
         ColorStateList colors=new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{muted,normal});
-        b.setTextColor(colors);b.setCompoundDrawableTintList(colors);b.setCompoundDrawablePadding(dp(this,9));
+        LivePalette.stateText(b,primary?ACCENT:INK,MUTED);LivePalette.stateTint(b,primary?ACCENT:INK,MUTED);b.setCompoundDrawablePadding(dp(this,9));
         int id=getResources().getIdentifier("ms_"+icon,"drawable",getPackageName());
         if(id!=0){Drawable d=getDrawable(id).mutate();d.setBounds(0,0,dp(this,24),dp(this,24));b.setCompoundDrawablesRelative(d,null,null,null);}
         if(primary)DashboardSurface.badge(b,16,true);else DashboardSurface.card(b,16,true);

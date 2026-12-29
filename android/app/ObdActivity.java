@@ -38,11 +38,12 @@ public final class ObdActivity extends ThemedActivity {
   carId=getIntent().getStringExtra("car_id");
   WorldRegistry.Item car=validCar();
   if(car==null){finish();return;}carName=car.title;
-  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(ThemeStore.background(scroll.getContext(),BACK));
+  ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);LivePalette.fill(scroll,BACK);
   LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);pad(content,16,12);scroll.addView(content);
   content.setClipChildren(false);content.setClipToPadding(false);
   LinearLayout heading=sectionHeader(this,"Диагностика ELM327","Мой гараж",this::finish);DashboardSurface.card(heading,20,false);add(content,heading,0);
   add(content,label(this,carName,22,INK,true),12);
+  addObservation(content);
   add(content,label(this,"Стационарная проверка. Автоматический протокол OBD-II, только чтение; без очистки ошибок. Первый пилот для сопряжённых Classic Bluetooth SPP.",14,MUTED,false),8);
   selected=label(this,"Адаптер не выбран",14,INK,true);DashboardSurface.card(selected,16,false);pad(selected,12,10);add(content,selected,10);
   select=diagnosticButton("Автоподключение ELM327","chip",true);select.setOnClickListener(v->choose(true));add(content,select,6);
@@ -77,21 +78,32 @@ public final class ObdActivity extends ThemedActivity {
   });
   setContentView(scroll);scroll.requestApplyInsets();showHistory();
  }
+ private void addObservation(LinearLayout content){
+  // User input has its own card, never report.details, recorded codes or measured fields.
+  HermesObservation observation;
+  try{observation=HermesObservation.decode(getIntent().getIntExtra("hermes_observation_version",0),getIntent().getIntExtra("intake_mask",-1),getIntent().getStringExtra("intake_timing"),getIntent().getStringExtra("intake_text"));}catch(RuntimeException invalid){return;}
+  if(observation==null)return;
+  LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);pad(card,12,10);DashboardSurface.card(card,14,false);
+  TextView heading=label(this,"Наблюдения водителя · не показания ЭБУ",16,INK,true);heading.setAccessibilityHeading(true);add(card,heading,0);
+  if(observation.caution())add(card,label(this,"Не продолжайте движение при опасных признаках. Остановитесь безопасно и обратитесь за помощью.",14,WARNING,true),4);
+  add(card,label(this,observation.signsText(),14,INK,true),4);
+  add(card,label(this,observation.timingText(),13,MUTED,false),3);
+  if(!observation.text.isEmpty())add(card,label(this,"Ваше описание: "+observation.text,13,INK,false),4);
+  add(card,label(this,"Направления для проверки, не диагноз: "+observation.topicsText(),13,MUTED,false),4);
+  add(card,label(this,"В историю сохраняются только полученные данные ЭБУ после ручного сохранения отчёта.",12,MUTED,false),4);add(content,card,8);
+ }
  /** Presentation only: disabled native buttons still gate the existing actions. */
  private Button diagnosticButton(String text,String icon,boolean primary){
   Button button=new Button(this);button.setAllCaps(false);button.setText(text);button.setTextSize(15);
   button.setGravity(android.view.Gravity.CENTER_VERTICAL|android.view.Gravity.START);
   button.setMinHeight(dp(this,48));button.setSingleLine(false);button.setMaxLines(Integer.MAX_VALUE);
-  int active=ThemeStore.foreground(this,primary?ACCENT:INK),inactive=ThemeStore.foreground(this,MUTED);
-  android.content.res.ColorStateList colors=new android.content.res.ColorStateList(
-    new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{inactive,active});
-  button.setTextColor(colors);
+  LivePalette.stateText(button,primary?ACCENT:INK,MUTED);
   // The shared card face guarantees contrast for both ink/accent and disabled muted text.
   DashboardSurface.card(button,16,true);
   int resource=getResources().getIdentifier("ms_"+icon,"drawable",getPackageName());
   if(resource!=0){android.graphics.drawable.Drawable mark=getDrawable(resource).mutate();
-   mark.setTintList(colors);mark.setBounds(0,0,dp(this,22),dp(this,22));
-   button.setCompoundDrawablesRelative(mark,null,null,null);button.setCompoundDrawablePadding(dp(this,10));}
+   mark.setBounds(0,0,dp(this,22),dp(this,22));
+   button.setCompoundDrawablesRelative(mark,null,null,null);LivePalette.stateTint(button,primary?ACCENT:INK,MUTED);button.setCompoundDrawablePadding(dp(this,10));}
   pad(button,12,9);return button;
  }
  private WorldRegistry.Item validCar(){

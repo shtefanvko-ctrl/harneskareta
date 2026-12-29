@@ -8,7 +8,7 @@ import android.view.View;
 final class ServiceCategoryGlyph extends View {
     private final String id;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-    ServiceCategoryGlyph(Context c,String id,int color){super(c);this.id=id;p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.75f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
+    ServiceCategoryGlyph(Context c,String id,int color){super(c);this.id=id;LivePalette.bind(this,"icon",w->{((ServiceCategoryGlyph)w).p.setColor(ThemeStore.foreground(w.getContext(),color));w.invalidate();});p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.75f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
     private void path(Canvas c,float... points){Path path=new Path();path.moveTo(points[0],points[1]);for(int i=2;i<points.length;i+=2)path.lineTo(points[i],points[i+1]);c.drawPath(path,p);}
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);float s=Math.min(getWidth(),getHeight())/32f;c.save();c.translate((getWidth()-32*s)/2f,(getHeight()-32*s)/2f);c.scale(s,s);

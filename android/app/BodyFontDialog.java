@@ -44,10 +44,9 @@ final class BodyFontDialog {
         int initial=-1;
         for(BodyFont f:BodyFont.values()){
             RadioButton radio=new RadioButton(host);int id=View.generateViewId();radio.setId(id);ids.put(id,f);
-            radio.setText(f.label);radio.setTextSize(15);radio.setTextColor(ThemeStore.foreground(host,INK));
+            radio.setText(f.label);radio.setTextSize(15);LivePalette.text(radio,INK);
             radio.setTypeface(BodyFontStore.face(host,f,false));radio.setMinimumHeight(dp(host,48));radio.setSingleLine(false);
-            radio.setButtonTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},
-                new int[]{ThemeStore.foreground(host,ACCENT),ThemeStore.foreground(host,MUTED)}));
+            LivePalette.radio(radio,ACCENT,MUTED);
             radios.addView(radio,new RadioGroup.LayoutParams(-1,-2));if(f==chosen[0])initial=id;
         }
         radios.check(initial);

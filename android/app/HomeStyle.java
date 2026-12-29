@@ -38,17 +38,18 @@ final class HomeStyle {
     }
 
     static void surface(View view, int fill, int radius, int border, boolean pressable) {
-        Context c = view.getContext();
-        GradientDrawable base = shape(c, fill, radius, border);
-        view.setBackground(pressable ? new RippleDrawable(
-            ColorStateList.valueOf(ThemeStore.current(c)==ThemePalette.Theme.BRAND?0x18fc6606:(ThemeStore.palette(c).accentText&0x00ffffff)|0x18000000), base, shape(c, PAPER, radius, 0)) : base);
+        LivePalette.bind(view,"background",w->{
+            Context c=w.getContext();GradientDrawable base=shape(c,fill,radius,border);
+            w.setBackground(pressable?new RippleDrawable(
+                ColorStateList.valueOf(ThemeStore.current(c)==ThemePalette.Theme.BRAND?0x18fc6606:(ThemeStore.palette(c).accentText&0x00ffffff)|0x18000000),base,shape(c,PAPER,radius,0)):base);
+        });
     }
 
     static TextView label(Context c, String text, int size, int color, boolean strong) {
         TextView v = new TextView(c);
         v.setText(text);
         v.setTextSize(size);
-        v.setTextColor(ThemeStore.foreground(c,color));
+        LivePalette.text(v,color);
         v.setFontFeatureSettings("kern");
         v.setTypeface(BodyFontStore.currentFace(c,strong));
         return v;
@@ -116,15 +117,16 @@ final class HomeStyle {
             this.kind = kind;
             int id=c.getResources().getIdentifier("ms_"+kind,"drawable",c.getPackageName());
             material=id==0?null:c.getDrawable(id).mutate();
-            p.setColor(ThemeStore.foreground(c,HomePalette.icon(color)));
-            if(material!=null)material.setTint(p.getColor());
+            LivePalette.bind(this,"icon",w->((Icon)w).paintColor(ThemeStore.foreground(w.getContext(),HomePalette.icon(color))));
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(1.7f);
             p.setStrokeCap(Paint.Cap.ROUND);
             p.setStrokeJoin(Paint.Join.ROUND);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
-        void setMenuColor(int color){p.setColor(color);if(material!=null)material.setTint(color);invalidate();}
+        private void paintColor(int color){p.setColor(color);if(material!=null)material.setTint(color);invalidate();}
+        void setMenuColor(int color){LivePalette.clear(this,"icon");paintColor(color);}
+        void setMenuRole(boolean selected){LivePalette.bind(this,"icon",w->{ThemePalette p=ThemeStore.palette(w.getContext());((Icon)w).paintColor(selected?p.accentText:p.icon);});}
         private void line(Canvas c,float... xy) {
             Path path=new Path();
             path.moveTo(xy[0],xy[1]);

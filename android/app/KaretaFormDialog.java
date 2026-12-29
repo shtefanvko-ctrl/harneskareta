@@ -36,7 +36,7 @@ final class KaretaFormDialog extends Dialog {
         pad(fields,2,4);for(int i=0;i<fields.getChildCount();i++){
             View child=fields.getChildAt(i);
             if(child instanceof EditText){
-                EditText edit=(EditText)child;edit.setTextSize(16);edit.setTextColor(ThemeStore.foreground(host,INK));edit.setHintTextColor(ThemeStore.foreground(host,MUTED));edit.setMinHeight(dp(host,52));
+                EditText edit=(EditText)child;edit.setTextSize(16);LivePalette.text(edit,INK);LivePalette.hint(edit,MUTED);edit.setMinHeight(dp(host,52));
                 DashboardSurface.card(edit,15,false);pad(edit,12,10);
             }
             if(child.getLayoutParams() instanceof LinearLayout.LayoutParams&&i>0)((LinearLayout.LayoutParams)child.getLayoutParams()).topMargin=dp(host,8);
@@ -54,7 +54,7 @@ final class KaretaFormDialog extends Dialog {
         Window w=getWindow();if(w!=null){w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));w.setGravity(Gravity.CENTER);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(ThemeStore.dialogDim(host));w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN|WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);}
     }
     private Button button(String text,boolean primary){
-        Button b=new Button(host);b.setAllCaps(false);b.setText(text);b.setTextSize(15);b.setMinHeight(dp(host,48));b.setGravity(Gravity.CENTER);b.setTextColor(ThemeStore.foreground(host,primary?ACCENT:INK));
+        Button b=new Button(host);b.setAllCaps(false);b.setText(text);b.setTextSize(15);b.setMinHeight(dp(host,48));b.setGravity(Gravity.CENTER);LivePalette.text(b,primary?ACCENT:INK);
         if(primary)DashboardSurface.badge(b,16,true);else DashboardSurface.card(b,16,true);
         pad(b,12,9);return b;
     }

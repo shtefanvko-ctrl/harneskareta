@@ -28,7 +28,7 @@ public final class ServiceDraftActivity extends ThemedActivity {
         if (saved == null && candidate != null) candidate = candidate.retainPreferenceFrom(stored());
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(ThemeStore.background(root.getContext(),BACK));
+        LivePalette.fill(root,BACK);
         root.setClipChildren(false);
         root.setClipToPadding(false);
         add(root, sectionHeader(this, "Мои заявки", "KARETA.KZ · локальный черновик", this::finish), 0);

@@ -26,7 +26,7 @@ public final class CatalogDetailActivity extends ThemedActivity {
         fromDraft = getIntent().getBooleanExtra("from_saved_draft", false);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);page.setClipChildren(false);page.setClipToPadding(false);
-        page.setBackgroundColor(ThemeStore.background(page.getContext(),BACK));
+        LivePalette.fill(page,BACK);
         pad(page, 16, 12);
 
         add(page, sectionHeader(this, "Карета", fromDraft ? "Услуга из черновика"
@@ -39,7 +39,7 @@ public final class CatalogDetailActivity extends ThemedActivity {
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(ThemeStore.background(scroll.getContext(),BACK));
+        LivePalette.fill(scroll,BACK);
         scroll.addView(page);
         scroll.setOnApplyWindowInsetsListener((view, insets) -> {
             ThemeStore.protectNavigation(view,insets);

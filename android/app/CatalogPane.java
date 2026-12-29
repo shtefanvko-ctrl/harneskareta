@@ -72,7 +72,7 @@ final class CatalogPane {
         body=new LinearLayout(host);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setClipChildren(false);body.setClipToPadding(false);
-        body.setBackgroundColor(ThemeStore.background(body.getContext(),BACK));
+        LivePalette.fill(body,BACK);
         body.setFocusableInTouchMode(true);
         pad(body, 16, 12);
 
@@ -94,8 +94,8 @@ final class CatalogPane {
         filter.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         filter.setFilters(new InputFilter[] {new InputFilter.LengthFilter(120)});
         filter.setTextSize(15);
-        filter.setTextColor(ThemeStore.foreground(filter.getContext(),INK));
-        filter.setHintTextColor(ThemeStore.foreground(filter.getContext(),MUTED));
+        LivePalette.text(filter,INK);
+        LivePalette.hint(filter,MUTED);
         filter.setText(query);
         filter.setSelection(filter.length());
         pad(filter, 8, 8);
@@ -317,7 +317,7 @@ final class CatalogPane {
 
     private void styleTab(TextView tab, boolean active) {
         tab.setSelected(active);
-        tab.setTextColor(active ? android.graphics.Color.WHITE : ThemeStore.foreground(tab.getContext(),GRAPHITE));
+        if(active)LivePalette.fixedText(tab,android.graphics.Color.WHITE);else LivePalette.text(tab,GRAPHITE);
         if(active){surface(tab,GRAPHITE,24,0,true);tab.setElevation(dp(tab.getContext(),2));}else DashboardSurface.card(tab,24,true);
     }
 }

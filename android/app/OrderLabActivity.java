@@ -49,7 +49,7 @@ public final class OrderLabActivity extends ThemedActivity {
         route = trust.getString("route", "");
         local = trust.getString("local", "");
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(ThemeStore.background(scroll.getContext(),BACK));
+        LivePalette.fill(scroll,BACK);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         pad(page, 18, 14);
