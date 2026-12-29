@@ -19,7 +19,8 @@ javac --release 8 -encoding UTF-8 -cp "$androidjar" -d "$live_theme_probe/classe
 "$tools/apksigner" sign --ks "$smoke/smoke.p12" --ks-pass pass:android --out "$live_theme_probe/test.apk" "$live_theme_probe/aligned.apk"
 "$tools/apksigner" verify "$live_theme_probe/test.apk"
 "$adb" install "$live_theme_probe/test.apk"
-timeout 150 "$adb" shell am instrument -w org.microcore.ci.livetheme/.LiveThemeInstrumentation | tee "$smoke/live-theme-native.txt"
+# Raw mode is required because pretty stream output omits the terminal session code.
+timeout 150 "$adb" shell am instrument -w -r org.microcore.ci.livetheme/.LiveThemeInstrumentation | tee "$smoke/live-theme-native.txt"
 grep -Fq 'LIVE_THEME_NATIVE_PASS five tabs' "$smoke/live-theme-native.txt"
 for tab in 0 1 2 3 4;do grep -Fq "tab=$tab PASS" "$smoke/live-theme-native.txt";done
 if grep -Fq 'LIVE_THEME_NATIVE_FAIL' "$smoke/live-theme-native.txt";then exit 1;fi
