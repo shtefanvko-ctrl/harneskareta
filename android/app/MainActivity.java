@@ -610,6 +610,7 @@ public final class MainActivity extends ThemedActivity {
             AccountSurface.tile(this,"people","Контакты","Локальная адресная книга",this::chooseContact),
             AccountSurface.tile(this,"pin","Город","Выбор или автоопределение",this::showCityChoice)),10);
         add(body,AccountSurface.setting(this,"chat","Чаты Гермеса","Внутри Кареты",()->openChat(false)),3);
+        add(body,AccountSurface.setting(this,"tools","Демо-кабинет мастера","Локальные услуги и график",()->startActivity(new Intent(this,MasterSettingsActivity.class))),3);
         TextView settings=label(this,"Настройки",16,INK,true);settings.setAccessibilityHeading(true);add(body,settings,16);
         add(body,AccountSurface.setting(this,"activity","Доступы приложения","Камера, контакты, геолокация, уведомления",this::showFirstAccess),6);
         add(body,AccountSurface.setting(this,"grid","Настройки приложения","Темы, связь и диагностика",this::openMenu),3);

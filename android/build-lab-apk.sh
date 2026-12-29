@@ -147,6 +147,16 @@ javac --release 8 -encoding UTF-8 -cp "$work/classes:$android:$json" -d "$work/p
 for test_name in "${pilot_tests[@]}"; do
     java -cp "$work/pilot-tests:$work/classes:$json" "org.microcore.genesis.lab.$test_name"
 done
+# Local demo role settings are isolated from the live account. SharedPreferences
+# tests use only the Android interface via a contract double, not Android runtime.
+mkdir -p "$work/master-tests"
+master_tests=(MasterOfferCatalogScopeTest MasterPublicSettingsTest MasterCalendarTest MasterExchangeDemoTest DemoSessionStateTest DemoSessionStoreTest)
+master_sources=()
+for test_name in "${master_tests[@]}"; do master_sources+=("android/app/$test_name.java"); done
+javac --release 8 -encoding UTF-8 -cp "$work/classes:$android:$json" -d "$work/master-tests" "${master_sources[@]}"
+for test_name in "${master_tests[@]}"; do
+    java -cp "$work/master-tests:$work/classes:$json:$android" "org.microcore.genesis.lab.$test_name"
+done
 mapfile -d '' classes < <(find "$work/classes" -type f -name '*.class' -print0)
 "$tools/d8" --min-api 28 --lib "$android" --output "$work/payload" "$zxing" "$pires" "${classes[@]}"
 cp android/zxing-LICENSE.txt "$work/payload/assets/zxing-LICENSE.txt"

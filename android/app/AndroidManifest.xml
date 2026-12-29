@@ -32,6 +32,7 @@
         <activity android:name="org.microcore.genesis.lab.PlatformActivity" android:exported="false" />
         <activity android:name="org.microcore.genesis.lab.OrderLabActivity" android:exported="false" />
         <activity android:name="org.microcore.genesis.lab.ServiceDraftActivity" android:exported="false" />
+        <activity android:name="org.microcore.genesis.lab.MasterSettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name="org.microcore.genesis.lab.CatalogDetailActivity" android:exported="false" />
         <activity android:name="org.microcore.genesis.lab.CatalogActivity" android:exported="false" />
         <activity android:name="org.microcore.genesis.lab.ScanActivity" android:exported="false" android:screenOrientation="portrait" />

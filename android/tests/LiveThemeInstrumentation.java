@@ -18,6 +18,10 @@ import android.widget.TextView;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Objects;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+import org.json.*;
 
 /** CI-only signed companion; never enters the release application. */
 public final class LiveThemeInstrumentation extends Instrumentation {
@@ -69,6 +73,65 @@ public final class LiveThemeInstrumentation extends Instrumentation {
         require((Integer)field(host,"currentTab")==tab,"tab changed");
         if(scroll!=null)require(scroll.getScrollY()==y,"scroll lost tab="+tab+" expected="+y+" actual="+scroll.getScrollY());
         if(edit!=null)require("CI-LIVE-THEME".contentEquals(edit.getText())&&edit.getSelectionStart()==3&&edit.getSelectionEnd()==7,"query/selection changed");
+    }
+    private View described(View root,String text) {
+        if(text.contentEquals(root.getContentDescription()==null?"":root.getContentDescription())&&root.isClickable())return root;
+        if(root instanceof ViewGroup){ViewGroup g=(ViewGroup)root;for(int i=0;i<g.getChildCount();i++){View v=described(g.getChildAt(i),text);if(v!=null)return v;}}
+        return null;
+    }
+    private void clickDescription(Activity activity,String description)throws Exception{
+        ui(()->{View v=described(activity.getWindow().getDecorView(),description);require(v!=null&&v.isEnabled(),"missing "+description);v.requestRectangleOnScreen(new android.graphics.Rect(0,0,v.getWidth(),v.getHeight()),true);require(v.performClick(),"cannot click "+description);});
+    }
+    private void clickLabel(Activity activity,String text)throws Exception{
+        ui(()->{View v=find(activity.getWindow().getDecorView(),text);require(v!=null&&v.isEnabled()&&v.performClick(),"cannot click "+text);});
+    }
+    private void awaitMaster(Activity master)throws Exception{
+        long end=android.os.SystemClock.elapsedRealtime()+10000;
+        for(;;){
+            final boolean[] ready={false};
+            ui(()->ready[0]=!Boolean.TRUE.equals(field(master,"busy")));
+            if(ready[0]){ui(()->require(field(master,"snapshot")!=null,"demo store unavailable"));return;}
+            if(android.os.SystemClock.elapsedRealtime()>=end)throw new AssertionError("master worker did not finish");
+            Thread.sleep(80);
+        }
+    }
+    private String demoRaw(){return getTargetContext().getSharedPreferences("shared_demo_session_v1",Context.MODE_PRIVATE).getString("state",null);}
+    private void testMasterDemo()throws Exception{
+        final String cls="org.microcore.genesis.lab.MasterSettingsActivity";
+        Instrumentation.ActivityMonitor monitor=addMonitor(cls,null,false);
+        Activity master=null;
+        try{
+            // Start only through the actual account action. No account capability
+            // or production backend is involved.
+            clickDescription(host,"Демо-кабинет мастера");
+            master=waitForMonitorWithTimeout(monitor,10000);
+            require(master!=null&&master.getClass().getName().equals(cls),"master activity did not open");
+            final Activity m=master;awaitMaster(m);
+            clickDescription(m,"Мои услуги");
+            ui(()->require((Integer)field(m,"page")==1,"profession drilldown missing"));
+            clickDescription(m,"Выбрать Автоэлектрик");awaitMaster(m);
+            ui(()->require(described(m.getWindow().getDecorView(),"Убрать Автоэлектрик")!=null,"profession selection not repainted"));
+            String before=demoRaw();require(before!=null,"settings not persisted");
+            JSONObject stored=new JSONObject(before);
+            require(stored.getJSONObject("master_settings").getJSONArray("professions").toString().contains("auto_electric"),"profession not saved");
+            String orders=stored.getJSONArray("master").toString(),parts=stored.getJSONArray("parts").toString();
+            ui(m::onBackPressed);
+            clickDescription(m,"Мой график");
+            ui(()->require((Integer)field(m,"page")==4,"calendar missing"));
+            LocalDate chosen=LocalDate.now().plusMonths(1).withDayOfMonth(1);
+            clickLabel(m,"›");
+            String date=DateTimeFormatter.ofPattern("d MMMM yyyy",new Locale("ru","RU")).format(chosen);
+            clickDescription(m,date);
+            ui(()->require(chosen.equals(field(m,"date")),"wrong selected date"));
+            clickDescription(m,"Выходной");awaitMaster(m);
+            JSONObject after=new JSONObject(demoRaw());JSONArray days=after.getJSONObject("master_settings").getJSONArray("days");
+            int offset=(int)java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(after.getString("anchor")),chosen);
+            boolean off=false;for(int i=0;i<days.length();i++){JSONArray d=days.getJSONArray(i);if(d.getInt(0)==offset&&d.getInt(1)==0)off=true;}
+            require(off,"day off not stored");
+            require(orders.equals(after.getJSONArray("master").toString())&&parts.equals(after.getJSONArray("parts").toString()),"calendar edit changed order or parts");
+            ui(m::onBackPressed);ui(()->require((Integer)field(m,"page")==0,"return from calendar failed"));ui(m::finish);
+            sendStatus(0,receipt("MASTER_SETTINGS_NATIVE_PASS account route, profession, future dated day off, orders preserved"));
+        }finally{removeMonitor(monitor);if(master!=null&&!master.isFinishing()){final Activity m=master;ui(m::finish);}}
     }
     @Override public void onStart(){
         Bundle result=new Bundle();
@@ -123,6 +186,7 @@ public final class LiveThemeInstrumentation extends Instrumentation {
                 });
                 sendStatus(0,receipt("tab="+tab+" PASS"));
             }
+            testMasterDemo();
             result.putString("stream","LIVE_THEME_NATIVE_PASS five tabs; "+checks+" checks; actual View identity, query/selection/focus, scroll, owner-only draft and save/cancel.\n");
             finish(Activity.RESULT_OK,result);
         }catch(Throwable error){
