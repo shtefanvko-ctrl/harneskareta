@@ -27,13 +27,19 @@ final class ObdLive {
   if(cancel.cancelled())return new Outcome(ObdPilot.Kind.CANCELLED,"Остановлено");
   String reset=l.read(ElmWire.Cmd.RESET_ADAPTER);
   if(ElmWire.classify(reset)!=ObdPilot.Kind.OK||reset.length()>160)return new Outcome(ObdPilot.Kind.CONNECTION,"Адаптер не ответил");
-  for(ElmWire.Cmd c:new ElmWire.Cmd[]{ElmWire.Cmd.NO_ECHO,ElmWire.Cmd.NO_LINEFEEDS,ElmWire.Cmd.SPACES,ElmWire.Cmd.NO_HEADERS,ElmWire.Cmd.AUTO_PROTOCOL}){
+  for(ElmWire.Cmd c:new ElmWire.Cmd[]{ElmWire.Cmd.NO_ECHO,ElmWire.Cmd.NO_LINEFEEDS,ElmWire.Cmd.SPACES,ElmWire.Cmd.NO_HEADERS,ElmWire.Cmd.MEMORY_OFF,ElmWire.Cmd.AUTO_PROTOCOL}){
    if(cancel.cancelled())return new Outcome(ObdPilot.Kind.CANCELLED,"Остановлено");
    if(!ElmWire.setupOk(c,l.read(c)))return new Outcome(ObdPilot.Kind.CONNECTION,"Адаптер не принял автоматическую настройку");
   }
+  if(cancel.cancelled())return new Outcome(ObdPilot.Kind.CANCELLED,"Остановлено");
   String mask=l.read(ElmWire.Cmd.SUPPORTED);ObdPilot.Kind k=ElmWire.classify(mask);if(k!=ObdPilot.Kind.OK)return new Outcome(k,"ЭБУ не подтвердил PID");
   int[] low=ObdDecode.frame(mask,0x41,0,6);
-  String protocol=l.read(ElmWire.Cmd.DESCRIBE_PROTOCOL);if(ElmWire.classify(protocol)!=ObdPilot.Kind.OK||!protocol.matches("[A-Za-z0-9 (),./+_-]{1,100}"))return new Outcome(ObdPilot.Kind.PARSE,"Не удалось определить протокол");
+  if((low[2]|low[3]|low[4]|low[5])==0)return new Outcome(ObdPilot.Kind.UNSUPPORTED,"ЭБУ не подтвердил поддерживаемые PID");
+  if(cancel.cancelled())return new Outcome(ObdPilot.Kind.CANCELLED,"Остановлено");
+  String protocol=l.read(ElmWire.Cmd.DESCRIBE_PROTOCOL);
+  if(cancel.cancelled())return new Outcome(ObdPilot.Kind.CANCELLED,"Остановлено");
+  if(ElmWire.confirmedProtocol(protocol,l.read(ElmWire.Cmd.PROTOCOL_NUMBER))==0)return new Outcome(ObdPilot.Kind.PARSE,"Описание и номер протокола ELM не подтверждены");
+  if(cancel.cancelled())return new Outcome(ObdPilot.Kind.CANCELLED,"Остановлено");
   EnumSet<ObdTelemetry.Channel> supported=EnumSet.noneOf(ObdTelemetry.Channel.class);
   if(ObdDecode.supports(low,4))supported.add(ObdTelemetry.Channel.LOAD);
   if(ObdDecode.supports(low,5))supported.add(ObdTelemetry.Channel.COOLANT);
@@ -51,8 +57,9 @@ final class ObdLive {
     }catch(IllegalArgumentException ignored){/* An unconfirmed extension is not advertised as available. */}
    }
   }
-  ui.started(protocol,Collections.unmodifiableSet(EnumSet.copyOf(supported)));
+  if(cancel.cancelled())return new Outcome(ObdPilot.Kind.CANCELLED,"Остановлено");
   if(supported.isEmpty())return new Outcome(ObdPilot.Kind.UNSUPPORTED,"ЭБУ не подтвердил параметры графиков");
+  ui.started(protocol,Collections.unmodifiableSet(EnumSet.copyOf(supported)));
   long start=clock.millis();int rounds=0;int transportFailures=0;int validSamples=0;
   while(!cancel.cancelled()&&rounds++<MAX_ROUNDS&&clock.millis()-start<MAX_MS){
    long cycle=clock.millis();
